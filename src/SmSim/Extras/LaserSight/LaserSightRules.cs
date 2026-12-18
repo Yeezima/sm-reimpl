@@ -70,6 +70,44 @@ public static class LaserSightRules
         return new LaserEnd(o + dir * t, kind);
     }
 
+    /// <summary>
+    /// Where the drawn laser ends (fog-glow-1218 T4; owner 2026-12-19: "the laser should always point directly out of the barrel exactly where the actual gun is pointed", card "Laser = barrel, shot
+    /// unchanged"): straight out of the drawn <paramref name="muzzle"/> along the drawn barrel's own <paramref name="axis"/> (game space; the muzzle locator's +Y), whatever the crosshair does. A muzzle
+    /// the <paramref name="eye"/> cannot see (level weapon collision between them) ends on that crossing (World: the cover's near face, <see cref="Presentation"/>); else the axis' first level stop
+    /// within the lascannon's reach under its pierce rules (World), then its first body (Body), else the point at reach (None: the beam's tip, no dot). No scatter, input or crosshair. The shot keeps its
+    /// own rule (<see cref="End"/>, barrel to the aim point), so the dot marks where the shot lands only while the gun is aimed. Client only: the server never calls it and still sends <see cref="End"/>.
+    /// Null when the laser is not shown (<see cref="Holds"/>) or the muzzle or axis is unusable.
+    /// </summary>
+    /// <param name="bodies">The bodies the beam may stop on (the client: every other player as drawn, the viewer included, the holder excluded).</param>
+    public static LaserEnd? AlongBarrel(PlayerState s, SimConfig c, Vector3 eye, Vector3 muzzle, Vector3 axis, CollisionWorld? world, AimTargets? bodies)
+    {
+        if (!Holds(c, s) || Loadouts.InHand(c, s) is not { } weapon) return null;
+        float length = axis.Length();
+        if (!float.IsFinite(length) || length < 1e-6f || !float.IsFinite(muzzle.X) || !float.IsFinite(muzzle.Y) || !float.IsFinite(muzzle.Z)) return null;
+        var dir = axis / length;
+        float reach = BarrelShots.HitScanRange(weapon, 0) is var r && float.IsFinite(r) && r > 0f ? r : c.MaxRange;
+        if (world is not null && float.IsFinite(eye.X) && float.IsFinite(eye.Y) && float.IsFinite(eye.Z))
+        {
+            var reachOut = muzzle - eye;
+            float span = reachOut.Length();
+            if (span > 1e-4f && world.Weapons.Raycast(eye, reachOut / span, span) is { } wall && wall.Distance < span) return new LaserEnd(wall.Point, LaserEndKind.World);
+        }
+        float t = reach;
+        var kind = LaserEndKind.None;
+        var pierce = Pierces.Of(weapon, 0, upgrade => Pierces.HasUpgrade(c, s, upgrade));
+        if (world is not null && world.TraceShot(muzzle, dir, reach, pierce).Stop is { } stop && stop.Distance < t) { t = MathF.Max(0f, stop.Distance); kind = LaserEndKind.World; }
+        if (bodies?.Invoke(muzzle, dir, t) is float d && float.IsFinite(d) && d >= 0f && d < t) { t = d; kind = LaserEndKind.Body; }
+        return new LaserEnd(muzzle + dir * t, kind);
+    }
+
+    /// <summary><c>--laser-probe</c>: the angle, degrees, between the drawn barrel <paramref name="axis"/> and the crosshair or aim <paramref name="aim"/> direction (NaN when either is unusable).</summary>
+    public static float AxisOffDegrees(Vector3 axis, Vector3 aim)
+    {
+        float la = axis.Length(), lb = aim.Length();
+        if (!(la > 1e-6f) || !(lb > 1e-6f) || !float.IsFinite(la) || !float.IsFinite(lb)) return float.NaN;
+        return MathF.Acos(Math.Clamp(Vector3.Dot(axis / la, aim / lb), -1f, 1f)) * (180f / MathF.PI);
+    }
+
     // ---- the look (client; ours, estimates for the owner's look check) ----
 
     /// <summary>The beam's full width, metres (thin; never under <see cref="BeamMinPixels"/> on screen).</summary>
