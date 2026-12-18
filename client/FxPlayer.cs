@@ -131,6 +131,12 @@ public sealed class FxEffect
     /// </summary>
     public float ColumnBoost = 1f;
     /// <summary>
+    /// fog-glow-1218 T3 (owner 2026-12-18, Mapmaker maps only; ours): when set, the light shaft (<see cref="PointColumn"/>) is drawn exactly over this span, in metres along the effect's up axis from
+    /// <see cref="Origin"/> (the data's offset along that axis and its length are not used; its sideways offset and width are). Null: the data's start and length (imported maps,
+    /// <c>--old-point-shaft</c>). Set by the Seize Ground point beams only (<c>PointShaft.SpanFor</c>).
+    /// </summary>
+    public (float From, float To)? ColumnSpan;
+    /// <summary>
     /// gore-original (Musou Mode, the owner's 1.5x; ours): above 1, every spray that throws alpha-blended sprites (the blood, not the additive flashes) draws this many copies of each
     /// particle on average (<see cref="SmContent.FxAmount.Copies"/>: the whole part always, the rest by a seeded roll), each copy on its own seed. 1: the data's count (every
     /// effect but Musou's blood).
@@ -1025,6 +1031,12 @@ public sealed partial class FxPlayer : Node3D
             length = MathF.Min(lengthFraction * span, span - along);
         }
         else length = lengthFraction * c.S * Jitter(n.EpsLength, seed, 10) * e.BeamScale;
+        if (column && e.ColumnSpan is { } shaft)
+        {
+            // fog-glow-1218 T3: from the cylinder's floor to the point icon (PointShaft), whatever the data's start along the axis.
+            start += axis * (shaft.From - (start - e.Origin).Dot(axis));
+            length = shaft.To - shaft.From;
+        }
         float width = At(n.Width, t, 0.1f) * c.S * Jitter(n.EpsWidth, seed, 11);
         if (e.SmokeRein < 1f && IsSmoke(n)) width *= e.SmokeRein;   // feel/muzzle-smoke
         bool headBeam = n.USpeed != 0f && n.Material.UAddressMode == 1 && n.MeterPerU > 0.0001f;
