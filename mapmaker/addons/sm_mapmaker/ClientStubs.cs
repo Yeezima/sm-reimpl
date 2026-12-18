@@ -8,6 +8,9 @@ namespace SmClient;
 internal static class RenderQuality
 {
     public const int CutOutPriority = 0;
+    // VistaPriority and WaterAndHazePriority mirror client/RenderQuality.cs.
+    public const int VistaPriority = -3;
+    public const int WaterAndHazePriority = -2;
     public static void ApplyCutOut(BaseMaterial3D material) { }
     public static string CutOutRenderMode => "";
     public static string CutOutShaderLines(string texture) => "";
