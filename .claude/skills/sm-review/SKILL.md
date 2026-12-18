@@ -28,6 +28,10 @@ SHA counts only as earlier. Every finding has file:line, a failure scenario and 
 "Not verified". Write `operations/templates/review.md` to the packet's handoff path, run `dispatch.py handoff-check`, then
 `dispatch.py complete`.
 
+## Your guard
+As `swarm-reviewer` your guard refuses `dispatch.py` and hashing commands. Skip steps 3-4 of "Find your packet" and the final
+`handoff-check`/`complete`: say in the review which you skipped; the lead runs them from your review file.
+
 ## You never
 Edit code, author or suggest-by-patch the fix you would approve, run heavy jobs (ask the lead for a targeted Sonnet check), or approve
 when a required check is missing: say `blocked`.
