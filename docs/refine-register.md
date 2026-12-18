@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5368 spec table rows: **4085 tagged**, 831 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1010 rows of the changes document.
+Scanned 5369 spec table rows: **4086 tagged**, 831 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1011 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 5368 spec table rows: **4085 tagged**, 831 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 85 | 78 | 67 | 25 | 0 |
-| HUD and hit feedback (critical) | 161 | 155 | 100 | 20 | 0 |
+| HUD and hit feedback (critical) | 162 | 156 | 101 | 20 | 0 |
 | Sound mix (critical) | 357 | 338 | 255 | 81 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,14 +53,14 @@ Scanned 5368 spec table rows: **4085 tagged**, 831 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4085** | 3747 | 2696 | 1216 | 37 |
+| **All areas** | **4086** | 3748 | 2697 | 1216 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2799 |
-| confidence: medium | 1371 |
+| kind: ours | 2800 |
+| confidence: medium | 1372 |
 | confidence: low | 1205 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
@@ -2260,7 +2260,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (161)
+### HUD and hit feedback (gameplay-critical) (162)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2527,6 +2527,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2F4FC32C` | Seize point HUD: world word size (M5 review) | the NEW standard's CAPTURE / DEFEND in the world at 28 virtual px (was 44): about as wide as the standard (board 08: 78 px of word over an 82 px crossbar; at 44 the word was 1.46 times the standard's width and 1.75 times the board's); the ORIGINAL triangle's… (virtual px (1080 high)) | kind: ours; confidence: medium | approved board 08-point-near (2026-12-10); lead 54 review C-round 2026-12-11 | Seize point HUD: world word size: compare with SM1 by measuring on a flat spot of the same map. Ours: the NEW standard's CAPTURE / DEFEND in the world at 28 virtual px… | ☐ |
 | `R-DF289449` | Seize point HUD: corner row art (M5 review) | under NEW point icons the corner row draws SM1's own triangles (the decorator movie's `objective_marker1`, as under ORIGINAL) instead of small banners: boards 08 and 09 keep the existing row ("existing corner row stays"). Re-review R1: under NEW icons the… | kind: ours | approved boards 08 / 09 (2026-12-10) | Seize point HUD: corner row art: compare with SM1 with side-by-side screenshots in the same spot. Ours: under NEW point icons the corner row draws SM1's own triangles (the… | ☐ |
 | `R-1F8B9A12` | Seize point HUD: light shaft (M5 review) | the point effects' tall shaft (`mp_neutral`, `mp_defend`, `mp_captured`: a duration-0 `sky_beam_thick` beam in a duration-0 looping spray, colour keys 0 / 0.5 / 1 with alpha 0) was never drawn: this renderer reads duration 0 as a 1 ms emission cycle of 20 ms… (m, colour 0-255) | kind: interpretation; confidence: medium | owner 2026-12-08 item 17 ("keep the tall light glow"); board 08's lit column; install data (`smtool fx-dump`) | Seize point HUD: light shaft: compare with SM1 with side-by-side screenshots in the same spot. Ours: the point effects' tall shaft (mp_neutral, mp_defend, mp_captured: a… | ☐ |
+| `R-F89917C3` | Seize point HUD: light shaft on Mapmaker maps (fog-glow-1218 T3) | on a Mapmaker map (wire name `cm_`, case-sensitive) the point effect (shaft and pad glow) stands on the bottom of the point's cylinder (centre Z - half height; a default 8 x 8 x 4 point: 2 m below the centre) and its light shaft is drawn from there up to the… (m) | kind: ours; confidence: medium | owner 2026-12-18 ("align their bottom with the bottom of the cylinder in mapmaker", "grow upwards to the capture point icon"); card 2026-12-19 "Mapmaker maps… | Seize point HUD: light shaft on Mapmaker maps…: compare with SM1 by measuring on a flat spot of the same map. Ours: on a Mapmaker map (wire name cm_, case-sensitive) the point effect… | ☐ |
 | `R-CA39D36F` | Seize point HUD: pulse floor shown (M5 re-review) | a pulsing piece (a point being taken or contested, in the world and on the pins) runs from its own opacity down to 35 % shown, not 35 % of it: the in-world standard 75 % to 35 % (was 26 %), its word 80 % to 35 %, pins and the ORIGINAL triangle 100 % to 35 %… (fraction) | kind: ours | owner 2026-12-11 (agent-coordination decisions/2026-12-11-capture-pulse.md: never below 35 %) | Seize point HUD: pulse floor shown: compare with SM1 with side-by-side screenshots in the same spot. Ours: a pulsing piece (a point being taken or contested, in the world and… | ☐ |
 
 *Spec section: Classic UI M5f: owner taste changes on the point HUD (classic-ui-m5f, branch `claude/classic-ui-m5f-1212`, 2026-12-12; client only: no simulation, wire, protocol or config-hash change)*
@@ -7073,6 +7074,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 
 | ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
+| `C-37D8AF7C` | Mapmaker point light shafts on the floor (fog-glow-1218 T3, owner 2026-12-18, card 2026-12-19 "Mapmaker maps only"; added content by map: only `cm_` maps; client only, no protocol, config-hash or compiler change) | The original had no map editor; its point effect stands on the original marker, which sits on the floor | Ours: on a Mapmaker map the Seize Ground point's effect stands on the bottom of the point's cylinder and its light shaft rises from there to the point icon (6 m over the centre), times the HUD editor's beam height; imported Classic maps unchanged; restore `--old-point-shaft` | spec "Seize point HUD: light shaft on Mapmaker maps"; docs/mapmaker.md "Playing a map" | Mapmaker point light shafts on the floor (fog-glow-1218 T3…: compare with SM1 by feel or video. Ours: The original had no map editor; its point effect stands on the… | ☐ |
 | `C-89DD81BC` | Mapmaker shoot-through objects (mapmaker-cover-mark-1210, owner 2026-12-10; added content; format 5 and `CompilerVersion` 8 only for maps that use it; no protocol or config-hash change) | The original had no map editor; its shoot-through cover is the movable crates (M39) | The owner's ("select an object or group of objects and press a button or keybind"; its own exact shape; one crate per marked object; mark anything solid) with ours details: Shift+C or the Object tab's button marks any solid object of a custom map; the three piercing shots pass a marked object for one crate's cost… | docs/mapmaker.md "Shoot-through objects"; spec "Mapmaker custom maps" (Shoot-through rows) | Mapmaker shoot-through objects (mapmaker-cover-mark-1210…: compare with SM1 by feel or video. Ours: The original had no map editor; its shoot-through cover is the… | ☐ |
 | `C-054A87CE` | Mapmaker edited volumes in play (plan M2 of the same brief, 2026-11-25; added content; no protocol, config-hash or compiler-version change) | The original had no map editor | Ours (switch back: `CustomMap.VolumesInPlay`): an edited capture point, spawn area, spawn door or kill zone acts by its exact shape (inside the shape counts, inside only its box does not); spawn spots keep 1 m of shape round them along world X and Y; an edited door collides by its own triangles and is raised above the… | docs/mapmaker.md "Edit mode in play"; spec "Mapmaker custom maps" | Mapmaker edited volumes in play (plan M2 of the same brief…: compare with SM1 by feel or video. Ours: The original had no map editor. | ☐ |
 | `C-B3481C28` | Mapmaker edit mode contract (owner-approved brief 2026-11-25 "Blender-style controls"; added content; format 4, `CompilerVersion` 7, no protocol change) | The original had no map editor | Ours: a piece's shape is editable by vertex, edge and face (frozen topologies; round pieces are 16- or 12-sided prisms inscribed in the circle, where Classic-style round walls circumscribe); edits are in the object's own axes and the dimensions are the resulting geometry's; an edited piece collides by its mesh and an… | docs/mapmaker.md "Edit mode contract"; spec "Mapmaker custom maps" | Mapmaker edit mode contract (owner-approved brief…: compare with SM1 by feel or video. Ours: The original had no map editor. | ☐ |
