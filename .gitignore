@@ -67,6 +67,7 @@ TestResults/
 **/.claude/*
 !/.claude/agents/
 !/.claude/hooks/
+!/.claude/skills/
 CLAUDE.local.md
 # .mcp.json (the graphify server only) is committed but not pre-approved: each checkout approves it locally (docs/commands.md "Graphify")
 
