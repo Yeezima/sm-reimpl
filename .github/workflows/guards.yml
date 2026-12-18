@@ -42,4 +42,4 @@ jobs:
       - name: Public-text guard, refine-register check and project agents
         run: >-
           dotnet test tests/SmFormats.Tests/SmFormats.Tests.csproj -c Release
-          --filter "FullyQualifiedName~SmFormats.Tests.PublicTextGuardTests|FullyQualifiedName~SmFormats.Tests.RefineRegisterTests|FullyQualifiedName~SmFormats.Tests.ProjectAgentsTests"
+          --filter "FullyQualifiedName~SmFormats.Tests.PublicTextGuardTests|FullyQualifiedName~SmFormats.Tests.RefineRegisterTests|FullyQualifiedName~SmFormats.Tests.ProjectAgentsTests|FullyQualifiedName~SmFormats.Tests.ProjectSkillsTests|FullyQualifiedName~SmFormats.Tests.WorkflowEntryTests"
