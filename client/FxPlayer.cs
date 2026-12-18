@@ -393,6 +393,9 @@ public sealed partial class FxPlayer : Node3D
         if (!IsReady || System(name) is not { } system) return null;
         if (!float.IsFinite(origin.X + origin.Y + origin.Z) || !float.IsFinite(scale)) return null;
         if (SkipPlays.Length > 0 && Array.IndexOf(SkipPlays, name) >= 0) return null;   // --fx-skip (test aid)
+        bool allowed = true;
+        ExtrasEffectAllowed(name, ambient, ref allowed);   // EXTRAS-HOOK: the low-poly look's effect allow-list (lowpoly-mode-1213; client/Extras/LowPoly)
+        if (!allowed) return null;
         DumpTree(name, system);
         if (LogPlays) GD.Print($"FXPLAY {name} scale {scale:F2} priority {priority} at ({origin.X:F1}, {origin.Y:F1}, {origin.Z:F1}) dist {origin.DistanceTo(_camPos):F1}");
         int ambientCount = _ambientCount, cap = MaxEffects;
@@ -510,6 +513,14 @@ public sealed partial class FxPlayer : Node3D
     partial void ExtrasSpray(FxEffect e, CSpray n, in Ctx c, double age, int depth, uint seed, ref int gpu);
     /// <summary>The GPU path's counts for the effects log line (empty without it).</summary>
     partial void ExtrasFxStats(ref string text);
+
+    // lowpoly-mode-1213 (added content, client/Extras/LowPoly/FxPlayer.LowPoly.cs): the low-poly look's effect rules; without it every effect, decal and light plays as before.
+    /// <summary>Whether an effect plays (<paramref name="allowed"/> starts true; <paramref name="ambient"/>: a map's looping decoration).</summary>
+    partial void ExtrasEffectAllowed(string name, bool ambient, ref bool allowed);
+    /// <summary>Whether an effect's data decal is laid (<paramref name="additive"/>: a glow decal; <paramref name="allowed"/> starts true).</summary>
+    partial void ExtrasDecalAllowed(bool additive, ref bool allowed);
+    /// <summary>How many of the pooled effect lights shine this frame (<paramref name="count"/>: the number wanted).</summary>
+    partial void ExtrasFxLights(ref int count);
 
     /// <summary>musou/gpu-particles: the GPU spray path's counts for the log ("" when it is off).</summary>
     public string ExtraStats { get { string text = ""; ExtrasFxStats(ref text); return text; } }   // EXTRAS-HOOK
@@ -1235,6 +1246,7 @@ public sealed partial class FxPlayer : Node3D
     {
         _lights.Sort((a, b) => b.Priority.CompareTo(a.Priority));
         int n = Math.Min(_lights.Count, MaxLights);
+        ExtrasFxLights(ref n);   // EXTRAS-HOOK: the low-poly look turns the effects' lights off (lowpoly-mode-1213; client/Extras/LowPoly)
         for (int i = 0; i < MaxLights; i++)
         {
             var node = _lightNodes[i];

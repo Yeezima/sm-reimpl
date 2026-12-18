@@ -27,7 +27,10 @@ public sealed partial class OptionsView
         PlaceUnder(2);   // AddUnder rows: first where they stand in two columns, again below if the page turns out to need one
         var rows = _grid.GetChildren().OfType<Control>().ToList();
         float LabelOf(Control r) => r switch { UiKit.MenuChoice c => c.ConceptLabelWidth(s), UiKit.MenuSlider sl => sl.ConceptLabelWidth(s), IConceptRow cr => cr.ConceptLabelWidth(s), _ => 0f };
-        float CtlNeed(Control r) => r switch { UiKit.MenuChoice c => c.ConceptControlWidth(s), UiKit.MenuSlider => (60f + SliderValueWidth + 4f) * s, IConceptRow cr => cr.ConceptControlWidth(s), _ => 0f };
+        // One value width and one track width for every slider of the tab (Opus review 2): the widest value any slider shows, the shortest track the columns leave.
+        var sliders = rows.OfType<UiKit.MenuSlider>().ToList();
+        float valueAll = ValueColumnWidth(sliders, s, sliders.Any(x => x.Slider.Name == "FovSlider") ? 88f : SliderValueWidth);
+        float CtlNeed(Control r) => r switch { UiKit.MenuChoice c => c.ConceptControlWidth(s), UiKit.MenuSlider => 60f * s + valueAll + 4f * s, IConceptRow cr => cr.ConceptControlWidth(s), _ => 0f };
         // Two columns when both fit the rows area. Each column has its own label width (the concept's first is 104 wide) and the control width its widest row needs; the second column starts at the concept's stride (284)
         // when it leaves room, else as far left as the first column allows.
         float[] Col(int n) => Enumerable.Range(0, n).Select(c => Mathf.Max(104f * s, rows.Where((_, i) => i % n == c).Select(LabelOf).DefaultIfEmpty(0f).Max() + 12f * s)).ToArray();
@@ -51,9 +54,6 @@ public sealed partial class OptionsView
         // One pill width, one slider width and one start x for every control of a column (Opus review 1): the widest pill the tab needs, a track as long as the tightest column leaves.
         float pillW = rows.OfType<UiKit.MenuChoice>().Select(c => c.ConceptControlWidth(s)).DefaultIfEmpty(0f).Max();
         float trackW = (two ? 140f : 220f) * s;
-        // One value width and one track width for every slider of the tab (Opus review 2): the widest value any slider shows, the shortest track the columns leave.
-        var sliders = rows.OfType<UiKit.MenuSlider>().ToList();
-        float valueAll = (sliders.Any(x => x.Slider.Name == "FovSlider") ? 88f : SliderValueWidth) * s;
         // ui-slice1 repair (Fable review 1): with the value right-aligned at the column's edge, a column whose long label leaves little room (CONTROLS: GAMEPAD LOOK SENSITIVITY) takes a track down to 48 instead of 56,
         // so "1.00x" fits between the track and the edge instead of running into the scroll bar's gutter. --old-ui-slice1 keeps 56.
         float trackFloor = (UiSlice1.Old ? 56f : 48f) * s;
@@ -82,6 +82,19 @@ public sealed partial class OptionsView
         _grid.UpdateMinimumSize(); _wide.UpdateMinimumSize();
         StyleScrollBar(s);
         DumpRows();
+    }
+
+    /// <summary>
+    /// shared-menu-1217: the value column of a tab's sliders (window px): the concept's reserve (<paramref name="reserveConcept"/> concept px: 32, 88 with FIELD OF VIEW), or the widest value words the sliders
+    /// show at the row lettering's value level if wider, never narrower than "100%" (every percentage up to 100 % and the 1.00x factors fit it). The value level of classic-ui-1210 M1 made "100%" wider than
+    /// the 32 px reserve, so the right-aligned values ran past the column's edge and their rows. <c>--old-ui-slice1</c>: the reserve alone, as before.
+    /// </summary>
+    static float ValueColumnWidth(System.Collections.Generic.IReadOnlyList<UiKit.MenuSlider> sliders, float s, float reserveConcept)
+    {
+        float reserve = reserveConcept * s;
+        if (UiSlice1.Old || sliders.Count == 0) return reserve;
+        // release-aids-61 (review N1): also the words at both ends of each slider's range (FIELD OF VIEW's "66° (ORIGINAL)"), so the column does not follow the value shown when the tab was laid out.
+        return Mathf.Max(reserve, sliders.Max(x => x.RangeValueWords.Append("100%").Max(w => x.ConceptValueWidth(w))));
     }
 
     /// <summary>

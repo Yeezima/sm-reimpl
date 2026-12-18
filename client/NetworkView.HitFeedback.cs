@@ -236,15 +236,21 @@ public partial class NetworkView
     /// <summary>Render layer of characters, their weapons and ragdolls (decals only project on layer 1; <c>Decal.CullMask</c>).</summary>
     const uint CharacterRenderLayer = 2;
 
-    /// <summary>Moves every mesh that enters the tree under a character, a ragdoll or a magazine drop to <see cref="CharacterRenderLayer"/> (the cameras and lights see all layers).</summary>
+    /// <summary>Install the decal layer handler once per scene tree, including across profile or map rejoins.</summary>
     void SetUpDecalLayers()
     {
-        GetTree().NodeAdded += node =>
-        {
-            if (node is not GeometryInstance3D g) return;
-            for (var p = g.GetParent(); p is not null; p = p.GetParent())
-                if (p is CharacterViewer or Ragdoll or MagazineDrops or GroundShards) { g.Layers = CharacterRenderLayer; return; }
-        };
+        var tree = GetTree();
+        var applyLayer = Callable.From<Node>(ApplyDecalLayer);
+        if (!tree.IsConnected(SceneTree.SignalName.NodeAdded, applyLayer))
+            tree.Connect(SceneTree.SignalName.NodeAdded, applyLayer);
+    }
+
+    /// <summary>Moves every mesh that enters the tree under a character, a ragdoll or a magazine drop to <see cref="CharacterRenderLayer"/> (the cameras and lights see all layers).</summary>
+    static void ApplyDecalLayer(Node node)
+    {
+        if (node is not GeometryInstance3D g) return;
+        for (var p = g.GetParent(); p is not null; p = p.GetParent())
+            if (p is CharacterViewer or Ragdoll or MagazineDrops or GroundShards) { g.Layers = CharacterRenderLayer; return; }
     }
 
     // ---- the screen flash ----

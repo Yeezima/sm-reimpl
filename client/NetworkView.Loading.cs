@@ -105,6 +105,12 @@ public partial class NetworkView
         return new GradientTexture2D { Gradient = gradient, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(1f, 1f), Width = 256, Height = 256 };
     }
 
+    /// <summary>
+    /// Hook for added content (lowpoly-mode-1213, client/Extras/LowPoly): override the stage under LOADING with <paramref name="caption"/> while connecting or connected.
+    /// Once connected, <paramref name="hold"/> keeps the loading screen up until the conversion finishes. Without the hook the loading screen goes as before.
+    /// </summary>
+    partial void ExtrasLoadingHold(ref bool hold, ref string? caption);
+
     float _loadingSizeFor;
 
     /// <summary>
@@ -117,7 +123,10 @@ public partial class NetworkView
         bool loading = _error == "" && (_client is null || _client.Status == ClientStatus.Connecting);
         bool connected = _error == "" && _client is { Status: ClientStatus.Connected };
         if (_loadingLayer.Visible && ScreenBlink.Current is not { Busy: true }) _loadingUpFor += Mathf.Min(GetProcessDeltaTime(), 0.1);
-        bool lingering = connected && !_loadingBlinkAsked && _loadingUpFor < LoadingLinger;   // --loading-linger
+        bool extrasHold = false;
+        string? extrasCaption = null;
+        if ((loading || connected) && !_loadingBlinkAsked) ExtrasLoadingHold(ref extrasHold, ref extrasCaption);   // EXTRAS-HOOK: added content can override the caption and hold the loading screen
+        bool lingering = connected && !_loadingBlinkAsked && (_loadingUpFor < LoadingLinger || extrasHold);   // --loading-linger, or added content's hold
         if (connected && !_loadingBlinkAsked && !lingering)
         {
             _loadingBlinkAsked = true;
@@ -131,7 +140,7 @@ public partial class NetworkView
             if (!show && _loadingBlinkAsked && _loadingPicture is not null) { _loadingPicture.Texture = null; _loadingPicture = null; }   // never shown again after a connect: the picture's memory goes
         }
         if (!show) return;
-        if (_loadingCaptionLabel is not null && _loadingCaptionLabel.Text != _loadingCaption) _loadingCaptionLabel.Text = _loadingCaption;   // P2: the worker's stage
+        SetDisplayedLoadingCaption(extrasCaption ?? _loadingCaption);
         UpdateLoadingTip();
         SizeLoadingTip();   // its own size check: width and height
         float height = GetViewport().GetVisibleRect().Size.Y;
@@ -146,6 +155,11 @@ public partial class NetworkView
             _loadingCaptionLabel.AddThemeConstantOverride("shadow_outline_size", Mathf.Max(2, Mathf.RoundToInt(height / 1080f * 6f)));
             _loadingCaptionLabel.OffsetTop = Mathf.RoundToInt(height / 1080f * 70f);   // under LOADING (both labels are centred in the whole window)
         }
+    }
+
+    void SetDisplayedLoadingCaption(string text)
+    {
+        if (_loadingCaptionLabel is not null && _loadingCaptionLabel.Text != text) _loadingCaptionLabel.Text = text;
     }
 
     /// <summary>

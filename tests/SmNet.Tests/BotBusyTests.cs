@@ -328,6 +328,8 @@ public class BotBusyTests(ITestOutputHelper output)
         public double ConnectedFor { get; set; }
         public SimConfig? Config => c;
         public CollisionWorld? Collision => null;
+        public bool BlocksSight { get; set; }
+        public bool SightBlocked(Vector3 from, Vector3 to) => BlocksSight;
         public MatchView Match => new(MatchState.Playing, Team.None, 1000, 0, 0);
         public IReadOnlyList<ControlPointView> Points => [];
         public SeizeGroundInfo? SeizeLayout => null;
@@ -343,6 +345,25 @@ public class BotBusyTests(ITestOutputHelper output)
         public ContentExtras MatchExtras => c.Extras;
         public StimSpec? StimOf(PlayerState s) => null;
         public BotWork Work { get; } = new();
+    }
+
+    [Fact]
+    public void A_flat_ground_bot_loses_and_reacquires_its_enemy_as_smoke_blocks_and_clears_sight()
+    {
+        var c = Faithful with { Extras = ContentExtras.All };
+        var w = new TwoWorld(c)
+        {
+            Me = Fresh(c, Tactical, WeaponSlot.Ranged) with { Team = Team.SpaceMarines },
+            A = Fresh(c, Tactical, WeaponSlot.Ranged) with { PlayerId = 2, Team = Team.Chaos, Position = new Vector3(0f, 500f, 0f) },
+            B = Fresh(c, Tactical, WeaponSlot.Ranged) with { PlayerId = 3, Team = Team.SpaceMarines, Position = new Vector3(0f, 5f, 0f) },
+        };
+        var brain = new ClassicBotBrain(w, new BotArgs([]), new ClassicBotOptions(), BotLog.None) { BusyOverride = true };
+        Assert.Null(w.Collision);
+        Assert.Equal(2, brain.BotFightTarget(w.Me, out _)?.PlayerId);
+        w.BlocksSight = true;
+        Assert.Null(brain.BotFightTarget(w.Me, out _));
+        w.BlocksSight = false;
+        Assert.Equal(2, brain.BotFightTarget(w.Me, out _)?.PlayerId);
     }
 
     /// <summary>Picks per tick over 300 ticks with two enemies at about the same distance (20 and 20.5 m, swapping each tick) on either side: target changes.</summary>

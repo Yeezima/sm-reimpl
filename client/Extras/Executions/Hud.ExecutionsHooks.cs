@@ -5,8 +5,7 @@ namespace SmClient;
 
 /// <summary>
 /// Executions X5a: the HUD's executions seams (<c>ExtrasArmourTint</c> in Hud.Vitals.cs, <c>ExtrasHudDraw</c> in Hud.cs), forwarding to X6's partials
-/// (<c>Hud.Executions.cs</c>: the overshield's deeper blue, the Execute prompt) only when the match's content (<see cref="Hud.Content"/>) carries
-/// <see cref="ContentExtras.Executions"/>. What X6 draws it is handed by the networked view through <see cref="ExecutionPrompt"/>.
+/// (<c>Hud.Executions.cs</c>) when the match uses executions or supplies a Classic Extended overshield share. The Execute prompt remains gated by the executions flag.
 /// </summary>
 public sealed partial class Hud
 {
@@ -17,7 +16,7 @@ public sealed partial class Hud
 
     partial void ExtrasArmourTint(ref Color tint)
     {
-        if (ExecutionsOn) ExecutionsArmourTint(ref tint);
+        if (ExecutionsOn || AddedEquipmentShieldFraction is not null) ExecutionsArmourTint(ref tint);
     }
 
     partial void ExtrasHudDraw(Vector2 vs)

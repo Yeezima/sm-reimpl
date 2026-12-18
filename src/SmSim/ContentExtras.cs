@@ -421,7 +421,7 @@ public sealed partial record SimConfig
 
     /// <summary>
     /// executions X1 (owner-approved brief 2026-11-25): whether armour above the body's <c>ShieldMax</c> (an execution's overshield, Warfront only) is kept by the regeneration step instead of being
-    /// clamped back to the maximum: it never decays and only damage takes it. False in Classic PvP and Musou Mode (their armour never exceeds its maximum). Set by added content through
+    /// clamped back to the maximum: it never decays and only damage takes it. False in Musou Mode and faithful Classic PvP; true in Classic Extended for the added overshield item (stims-1213 T5). Set by added content through
     /// <see cref="ExtrasKeepsOvershield"/>; not hashed itself (the executions block covers it).
     /// </summary>
     public bool KeepsOvershield

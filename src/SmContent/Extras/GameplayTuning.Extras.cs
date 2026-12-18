@@ -1,8 +1,11 @@
+using SmContent.Extras.AddedEquipment;
 using SmContent.Extras.Autocannon;
 using SmContent.Extras.BolterPerks;
+using SmContent.Extras.LongerStims;
 using SmContent.Extras.Musou;
 using SmContent.Extras.Musou.Arsenal;
 using SmSim;
+using SmSim.Extras.AddedEquipment;
 using SmSim.Extras.Musou;
 
 namespace SmContent;
@@ -13,14 +16,16 @@ namespace SmContent;
 /// the extended profile loads as before Musou existed. Musou: its tuning (<see cref="MusouTuning"/>) on <see cref="SimConfig.MusouRules"/>, and its classes
 /// without a default primary (<see cref="MusouLoadout.Prepare"/>: the players spawn with the pistol alone), after its arsenal's items (<see cref="Arsenal.Append"/>). Classic PvP's autocannon
 /// (<see cref="ContentExtras.Autocannon"/>, in the extended profile; never with Musou): <see cref="ClassicAutocannon.Append"/>. The Extended profile's standard bolter (<see cref="ExtendedBolter"/>,
-/// b4 2026-12-05): after the autocannon, before executions.
+/// b4 2026-12-05): after the autocannon, before executions. Classic Extended's longer stims (<see cref="ClassicStims"/>, stims-1213): after the bolter, before executions. Classic Extended's added equipment (<see cref="AddedEquipmentItems"/>,
+/// stims-1213 T2: smoke grenade, stealth field, overshield): after the stims (the self-use items borrow the stim's use), before executions.
 /// </summary>
 public sealed partial record GameplayTuning
 {
     // b4 SF1: a perk's values line on an Extended page describes the Extended bolter (the weapons alone; the class lists are the data's either way).
-    static partial void ExtrasPerkText(ref SimConfig config, ContentExtras content, bool oldBolterPerks)
+    static partial void ExtrasPerkText(ref SimConfig config, ContentExtras content, bool oldBolterPerks, bool oldStimLifetime)
     {
         if (ExtendedBolter.Applies(content) && !oldBolterPerks) config = ExtendedBolter.Apply(config, []);
+        if (ClassicStims.Applies(content) && !oldStimLifetime) config = ClassicStims.Apply(config, null);   // stims-1213: Master-Crafted Wargear's line on an Extended page says 10 s → 12 s
     }
 
     static partial void ExtrasLoad(ref SimConfig config, string gameDir, List<string> notes)
@@ -40,6 +45,12 @@ public sealed partial record GameplayTuning
             if (config.OldBolterPerks) notes.Add($"{ExtendedBolter.Who}: OLD (--old-bolter-perks, restore switch; clients need it too): the data's bolter and bolter perks");
             else config = ExtendedBolter.Apply(config, notes);
         }
+        if (ClassicStims.Applies(config.Extras))   // stims-1213 (owner 2026-12-13): Classic Extended's stims last 5 s longer (10 s, Master-Crafted 12 s); Musou and Warfront keep the data's (their x3 multiplies 5 s)
+        {
+            if (config.OldStimLifetime) notes.Add($"{ClassicStims.Who}: OLD (--old-stim-lifetime, restore switch; clients need it too): the data's 5 s / 7 s stims");
+            else config = ClassicStims.Apply(config, notes);
+        }
+        if (AddedEquipmentRules.On(config.Extras)) config = AddedEquipmentItems.Append(config, notes);   // stims-1213 T2 (owner 2026-12-13): the smoke grenade, stealth field and overshield in every Space Marine and Chaos class's equipment slot, Classic Extended only
         if (config.Extras.HasFlag(ContentExtras.Executions)) ExecutionsLoad(ref config, gameDir, notes);   // EXECUTIONS-HOOK: executions X2/X3 (the catalogue on the config), after every other load so it sees the final classes and weapons
     }
 

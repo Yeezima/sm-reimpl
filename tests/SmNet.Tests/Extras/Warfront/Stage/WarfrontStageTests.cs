@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using SmNet.Extras.Musou.Campaign;
 using SmNet.Extras.Warfront;
 using SmNet.Tests.Extras.Musou.Campaign;
@@ -27,7 +29,10 @@ public class WarfrontStageTests : IDisposable
     static MatchRules Rules => new() { CountdownTime = 1f, TimeLimit = 0f, ScoreLimit = int.MaxValue / 2 };
 
     readonly string _dir = Path.Combine(Path.GetTempPath(), "sm-wf-stage-" + Guid.NewGuid().ToString("N"));
-    readonly List<string> _prebuilt = new();
+    static readonly TimeSpan PrebuildHangGuard = TimeSpan.FromMinutes(10);
+    readonly ConcurrentQueue<string> _prebuilt = new();
+    readonly TaskCompletionSource _releasePrebuild = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly TaskCompletionSource _prebuildReturning = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly Dictionary<string, string?> _env = new();
 
     public WarfrontStageTests()
@@ -35,11 +40,21 @@ public class WarfrontStageTests : IDisposable
         Directory.CreateDirectory(_dir);
         WarfrontRunFiles.DirOverride = _dir;
         WarfrontRunFiles.NavCacheOverride = Path.Combine(_dir, "nav");
-        GameServer.WarfrontPrebuild = (map, _, progress) => { _prebuilt.Add(map); progress?.Invoke(30, "stub"); progress?.Invoke(100, "ready"); return map + " (stub)"; };
+        Env("SM_WF_PREBUILD_DELAY", null);
+        GameServer.WarfrontPrebuild = (map, _, progress) =>
+        {
+            _prebuilt.Enqueue(map);
+            progress?.Invoke(30, "stub");
+            _releasePrebuild.Task.WaitAsync(PrebuildHangGuard).GetAwaiter().GetResult();
+            progress?.Invoke(100, "ready");
+            _prebuildReturning.TrySetResult();
+            return map + " (stub)";
+        };
     }
 
     public void Dispose()
     {
+        _releasePrebuild.TrySetResult();
         WarfrontRunFiles.DirOverride = null;
         WarfrontRunFiles.NavCacheOverride = null;
         GameServer.WarfrontPrebuild = SmContent.Extras.Warfront.WarfrontMaps.Prebuild;
@@ -89,6 +104,24 @@ public class WarfrontStageTests : IDisposable
     }
 
     static string RunJson(string dir) => File.ReadAllText(Path.Combine(dir, "run.json"));
+
+    async Task CompletePrebuild(Stage stage, string map)
+    {
+        Assert.True(stage.Server.WarfrontPreparingForTests, $"Expected preparation of {map} to be pending in {stage.Campaign.Phase}.");
+        _releasePrebuild.SetResult();
+        // Do not spend simulated time waiting for the pool to start and run the stub.
+        await _prebuildReturning.Task.WaitAsync(PrebuildHangGuard);
+        Assert.Equal(new[] { map }, _prebuilt);
+
+        // The worker publishes Done after the stub returns. Yield between small steps until a server tick consumes it.
+        var wait = Stopwatch.StartNew();
+        while (stage.Server.WarfrontPreparingForTests)
+        {
+            Assert.True(wait.Elapsed < PrebuildHangGuard, $"The server did not consume the completed preparation of {map}.");
+            await Task.Yield();
+            stage.Tick(0.001);
+        }
+    }
 
     [Fact]
     public void Identity_leader_and_refusals()
@@ -163,7 +196,7 @@ public class WarfrontStageTests : IDisposable
     }
 
     [Fact]
-    public void Same_map_deploy_on_a_stage_built_for_the_other_army_prepares_a_new_stage()
+    public async Task Same_map_deploy_on_a_stage_built_for_the_other_army_prepares_a_new_stage()
     {
         // Chaos Warfront C1's restage (WarfrontStagePlan.CanLandHere), wired at the series-37 integration: an Orks run on a stage process started for Chaos does not land on it.
         var stageArmy = WarfrontRunFiles.StageFaction;
@@ -175,15 +208,16 @@ public class WarfrontStageTests : IDisposable
             s.Tick(1);
             Assert.NotEqual(SmSim.Extras.Warfront.Faction.WarfrontFaction.Chaos, s.Campaign.Faction);
             s.Send(0, new WarfrontClientCommand(WarfrontClientCommandKind.Deploy, Target: WarfrontTarget.Node(1)));   // lane B node 1: this map, but the other army's stage
-            s.Tick(2);
-            Assert.Equal(new[] { "wf_b1" }, _prebuilt);   // prepared again instead of landing at once
+            s.Tick(1);
+            await CompletePrebuild(s, "wf_b1");   // prepared again instead of landing at once
+            s.Tick(1);
             Assert.Contains(s.Heard, h => h.Tag == WarfrontWire.StageTag && WarfrontWire.TryDecode(h.Payload, out WarfrontStageWire g) && g.State == WarfrontStageState.Go && g.Map == "wf_b1");
         }
         finally { WarfrontRunFiles.StageFaction = stageArmy; }
     }
 
     [Fact]
-    public void Deploy_to_another_map_prepares_says_go_and_the_next_stage_resumes_in_travel_and_lands()
+    public async Task Deploy_to_another_map_prepares_says_go_and_the_next_stage_resumes_in_travel_and_lands()
     {
         Env("SM_WF_RESOLVE", "win");
         var first = StartStage("wf_b1", 2);
@@ -192,7 +226,7 @@ public class WarfrontStageTests : IDisposable
         first.Tick(1);
         first.Send(0, new WarfrontClientCommand(WarfrontClientCommandKind.Deploy, Target: WarfrontTarget.Node(0)));   // lane A node 1: wf_a1
         first.Tick(1);
-        Assert.Equal(new[] { "wf_a1" }, _prebuilt);
+        await CompletePrebuild(first, "wf_a1");
         first.Tick(1);
         Assert.Equal(WarfrontPhase.Travel, first.Campaign.Phase);
         Assert.Contains(first.Heard, h => h.Tag == WarfrontWire.StageTag && WarfrontWire.TryDecode(h.Payload, out WarfrontStageWire g) && g.State == WarfrontStageState.Go && g.Map == "wf_a1");
@@ -221,16 +255,24 @@ public class WarfrontStageTests : IDisposable
     }
 
     [Fact]
-    public void A_kill_in_travel_resumes_the_stage_and_a_kill_in_battle_returns_to_the_ship_with_nothing_rolled()
+    public async Task A_kill_in_travel_resumes_the_stage_and_a_kill_in_battle_returns_to_the_ship_with_nothing_rolled()
     {
         Env("SM_WF_RESOLVE", null);
         var first = StartStage("wf_b1", 1);
         first.Identify(0, 111, "Alpha");
         first.Tick(1);
         first.Send(0, new WarfrontClientCommand(WarfrontClientCommandKind.Deploy, Target: WarfrontTarget.Node(0)));
-        first.Tick(3);
+        first.Tick(3);   // the old checkpoint: the manual clock can run this far while prebuild is still held
+        Assert.Equal(WarfrontPhase.Ship, first.Campaign.Phase);
+        Assert.Contains("\"Phase\":\"Ship\"", RunJson(_dir));
+        Assert.Equal("wf_b1", WarfrontRunFiles.ReadStage(_dir)?.Map);
+        Assert.False(first.Server.RestartDue(out _));
+
+        await CompletePrebuild(first, "wf_a1");
         string travelState = RunJson(_dir);
         Assert.Equal(WarfrontPhase.Travel, first.Campaign.Phase);
+        Assert.Contains("\"Phase\":\"Travel\"", travelState);
+        Assert.Equal("wf_a1", WarfrontRunFiles.ReadStage(_dir)?.Map);
 
         // killed in Travel: the next start is the target's stage, the same state on disk
         var resumed = StartStage("wf_a1", 1);

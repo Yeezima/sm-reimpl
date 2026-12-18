@@ -282,7 +282,7 @@ public partial class NetworkView : Node3D
             // --content: the server's profile (the Ork Boy as class 6 only with the Orks; Parity, --ork-data on both for the data's values), so the config hashes agree.
             var content = ProfileOverride ?? ContentArg();   // host rules M2: a join that follows the server's profile plays it (ModelViewer.TryProfileSwitch)
             GD.Print($"content: {ContentProfiles.Describe(content)}");
-            MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData, OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch)); MemStep("tuning");   // b4: --old-bolter-perks (the server needs it too: config hash)
+            MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData, OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch), OS.GetCmdlineUserArgs().Contains(GameplayTuning.OldStimLifetimeSwitch)); MemStep("tuning");   // b4: --old-bolter-perks; stims-1213: --old-stim-lifetime (the server needs both too: config hash)
             _config = WithPlayerCollisionArg(tuning.Config);   // sim/player-collision: --no-player-collision (NetworkView.Bodies.cs)
             _config = WithOrkSwingTrackingArg(WithAerialTackleRestoredArg(WithSprintRampArg(_config)));   // musou/no-aerial-tackle restore switch (NetworkView.AerialTackle.cs)
             SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));   // item 5 review nit: Master's limiter ceiling for this profile from the start (the loading screen), not only from the first sound frame
@@ -506,6 +506,7 @@ public partial class NetworkView : Node3D
             {
                 // protocol 97 (devtools-bot-controls): the developer tools kicked this player; a bot ends (exit code 6) instead of reconnecting, and no rotation rejoin follows (not Disconnected)
                 _goneNoted = true;
+                if (_connectedFor > 0) ExtrasConnectionGone();   // EXTRAS-HOOK: the connected view's effects stop on a kick too
                 GD.PrintErr("kicked by the developer tools" + (_bot ? "; the bot ends (exit code 6) and does not reconnect." : "."));
                 if (_bot) GetTree().Quit(6);
             }
@@ -635,7 +636,14 @@ public partial class NetworkView : Node3D
             _remoteCharging[state.PlayerId] = state.Charging;
         }
         _goneRemotes.Clear();
-        foreach (var id in _remotes.Keys) if (!seen.Contains(id)) _goneRemotes.Add(id);   // M40-T9: no per-frame LINQ or list
+        foreach (var id in _remotes.Keys)
+        {
+            if (seen.Contains(id)) continue;   // M40-T9: no per-frame LINQ or list
+            bool keepAbsent = false;
+            ExtrasKeepAbsent(id, ref keepAbsent);   // EXTRAS-HOOK added content (stims-1213 T4: an enemy hidden by his stealth field is hidden, not freed, so his return needs no rebuild)
+            if (keepAbsent) { _remotes[id].Visible = false; continue; }
+            _goneRemotes.Add(id);
+        }
         foreach (var gone in _goneRemotes)
         {
             _remotes[gone].QueueFree();
@@ -760,6 +768,18 @@ public partial class NetworkView : Node3D
 
     /// <summary>Hook for added content: once a frame after the sound (<see cref="UpdateSound"/>), with the own and the other players' shown states.</summary>
     partial void ExtrasFrame(PlayerState me, IReadOnlyList<PlayerState> others, double delta);
+
+    /// <summary>
+    /// Hook for added content (stims-1213 T3, Classic Extended's smoke): the enemy under the crosshair cannot be seen from the camera (<paramref name="hidden"/>): no red crosshair, name or
+    /// health bar for him. Nothing without added content.
+    /// </summary>
+    partial void ExtrasFoeHidden(PlayerState foe, ref bool hidden);
+
+    /// <summary>
+    /// Hook for added content (stims-1213 T4, Classic Extended's stealth field): remote player <paramref name="id"> is missing from the snapshot but should be kept (<paramref name="keep">): his
+    /// character is hidden instead of freed. Nothing without added content.
+    /// </summary>
+    partial void ExtrasKeepAbsent(int id, ref bool keep);
 
     /// <summary>Hook for added content: this view leaves the tree (weather: its static link to the lighting grade and the F6 panel is cleared).</summary>
     partial void ExtrasExit();
@@ -961,6 +981,9 @@ public partial class NetworkView : Node3D
             string what = d.Thrown ? ThrownLabel(d.Weapon) : WeaponLabel(weapon) + (d.Stage > 0 ? " charged" : "");
             if (_bot) GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} sees detonation of projectile #{d.Id} ({what}) at {d.Position.X:F1},{d.Position.Y:F1},{d.Position.Z:F1}, " +
                                $"blast radius {(splashes.Count == 0 ? "none" : string.Join(" + ", splashes.Select(x => x.Radius.ToString("F1") + (x.Lifetime > 0f && x.Period > 0f ? $" lingering {x.Lifetime:F0} s" : ""))))} (detonations seen {_detonationsSeen}, thrown {_thrownDetonationsSeen})");
+            bool detonationHandled = false;
+            ExtrasDetonationFx(d, ref detonationHandled);   // EXTRAS-HOOK added content (stims-1213 T3: the smoke grenade's cloud, pop and hiss instead of the frag's blast)
+            if (detonationHandled) continue;
             Ph("blasts: sound");
             SoundDetonation(d);   // M26b
             ExtrasThrownDetonated(d);   // EXTRAS-HOOK added content (Musou's Remote Detonators): the ring of a charge starts from its detonation
@@ -1881,7 +1904,14 @@ public partial class NetworkView : Node3D
         {
             // Red crosshair and name when the centre ray's first hit is a hostile player (the simulation's hit shapes).
             var centre = CenterRayTarget(me, c);   // ui/hud-fidelity: one centre ray for the aimed enemy and the crosshair's place
-            if (centre.Hit is { } enemy && World.Hostile(me.Team, enemy.Team))
+            var aimedPlayer = centre.Hit;
+            if (aimedPlayer is { } foe && World.Hostile(me.Team, foe.Team))
+            {
+                bool foeHidden = false;
+                ExtrasFoeHidden(foe, ref foeHidden);   // EXTRAS-HOOK added content (stims-1213 T3: an enemy behind or in smoke gets no red crosshair, name or bar)
+                if (foeHidden) aimedPlayer = null;
+            }
+            if (aimedPlayer is { } enemy && World.Hostile(me.Team, enemy.Team))
             {
                 f.AimedAtEnemy = true; f.AimedName = HudName(enemy.PlayerId);   // kept for the headshot line; never drawn (no name over enemies)
                 // Protocol 44: Tactical Readout / Signum Link send the enemies' health and armour (fractions of the class body, as the hit report's); without them no bar.
@@ -1892,7 +1922,7 @@ public partial class NetworkView : Node3D
                 }
             }
             GrenadeMarkerFrame(f, me);   // grenade effects: the own grenades' in-flight marker (NetworkView.GrenadeFx.cs)
-            FillDecorators(f, me, centre.Hit);   // the allies in view (Classic) and the aimed foe; Musou: the aimed player only (NetworkView.Match.cs)
+            FillDecorators(f, me, aimedPlayer);   // the allies in view (Classic) and the aimed foe; Musou: the aimed player only (NetworkView.Match.cs)
             PickupMarkerFrame(f, me);   // fidelity close-out A7: the drops' world icons, Classic PvP only (NetworkView.Pickups.cs)
             f.SpreadRadius = SpreadPixels(me, c);   // weapons/spread: the crosshair ticks open with the scatter (NetworkView.Spread.cs)
             f.ReticleScale = _reticleFovScale;   // ui/crosshair-fov-scale: the crosshair covers the same angle at every FOV (ReticleFovScale)

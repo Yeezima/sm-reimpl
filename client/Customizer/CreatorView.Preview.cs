@@ -15,7 +15,24 @@ namespace SmClient.Customizer;
 public partial class CreatorView
 {
     /// <summary>One line of a preview: its slot word ("SIDEARM", "PERK 1"), the item ("Bolt Pistol", "No Perk"), its picture and the ink to draw it in, and whether the slot is a genuinely empty, available one.</summary>
-    public sealed record PreviewLine(string Caption, string Value, Texture2D? Icon, Color Ink, bool Empty);
+    public sealed record PreviewLine(string Caption, string Value, Texture2D? Icon, Color Ink, bool Empty, string? Note = null);
+
+    internal static Label EquipmentAvailabilityLabel(string text)
+    {
+        var label = new Label { Name = "EquipmentAvailability", Text = text, MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true };
+        label.AddThemeFontOverride("font", UiText.FontOf(UiText.Role.Small));
+        label.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Small));
+        label.AddThemeColorOverride("font_color", UiText.Muted);
+        return label;
+    }
+
+    internal static void PlaceEquipmentNote(Label note, float x, float baseline, float right)
+    {
+        var font = note.GetThemeFont("font");
+        int size = note.GetThemeFontSize("font_size");
+        note.Position = new Vector2(x, baseline - font.GetAscent(size));
+        note.Size = new Vector2(Mathf.Max(0f, right - x), font.GetHeight(size));
+    }
 
     /// <summary>
     /// A loadout as CHOOSE LOADOUT shows it: the class (name and emblem), the slot's own name (as typed; empty for DEFAULTS or an unnamed slot), the wargear and the perk lines; <c>Empty</c> for a slot with no class;
@@ -107,7 +124,7 @@ public partial class CreatorView
                 var tex = ArmIcon(slot.Icon, perk ? "glyph-perk" : EngravedGlyphs.For(slot.Slot));
                 var ink = tex is null ? Colors.White : EmptySlotGlyphs.Is(slot.Icon) ? Colors.White : ArmInk(tex);
                 string caption = slot.Slot; int cut = caption.IndexOf(" (", StringComparison.Ordinal); if (cut > 0) caption = caption[..cut];   // "SECOND PRIMARY (KEY 3)": the key is the Armoury's note
-                (perk ? perks : wargear).Add(new PreviewLine(caption, slot.Value, tex, ink, slot.Empty));
+                (perk ? perks : wargear).Add(new PreviewLine(caption, slot.Value, tex, ink, slot.Empty, slot.Note));
             }
             return new LoadoutPreview(selection, role, cls, ClassEmblem(role), name, wargear, perks, false);
         }

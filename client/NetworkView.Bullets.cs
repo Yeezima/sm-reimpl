@@ -143,12 +143,14 @@ public partial class NetworkView
     /// barrel-shots-1213 (<see cref="AimTargets"/>): the first of the other players as drawn (<see cref="HitBodyAsDrawn"/>, allies included: hit volumes are physical, as the server's
     /// <c>ShotTargets</c>) on a ray, as a distance; null when none.
     /// </summary>
-    float? DrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float maxDistance)
+    float? DrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float maxDistance) => DrawnAimTargets(origin, direction, maxDistance, null);
+
+    float? DrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float maxDistance, Func<int, bool>? visible)
     {
         float? best = null;
         foreach (var other in _lastOthers)
         {
-            if (!other.Alive) continue;
+            if (!other.Alive || visible is not null && !visible(other.PlayerId)) continue;
             var (zone, distance) = Combat.HitShapes(origin, direction, other.Position, HitBodyAsDrawn(other), maxDistance, other.Yaw);   // fix/hitboxes: as drawn
             if (zone != HitZone.None && distance <= maxDistance && (best is null || distance < best)) best = distance;
         }

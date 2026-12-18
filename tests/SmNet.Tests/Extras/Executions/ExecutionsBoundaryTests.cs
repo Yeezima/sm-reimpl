@@ -18,6 +18,8 @@ public class ExecutionsBoundaryTests
         ("src/SmServer/Extras/GameServer.Extras.cs", "ExecutionsCreated"),
         ("client/Extras/NetworkView.Extras.cs", "ExecutionsEnvelope"),
         ("client/Extras/NetworkView.Extras.cs", "ExecutionsFrame"),
+        ("client/Extras/NetworkView.Extras.cs", "ExecutionsObserverEnvelope"),   // laser sight review F2: the observer's queue is drained by the extras dispatcher, tag 50 handed here
+        ("client/Extras/NetworkView.Extras.cs", "ExecutionsObserverFrame"),      // the observer's executions frame (was the body of ExtrasObserverFrame)
         ("src/SmContent/Extras/GameplayTuning.Extras.cs", "ExecutionsLoad"),
         ("client/Extras/Musou/CrowdView.cs", "ExecutionsHideEnemy"),        // X5a: a Warfront Ork playing an execution is drawn by its proxy, not the crowd
         ("client/Extras/Musou/MusouCrowd.cs", "ExecutionsCorpseProxied"),   // X5a: the executed Ork leaves no crowd corpse (its proxy lies and sinks)

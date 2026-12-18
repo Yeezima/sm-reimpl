@@ -246,6 +246,27 @@ public class ExecutionPromptRuleTests
         Assert.False(ExecutionPromptRules.ClassicOpen(null, 110));
     }
 
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0.5f)]
+    [InlineData(0f)]
+    public void X6OwnShellOverrideTakesPrecedenceInExtended(float diagnostic)
+    {
+        var config = Config() with { Extras = ContentExtras.All, ClassicExecutions = true, ShieldMax = 100f };
+        var player = Me() with { Shield = 175f };
+        Assert.Equal(diagnostic, ExecutionCameraMath.OwnShellFraction(config, player, addedEquipment: true, diagnostic));
+        Assert.Equal(0f, ExecutionCameraMath.OwnShellFraction(config, player with { Alive = false }, addedEquipment: true, diagnostic));
+        Assert.Null(ExecutionCameraMath.OwnShellFraction(config, player, addedEquipment: true, diagnostic: null));
+    }
+
+    [Fact]
+    public void OwnShellUsesTheWarfrontArmourFractionWithoutAnOverride()
+    {
+        var config = Config() with { ShieldMax = 100f };
+        Assert.Equal(0.5f, ExecutionCameraMath.OwnShellFraction(config, Me() with { Shield = 150f }, addedEquipment: false, diagnostic: null));
+        Assert.Equal(0f, ExecutionCameraMath.OwnShellFraction(config, Me() with { Shield = 100f }, addedEquipment: false, diagnostic: null));
+    }
+
     [Fact]
     public void ExitViewTakesTheCameraHeading()
     {

@@ -512,6 +512,7 @@ public sealed partial class World
         ResetRewardLedger();   // W4b: and so does the savior's
         TicksLeft = countdown ? Ticks(Rules!.CountdownTime) : Rules!.TimeLimit > 0f ? Ticks(Rules.TimeLimit) : uint.MaxValue;
         ResetPoints();
+        ExtrasRoundStarting();   // EXTRAS-HOOK: clear round effects before carrying lives forward or respawning them
         if (!respawn) return;
         _projectiles.Clear();
         _areas.Clear();
@@ -533,4 +534,7 @@ public sealed partial class World
         }
         CountProjectilesOut();
     }
+
+    /// <summary>Ends added-content effects tied to the previous round before any reset respawns.</summary>
+    partial void ExtrasRoundStarting();
 }

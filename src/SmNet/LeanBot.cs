@@ -135,6 +135,7 @@ public static class LeanBot
         "log-hop-hold",   // pistol hop hold (batch pistol-hop-arm-1206, classified at merge batch 5): logs the drawn arm hold of own and seen players
         "crowd-pose-verify", "crowd-frame-verify", "crowd-far-verify", "crowd-sort-verify",   // Warfront crowd perf C1-C5 (revival 2026-12-08): the identical-output proofs compare the drawn crowd, so a bot that runs one loads everything
         "muzzle-probe", "muzzle-probe-every", "muzzle-probe-sweep", "muzzle-probe-pitch-min", "muzzle-probe-pitch-max", "muzzle-probe-out",   // barrel-shots-1213 T0: the drawn muzzle samples need the weapon models
+        "laser-probe",   // the lascannon probe measures the drawn laser from the weapon model's muzzle marker
         "wf-breach-demo", "wf-breach-demo-daemons", "wf-breach-demo-frames", "wf-breach-demo-lift", "wf-breach-demo-range", "wf-duel-demo", "wf-duel-demo-shots",   // Chaos Warfront C4c/C5c: the breach look's and the duel HUD's synthetic stills
     };
 
@@ -150,7 +151,8 @@ public static class LeanBot
         // player feel item 2 test aids (2026-11-30): the trace (also of a remote marine) and the sweep only steer or log, so on their own they keep a bot lean. Every item 2 gate run also gave
         // --bot-gait, a presentation aid, so those runs loaded everything (review I3, 2026-12-01: an earlier note here called them lean bots).
         "feel-trace", "feel-trace-remote", "strafe-stop-sweep",
-        "bot-grenade-demo" };   // grenade-effects capture aid (2026-11-17): unclassified until T1's scan read FloatArg; it never switched lean off, so it stays lean (lead 40, 2026-11-25)
+        "bot-grenade-demo", "bot-grenade-hold-ticks", "bot-grenade-hold-continuous",   // grenade capture input only
+        "smoke-clear-probe" };   // observes an existing rendered view; a lean bot still skips presentation
 
     /// <summary>A flag name that reads like a test aid (a probe, log, trace, capture, sweep, test, screenshot, wait or demo): each must be classified (tested).</summary>
     public static bool LooksLikeAid(string name) =>

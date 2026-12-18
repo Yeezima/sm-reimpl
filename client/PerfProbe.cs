@@ -13,7 +13,7 @@ namespace SmClient;
 /// end a summary of all windows after the first 8 s. Reads only; nothing in the game changes (the viewport's render-time measurement is switched on,
 /// as <c>--frame-stats</c> does).
 /// </summary>
-sealed class PerfProbe
+sealed partial class PerfProbe
 {
     public static readonly bool On = OS.GetCmdlineUserArgs().Contains("--perf-probe");
     /// <summary>
@@ -28,6 +28,8 @@ sealed class PerfProbe
     int _abSwitches;
     bool _abOn;
     readonly Dictionary<bool, (List<float> Frames, double Cpu, double Gpu, double Draw, double Prim, int N)> _abStats = new();
+    /// <summary>visuals-overhaul-1213: each A/B state's per-frame viewport GPU time (ms), for the summary's GPU p50 and p99.</summary>
+    readonly Dictionary<bool, List<float>> _abGpu = new();
     readonly SmClient.Customizer.Model.UpscaleChoice _abStartUpscale = RenderQuality.Upscale;
 
     static string? Arg(string name)
@@ -48,6 +50,9 @@ sealed class PerfProbe
         }
         catch (Exception e) { GD.PrintErr($"perf ab shot: {e.Message}"); }
     }
+
+    /// <summary>Added content's <c>--perf-ab</c> keys: sets <paramref name="handled"/> when it knows <paramref name="key"/> and switched it.</summary>
+    partial void ExtrasPerfAb(string key, bool on, ref bool handled);
 
     /// <summary>The A/B's change on or off now.</summary>
     void AbSet(bool on)
@@ -71,6 +76,11 @@ sealed class PerfProbe
             case "fsr" or "fsr-native":
                 RenderQuality.ForceUpscale(on ? (Ab == "fsr" ? SmClient.Customizer.Model.UpscaleChoice.Fsr2Quality : SmClient.Customizer.Model.UpscaleChoice.Fsr2Native) : _abStartUpscale);
                 GD.Print(RenderQuality.Apply(_viewport));
+                break;
+            default:
+                bool handled = false;
+                ExtrasPerfAb(Ab ?? "", on, ref handled);   // EXTRAS-HOOK: added content's own A/B keys (visuals-overhaul-1213: visuals, haze; client/Extras/Visuals)
+                if (!handled) GD.PrintErr($"perf ab: '{Ab}' is not a known key; nothing switches");
                 break;
         }
         GD.Print($"perf ab: {Ab} {(on ? "on" : "off")} at {_total:F0} s");
@@ -123,6 +133,7 @@ sealed class PerfProbe
             var st = _abStats.TryGetValue(_abOn, out var v) ? v : (new List<float>(), 0, 0, 0, 0, 0);
             st.Frames.Add(ms);
             _abStats[_abOn] = (st.Frames, st.Cpu + cpu, st.Gpu + gpu, st.Draw + draws, st.Prim + prims, st.N + 1);
+            (_abGpu.TryGetValue(_abOn, out var g) ? g : _abGpu[_abOn] = new List<float>()).Add((float)gpu);
         }
         if (_abShotAt > 0 && _total >= _abShotAt) { _abShotAt = -1; AbShot("after"); }
         if (_elapsed < WindowSeconds) return;
@@ -162,7 +173,9 @@ sealed class PerfProbe
         {
             var f = st.Frames.OrderBy(x => x).ToList();
             if (f.Count == 0) continue;
-            GD.Print($"perf ab SUMMARY {Ab} {(on ? "on " : "off")}: {f.Count} frames, mean {f.Average():F2} ms, p50 {f[f.Count / 2]:F1} p99 {f[(int)Math.Min(f.Count - 1, f.Count * 0.99)]:F1} worst {f[^1]:F1}; render cpu {st.Cpu / st.N:F2} ms gpu {st.Gpu / st.N:F2} ms; draw calls {st.Draw / st.N:F0}, primitives {st.Prim / st.N / 1000.0:F0}k");
+            var g = _abGpu.TryGetValue(on, out var gl) ? gl.OrderBy(x => x).ToList() : new List<float>();
+            string gpuP = g.Count > 0 ? $" (p50 {g[g.Count / 2]:F3} p99 {g[(int)Math.Min(g.Count - 1, g.Count * 0.99)]:F3})" : "";
+            GD.Print($"perf ab SUMMARY {Ab} {(on ? "on " : "off")}: {f.Count} frames, mean {f.Average():F2} ms, p50 {f[f.Count / 2]:F1} p99 {f[(int)Math.Min(f.Count - 1, f.Count * 0.99)]:F1} worst {f[^1]:F1}; render cpu {st.Cpu / st.N:F2} ms gpu {st.Gpu / st.N:F3} ms{gpuP}; draw calls {st.Draw / st.N:F0}, primitives {st.Prim / st.N / 1000.0:F0}k");
         }
         if (_after.Count == 0 || _aSamples == 0) return;
         var sorted = _after.OrderBy(f => f).ToList();

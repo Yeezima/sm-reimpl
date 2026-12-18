@@ -9,7 +9,7 @@ namespace SmClient;
 /// <summary>
 /// Executions X5a: the networked view's one dispatcher for executions (docs/added-content.md section 13). It implements X1's <see cref="ExecutionsEnvelope"/> (tag 50 into
 /// <see cref="ExecutionsState"/>) and <see cref="ExecutionsFrame"/>, and the core client seams of X5a (<c>ExtrasExecutionPlace</c>, <c>ExtrasExecutionOrbitLook</c>,
-/// <c>ExtrasExecutionPadLook</c>, <c>ExtrasExecutionCamera</c>, <c>ExtrasDeathHold</c>, <c>ExtrasObserverFrame</c>), each forwarding to a partial that X5 (presentation: the
+/// <c>ExtrasExecutionPadLook</c>, <c>ExtrasExecutionCamera</c>, <c>ExtrasDeathHold</c>; the observer's <c>ExecutionsObserverEnvelope</c> / <c>ExecutionsObserverFrame</c> from the extras dispatcher's <c>ExtrasObserverFrame</c>), each forwarding to a partial that X5 (presentation: the
 /// paired animation, proxies, death hold) or X6 (camera, input, prompt, shield) implements in its own file. Every forward returns at once without
 /// <see cref="ContentExtras.Executions"/> in the match's config, so the faithful game and Musou Mode are untouched.
 /// </summary>
@@ -40,11 +40,14 @@ public partial class NetworkView
         ExecutionsViewFrame(me, others, delta);      // X6 (camera, input, prompt, shield)
     }
 
-    partial void ExtrasObserverFrame(IReadOnlyList<PlayerState> others, double delta)
+    partial void ExecutionsObserverEnvelope(byte tag, byte[] payload)
     {
-        if (!ExecutionsOn || _client is not { Status: ClientStatus.Connected } client) return;
-        foreach (var section in client.TakeExtras())
-            if (section.Tag == ExecutionWire.Tag) ExecutionsState.Apply(section.Payload, _connectedFor, -1);   // an observer: only tag 50 (the other features never drew for it)
+        if (tag == ExecutionWire.Tag && ExecutionsOn) ExecutionsState.Apply(payload, _connectedFor, -1);   // an observer: only tag 50 (the extras dispatcher drains the queue; review F2 of the laser sight)
+    }
+
+    partial void ExecutionsObserverFrame(IReadOnlyList<PlayerState> others, double delta)
+    {
+        if (!ExecutionsOn || _client is not { Status: ClientStatus.Connected }) return;
         ExecutionsPrune();
         ExecutionsPresentFrame(default, others, delta);
     }
@@ -87,6 +90,7 @@ public partial class NetworkView
 
     partial void ExtrasConnectionGone()
     {
+        AddedEquipmentReset();
         if (ExecutionsOn) ExecutionCuesInterruptAll();   // execution cues (Fable review 6): the sounds of every run stop with the connection
     }
 

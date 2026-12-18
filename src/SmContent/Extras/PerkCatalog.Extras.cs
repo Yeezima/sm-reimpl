@@ -13,7 +13,8 @@ public sealed partial class PerkCatalog
 {
     partial void ExtrasItems(ContentExtras content, ref PerkCatalog catalog)
     {
-        if (content.HasFlag(ContentExtras.Musou)) catalog = Arsenal.Catalog(catalog);
-        else if (content.HasFlag(ContentExtras.Autocannon)) catalog = ClassicAutocannon.Catalog(catalog);   // Classic PvP's autocannon: the Devastator's and the Havoc's row (owner 2026-11-11)
+        if (content.HasFlag(ContentExtras.Musou)) { catalog = Arsenal.Catalog(catalog); return; }
+        if (content.HasFlag(ContentExtras.Autocannon)) catalog = ClassicAutocannon.Catalog(catalog);   // Classic PvP's autocannon: the Devastator's and the Havoc's row (owner 2026-11-11)
+        if (SmSim.Extras.AddedEquipment.AddedEquipmentRules.On(content)) catalog = SmContent.Extras.AddedEquipment.AddedEquipmentCatalog.Catalog(catalog);   // stims-1213 T6: the smoke grenade, stealth field and overshield rows (Classic Extended)
     }
 }

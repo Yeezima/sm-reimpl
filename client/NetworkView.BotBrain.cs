@@ -313,6 +313,14 @@ public partial class NetworkView
         public SmBots.BotWork Work => view._botWork;
         public IReadOnlyList<ScoreEntry> Roster => view._client?.Scoreboard?.Players ?? [];   // bot rollback R2: Seize sync reads teammates' names and skill steps
         public IReadOnlyList<SmNet.PickupView> Pickups => view._client?.Pickups ?? [];   // bot rollback R2c: supply runs read the live drops
+
+        /// <summary>stims-1213 T3: whether added content blocks the bot's sight along the line (Classic Extended's smoke clouds); false without it.</summary>
+        public bool SightBlocked(System.Numerics.Vector3 from, System.Numerics.Vector3 to)
+        {
+            bool blocked = false;
+            view.ExtrasSightBlocked(from, to, ref blocked);   // EXTRAS-HOOK: client/Extras/AddedEquipment (the smoke clouds)
+            return blocked;
+        }
     }
 
     /// <summary>The shadow brain's world: the live world with a view (yaw, pitch) of its own, set to the live view's before each of its steps.</summary>
@@ -342,7 +350,11 @@ public partial class NetworkView
         public SmBots.BotWork Work => live.Work;
         public IReadOnlyList<ScoreEntry> Roster => live.Roster;
         public IReadOnlyList<SmNet.PickupView> Pickups => live.Pickups;
+        public bool SightBlocked(System.Numerics.Vector3 from, System.Numerics.Vector3 to) => live.SightBlocked(from, to);
     }
+
+    /// <summary>Added content (stims-1213 T3): whether something beyond the level's walls blocks sight from <paramref name="from"/> to <paramref name="to"/> (game space); nothing without added content.</summary>
+    partial void ExtrasSightBlocked(System.Numerics.Vector3 from, System.Numerics.Vector3 to, ref bool blocked);
 
     /// <summary>The client's test aids and added content's bot, as the brain asks for them (in the old BotInput's order).</summary>
     sealed class BotHooks(NetworkView view) : SmBots.IBotHooks

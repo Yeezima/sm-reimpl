@@ -203,7 +203,7 @@ public static class LoadoutRows
 
     public static string? PerkShown(CustomizationCatalog catalog, ClassOptions? options, CustomClass? custom, int index) => PerkShown(catalog, options, custom, index, out _);
 
-    /// <summary>The note appended to a perk label whose stored pick is another build's (one wording everywhere).</summary>
+    /// <summary>The note appended to a label whose stored pick is another build's (one wording everywhere).</summary>
     public const string NotInBuild = "(not in this build)";
 
     static bool Same(string? a, string? b) => a is not null && b is not null && ProfileWire.Neutral(a).Equals(ProfileWire.Neutral(b), StringComparison.OrdinalIgnoreCase);
