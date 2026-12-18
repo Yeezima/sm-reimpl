@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5368 spec table rows: **4087 tagged**, 829 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1010 rows of the changes document.
+Scanned 5369 spec table rows: **4088 tagged**, 829 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1011 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 669 | 592 | 500 | 175 | 12 |
+| Movement (critical) | 670 | 593 | 501 | 175 | 12 |
 | Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 5368 spec table rows: **4087 tagged**, 829 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4087** | 3749 | 2696 | 1217 | 37 |
+| **All areas** | **4088** | 3750 | 2697 | 1217 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2801 |
-| confidence: medium | 1371 |
+| kind: ours | 2802 |
+| confidence: medium | 1372 |
 | confidence: low | 1205 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (669)
+### Movement (gameplay-critical) (670)
 
 *Spec section: Extracted parameters*
 
@@ -465,10 +465,11 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-6D98C62B` | Laser sight: where it ends | where the lascannon's shot would land under the shot's own rule: under barrel shots `BarrelShots.WeaponRay` (crosshair picks who, barrel picks cover): a blocked barrel ends on its cover, else the crosshair ray's first body, else its first level stop (props… (m) | kind: ours; confidence: medium | owner: "paints where the shot will land" | Laser sight: where it ends: compare with SM1 by measuring on a flat spot of the same map. Ours: where the lascannon's shot would land under the shot's own rule:… | ☐ |
-| `R-D1FFC7FB` | Laser sight: own laser | computed every frame from the frame's crosshair ray and the drawn players (no latency); the server's end for the same input agrees except for the drawn-versus-server body positions | kind: ours; confidence: medium | plan section 9 | Laser sight: own laser: compare with SM1 by feel or video. Ours: computed every frame from the frame's crosshair ray and the drawn… | ☐ |
+| `R-94B718A8` | Laser sight: server end (presentation gate) | since fog-glow-1218 T4 (2026-12-19) no client draws this end: it only gates which remote holders are drawn (row "Laser sight: direction"). Unchanged on the wire and in the server: where the lascannon's shot would land under the shot's own rule: under barrel… (m) | kind: ours; confidence: medium | owner: "paints where the shot will land" (2026-12-13; for the drawn direction replaced by the 2026-12-19 card "Laser = barrel, shot unchanged") | Laser sight: server end (presentation gate): compare with SM1 by measuring on a flat spot of the same map. Ours: since fog-glow-1218 T4 (2026-12-19) no client draws this end: it only… | ☐ |
+| `R-B062522F` | Laser sight: direction | every drawn laser, own and other players', leaves the drawn muzzle along the drawn barrel's own axis (the muzzle locator's +Y), wherever the gun points, not toward the crosshair. It ends at a muzzle the holder's eye cannot see (level weapon collision between… (m, degrees) | kind: ours; confidence: medium | owner 2026-12-19: "the laser should always point directly out of the barrel exactly where the actual gun is pointed", card "Laser = barrel, shot unchanged" | Laser sight: direction: compare with SM1 with an overlaid screenshot taken from the same position. Ours: every drawn laser, own and other players', leaves the drawn muzzle… | ☐ |
+| `R-D1FFC7FB` | Laser sight: own laser | computed every frame from the drawn barrel (row "Laser sight: direction"; no latency). Since 2026-12-19 it no longer follows the crosshair ray, so it differs from the server's end whenever the gun does not point at the crosshair | kind: ours; confidence: medium | plan section 9; owner card 2026-12-19 | Laser sight: own laser: compare with SM1 by feel or video. Ours: computed every frame from the drawn barrel (row "Laser sight:… | ☐ |
 | `R-99E12FA0` | Laser sight: other players' lasers | each tick the server sends visible lascannon holders' ends relative to their positions, using current visible bodies and the last client input applied during the hold. The server tracks that input per connection by `LastAppliedFromClient`. Repeat, neutral and… (B, ticks) | kind: ours; confidence: medium | plan section 9 | Laser sight: other players' lasers: compare with SM1 by feel or video. Ours: each tick the server sends visible lascannon holders' ends relative… | ☐ |
-| `R-90D3DED6` | Laser sight: beam start and re-trace | the beam leaves the weapon model's muzzle marker. The dot stays at the selected World or Body hit with the surface lift below. A ray against the level may shorten the ribbon. Both the beam and dot obey normal scene depth, including cover and bodies. A blocked… (m) | kind: ours; kind: provisional; kind: approximation; confidence: low | owner decision "Crosshair picks who, barrel picks cover" and plan section 9 | Laser sight: beam start and re-trace: compare with SM1 by measuring on a flat spot of the same map. Ours: the beam leaves the weapon model's muzzle marker. The dot stays at… | ☐ |
+| `R-90D3DED6` | Laser sight: beam start and re-trace | the beam leaves the weapon model's muzzle marker. The dot stays at the selected World or Body hit with the surface lift below. A ray against the level may shorten the ribbon. Both the beam and dot obey normal scene depth, including cover and bodies. A blocked… (m) | kind: ours; kind: provisional; kind: approximation; confidence: low | owner decision "Crosshair picks who, barrel picks cover" and plan section 9; direction: owner card 2026-12-19 "Laser = barrel, shot unchanged" | Laser sight: beam start and re-trace: compare with SM1 by measuring on a flat spot of the same map. Ours: the beam leaves the weapon model's muzzle marker. The dot stays at… | ☐ |
 | `R-7C33E19A` | Laser sight: stealth visibility | in Classic Extended, the holder, allies and spectators keep the laser and its endpoint while the holder is stealthed. Enemies receive no record of the stealthed holder. For any laser sent to an enemy of a stealthed target, its presentation aim uses the… (ticks) | kind: ours | owner E6 card 2026-12-14 | Laser sight: stealth visibility: compare with SM1 by feel or video. Ours: in Classic Extended, the holder, allies and spectators keep the laser… | ☐ |
 | `R-F68FC7B2` | Laser sight: look | green (linear 0.15, 1, 0.2); a thin camera-facing beam 0.006 m wide, never under 1.2 px on screen, opacity 0.35; a round dot 0.04 m across, never under 3 px, bright centre (0.6, 1, 0.6), with a soft round halo 3x its diameter at opacity 0.35 at the centre… (m, px, opacity) | kind: ours; kind: provisional; kind: approximation; confidence: low | owner: "the laser is green", card "Thin beam + dot"; sizes ours | Laser sight: look: compare with SM1 by feel or video. Ours: green (linear 0.15, 1, 0.2); a thin camera-facing beam 0.006 m wide… | ☐ |
 | `R-5A15CCA9` | Laser sight: dot and beam in the zoomed scope | when the viewing camera's vertical field of view is under 12 degrees (the lascannon's zoom steps 5.75 and 2, the stalker's 10 and 5; the narrowest other view, the rifle aim set, is 20), every dot in view (own and other players') is 0.012 m across, never under… (m, px, degrees) | kind: ours; confidence: low | owner card 2026-12-14 "Round, smaller in scope" (decisions/2026-12-13-barrel-shots-camera-flip-design.md); sizes ours | Laser sight: dot and beam in the zoomed scope: compare with SM1 with an overlaid screenshot taken from the same position. Ours: when the viewing camera's vertical field of view is under 12 degrees… | ☐ |
@@ -7117,6 +7118,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|---|
 | `C-0A6FF68E` | A green laser sight on the lascannon (owner 2026-12-13: "i want the lascannon to have a laser sight that points directly out of the center of the barrel. it paints where the shot will land before it lands, and anyone in the game can see it. the laser is green."; cards "Always while held", "Thin beam + dot", "All… | no laser sight | none | a thin green beam from the drawn muzzle and a bright green round dot (smaller in the zoomed scope, owner card 2026-12-14 "Round, smaller in scope"). The dot marks the hit chosen by the shot rule (crosshair picks who, barrel picks cover). The laser shows while the lascannon is in hand. Walls and bodies obscure it for… | spec "Added content: Lascannon laser sight" | A green laser sight on the lascannon (owner 2026-12-13: "i…: compare with SM1 by feel or video. Ours: no laser sight. | ☐ |
+| `C-19EE1074` | The laser leaves the barrel along the gun's own axis (fog-glow-1218 T4; owner 2026-12-19: "the laser should always point directly out of the barrel exactly where the actual gun is pointed", card "Laser = barrel, shot unchanged") | no laser sight | none | Every drawn laser, own and other players', goes straight out of the drawn muzzle along the drawn barrel and ends on the first wall or body on that line (else at the lascannon's reach). It no longer bends toward the crosshair: while sprinting, reloading or lowered it shows where the barrel points; aimed, it lies on or… | spec "Laser sight: direction" | The laser leaves the barrel along the gun's own axis…: compare with SM1 by feel or video. Ours: no laser sight. | ☐ |
 | `C-474FD118` | A stealth field hides the holder's laser from enemies (owner E6 card 2026-12-14) | no stealth field or laser sight | none | In Classic Extended the holder, allies and spectators can see the holder's laser while stealthed. The server sends enemies only the lasers and aim points they can see. The laser returns when stealth ends | spec "Laser sight: stealth visibility" | A stealth field hides the holder's laser from enemies…: compare with SM1 by feel or video. Ours: no stealth field or laser sight. | ☐ |
 
 ### Deliberate changes (owner's decisions)
