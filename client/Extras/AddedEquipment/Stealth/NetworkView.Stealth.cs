@@ -173,7 +173,7 @@ void fragment() {
         _stealthSound ??= MakeStealthSound();
         var player = new AudioStreamPlayer3D
         {
-            Name = "StealthSound", Stream = _stealthSound, Bus = SoundSystem.BusName, UnitSize = 6f, MaxDistance = 50f, VolumeDb = -4f + (_sound?.GlobalGainDb ?? 0f),
+            Name = "StealthSound", Stream = _stealthSound, Bus = SoundSystem.BusName, UnitSize = 6f, MaxDistance = 50f, VolumeDb = StealthSoundSynth.VolumeDb + (_sound?.GlobalGainDb ?? 0f),
             DopplerTracking = AudioStreamPlayer3D.DopplerTrackingEnum.Disabled,
         };
         AddChild(player);
@@ -197,34 +197,7 @@ void fragment() {
     ALPHA = clamp(rim * ripple * strength * 0.9, 0.0, 1.0);
 }";
 
-    /// <summary>The activation sound (ours, generated): a soft band of noise sweeping down with a falling tone under it, 0.7 s; 22.05 kHz mono.</summary>
-    static AudioStreamWav MakeStealthSound()
-    {
-        const int rate = 22050;
-        int samples = (int)(rate * 0.7);
-        var raw = new float[samples];
-        var rng = new Random(814);
-        float lp1 = 0f, lp2 = 0f, phase = 0f;
-        for (int i = 0; i < samples; i++)
-        {
-            float t = (float)i / rate, u = t / 0.7f;
-            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-            float cut = 0.35f * (1f - u) + 0.03f;   // the band slides down
-            lp1 += cut * (white - lp1); lp2 += cut * (lp1 - lp2);
-            float band = (lp1 - lp2) * 2.2f;
-            phase += MathF.Tau * (700f - 480f * u) / rate;
-            float tone = MathF.Sin(phase) * 0.35f;
-            float env = MathF.Min(1f, t / 0.04f) * MathF.Pow(1f - u, 1.6f);
-            raw[i] = (band + tone) * env;
-        }
-        float peak = raw.Max(MathF.Abs);
-        float gain = peak > 0f ? 0.7f / peak : 1f;
-        var data = new byte[samples * 2];
-        for (int i = 0; i < samples; i++)
-        {
-            short s = (short)Math.Clamp(raw[i] * gain * 32767f, -32768f, 32767f);
-            data[2 * i] = (byte)s; data[2 * i + 1] = (byte)(s >> 8);
-        }
-        return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = rate, Stereo = false, Data = data };
-    }
+    /// <summary>The activation sound (ours, generated; <see cref="StealthSoundSynth"/>): 22.05 kHz mono, 16-bit.</summary>
+    static AudioStreamWav MakeStealthSound() =>
+        new() { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = StealthSoundSynth.SampleRate, Stereo = false, Data = StealthSoundSynth.Pcm16() };
 }
