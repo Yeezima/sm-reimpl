@@ -15,8 +15,8 @@ namespace SmSim.Extras.AddedEquipment;
 /// </summary>
 public static class AddedEquipmentRules
 {
-    /// <summary>The frame's rules version, in the config hash under the gate (raise it when a rule of the added equipment changes). 2: the smoke cloud's sight rules (stims-1213 T3); 3: the stealth field's rules (T4); 4: the overshield's layer and its armour kept above the bar (T5).</summary>
-    public const uint Version = 5;   // smoke brief v2: 4.5 m radius
+    /// <summary>The frame's rules version, in the config hash under the gate (raise it when a rule of the added equipment changes). 2: the smoke cloud's sight rules (stims-1213 T3); 3: the stealth field's rules (T4); 4: the overshield's layer and its armour kept above the bar (T5); 5: the 4.5 m cloud (smoke brief v2); 6: the cloud 30 % bigger, 5.85 m (fog-glow-1218 T6).</summary>
+    public const uint Version = 6;   // smoke brief v2: 4.5 m radius; 6: fog-glow-1218 T6, 5.85 m radius
 
     /// <summary>The smoke grenade's item name (ours; the <c>_mp_eq_</c> stem keeps the bot presets' name match usable).</summary>
     public const string SmokeName = "sr_mp_eq_smoke_grenade";
@@ -28,9 +28,9 @@ public static class AddedEquipmentRules
     /// <summary>The three names in their order in the equipment lists (after the stims).</summary>
     public static readonly IReadOnlyList<string> Names = [SmokeName, StealthName, OvershieldName];
 
-    // ---- Smoke grenade (brief: a cloud 9 m across, grows 1 s, opaque to 14 s, gone at 15 s, at most 16; ours) ----
-    /// <summary>The cloud's radius at full size (m): 9 m across.</summary>
-    public const float SmokeRadius = 4.5f;
+    // ---- Smoke grenade (brief: a cloud 9 m across, 11.7 m since fog-glow-1218 T6, grows 1 s, opaque to 14 s, gone at 15 s, at most 16; ours) ----
+    /// <summary>The cloud's radius at full size (m): 11.7 m across (fog-glow-1218 T6, owner 2026-12-19: 30 % bigger than 4.5 m).</summary>
+    public const float SmokeRadius = 5.85f;
     /// <summary>The cloud's centre above the detonation point (m).</summary>
     public const float SmokeLift = 1.2f;
     /// <summary>Seconds from the detonation to full size (it grows from nothing).</summary>
