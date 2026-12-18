@@ -25,8 +25,10 @@ public enum VisualStyle { Today, Enhanced }
 /// </summary>
 public enum VisualPart
 {
-    ColourGrade, Atmosphere, ContactShadows, SharpShadows, EyeAdaptation, ImageClarity, SmogSky, DistanceHaze, RimLight, FilmGrain, Vignette,
+    ColourGrade, Atmosphere, ContactShadows, SharpShadows, EyeAdaptation, ImageClarity, SmogSky, DistanceHaze, FilmGrain, Vignette,
 }
+// fog-glow-1218 T2 (owner 2026-12-18, "remove that"): the rim light part is gone. Saved settings store words, not bits, so a file that still lists "rim" reads
+// as before without it (VisualSettings ignores a word no part has).
 
 /// <summary>The toggles, one bit per <see cref="VisualPart"/> (a set bit = on).</summary>
 public readonly record struct VisualToggles(int Bits)
@@ -35,7 +37,7 @@ public readonly record struct VisualToggles(int Bits)
     public static VisualToggles All { get; } = new((1 << Enum.GetValues<VisualPart>().Length) - 1);
 
     /// <summary>
-    /// The parts on until the player changes them (owner card 2026-12-14, "Rim on, grain + vignette off"): every part but <see cref="VisualPart.FilmGrain"/> and
+    /// The parts on until the player changes them (owner card 2026-12-14, "Rim on, grain + vignette off"; the rim light itself was removed 2026-12-18): every part but <see cref="VisualPart.FilmGrain"/> and
     /// <see cref="VisualPart.Vignette"/>.
     /// </summary>
     public static VisualToggles Defaults { get; } = All.With(VisualPart.FilmGrain, false).With(VisualPart.Vignette, false);
@@ -86,7 +88,7 @@ public static class VisualStyleRules
         ContentProfiles.TryParse(contentArg, out var asked, out _) ? asked : savedLobby ?? ContentProfiles.Default;
 
     /// <summary>
-    /// lowpoly-mode-1213: under the LOW POLY look the enhanced look is off whatever the VISUAL STYLE says (its haze, grade, rim light and screen passes cost
+    /// lowpoly-mode-1213: under the LOW POLY look the enhanced look is off whatever the VISUAL STYLE says (its haze, grade and screen passes cost
     /// what the low-poly look saves and clash with its flat colours): today's look, which the low-poly look then reduces.
     /// </summary>
     public static (VisualStyle Style, string Why) UnderLowPoly((VisualStyle Style, string Why) resolved, bool lowPoly) =>
@@ -95,19 +97,26 @@ public static class VisualStyleRules
     /// <summary>The parts that are live: the toggles under the enhanced style, none under today's look.</summary>
     public static VisualToggles Live(VisualStyle style, VisualToggles toggles) => style == VisualStyle.Enhanced ? toggles : VisualToggles.None;
 
-    /// <summary>waste-haze-1217 (owner card 2026-12-17): the map whose effective Distance haze is off: Waste Management.</summary>
-    public const string HazeFreeMap = "mp_tdm_01";
-
     /// <summary>
-    /// waste-haze-1217: <paramref name="map"/> is Waste Management. The exact internal name, compared ordinal and case-insensitive as the loader's map tables
-    /// (<c>MapDecorLists.Sets</c>) do; no prefix or substring match. Null (the front end, no map) is no map.
+    /// fog-glow-1218 T1 (owner cards 2026-12-18 "Enhanced haze, enclosed maps" and 2026-12-19 "Five plus Chem Refinery"; replaces waste-haze-1217's Waste
+    /// Management only): the enclosed maps whose effective Distance haze is off: Waste Management, Manufactorum, Basilica, Hab Center, Dome Mechanicus and
+    /// Chem Refinery. Mapmaker (<c>cm_</c>) maps and every other map keep it.
     /// </summary>
-    public static bool HazeExcluded(string? map) => map is not null && string.Equals(map.Trim(), HazeFreeMap, StringComparison.OrdinalIgnoreCase);
+    public static readonly IReadOnlySet<string> HazeFreeMaps = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "mp_tdm_01", "mp_tdm_09", "mp_tdm_11", "mp_tdm_18", "mp_dlc2_map4", "mp_dlc2_map1",
+    };
 
     /// <summary>
-    /// waste-haze-1217 (owner card 2026-12-17): the live parts on <paramref name="map"/>: on Waste Management the Distance haze part is off (no far-haze node, no
-    /// footprint, no <c>haze.*</c> look keys); every other part and every other map as <paramref name="live"/>. The saved toggles are not touched: the next map
-    /// resolves from them again.
+    /// <paramref name="map"/> is one of <see cref="HazeFreeMaps"/>. The exact internal name after trimming, compared ordinal and case-insensitive as the loader's
+    /// map tables (<c>MapDecorLists.Sets</c>) do; no prefix or substring match. Null (the front end, no map) is no map.
+    /// </summary>
+    public static bool HazeExcluded(string? map) => map is not null && HazeFreeMaps.Contains(map.Trim());
+
+    /// <summary>
+    /// The live parts on <paramref name="map"/>: on an enclosed map (<see cref="HazeFreeMaps"/>) the Distance haze part is off (no far-haze node, no footprint,
+    /// no <c>haze.*</c> look keys); every other part and every other map as <paramref name="live"/>. The saved toggles are not touched: the next map resolves
+    /// from them again.
     /// </summary>
     public static VisualToggles ForMap(VisualToggles live, string? map) => HazeExcluded(map) ? live.With(VisualPart.DistanceHaze, false) : live;
 
@@ -134,7 +143,7 @@ public static class VisualStyleRules
     {
         VisualPart.ColourGrade => "grade", VisualPart.Atmosphere => "atmosphere", VisualPart.ContactShadows => "contact-shadows",
         VisualPart.SharpShadows => "sharp-shadows", VisualPart.EyeAdaptation => "eye-adaptation", VisualPart.ImageClarity => "clarity",
-        VisualPart.SmogSky => "smog-sky", VisualPart.DistanceHaze => "haze", VisualPart.RimLight => "rim", VisualPart.FilmGrain => "grain",
+        VisualPart.SmogSky => "smog-sky", VisualPart.DistanceHaze => "haze", VisualPart.FilmGrain => "grain",
         _ => "vignette",
     };
 

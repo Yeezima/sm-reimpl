@@ -3,15 +3,16 @@ using SmClient.Extras.Visuals;
 namespace SmNet.Tests.Extras.Visuals;
 
 /// <summary>
-/// waste-haze-1217 (owner card 2026-12-17): on Waste Management (<c>mp_tdm_01</c>) the effective Distance haze part is off; the saved toggles, every other
-/// part and every other map are unchanged, and the next map resolves from the saved toggles again.
+/// fog-glow-1218 T1 (owner cards 2026-12-18 and 2026-12-19, "Five plus Chem Refinery"; grew from waste-haze-1217's Waste Management only): on the six
+/// enclosed maps the effective Distance haze part is off; the saved toggles, every other part and every other map are unchanged, and the next map resolves
+/// from the saved toggles again.
 /// </summary>
 [Collection(VisualSettingsFile.Name)]
-public sealed class WasteHazeTests : IDisposable
+public sealed class EnclosedHazeTests : IDisposable
 {
-    readonly string _dir = Path.Combine(Path.GetTempPath(), "sm-waste-haze-" + Guid.NewGuid().ToString("N"));
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "sm-enclosed-haze-" + Guid.NewGuid().ToString("N"));
 
-    public WasteHazeTests()
+    public EnclosedHazeTests()
     {
         Directory.CreateDirectory(_dir);
         VisualSettings.PathOverride = Path.Combine(_dir, VisualSettings.FileName);
@@ -36,9 +37,44 @@ public sealed class WasteHazeTests : IDisposable
     }
 
     [Theory]
+    [InlineData("mp_tdm_01")]
+    [InlineData("mp_tdm_09")]
+    [InlineData("mp_tdm_11")]
+    [InlineData("mp_tdm_18")]
+    [InlineData("mp_dlc2_map4")]
+    [InlineData("mp_dlc2_map1")]
+    [InlineData("MP_DLC2_MAP4")]
+    [InlineData(" mp_tdm_18 ")]
+    public void Every_enclosed_map_resolves_the_haze_off(string map)
+    {
+        Assert.True(VisualStyleRules.HazeExcluded(map));
+        Assert.Equal(VisualToggles.All.With(VisualPart.DistanceHaze, false), VisualStyleRules.ForMap(VisualToggles.All, map));
+    }
+
+    [Fact]
+    public void The_enclosed_set_is_the_owner_s_six_maps()
+    {
+        // Pinned so an edit of the list is deliberate (owner card 2026-12-19: Waste Management, Manufactorum, Basilica, Hab Center, Dome Mechanicus, Chem Refinery).
+        Assert.Equal(new[] { "mp_dlc2_map1", "mp_dlc2_map4", "mp_tdm_01", "mp_tdm_09", "mp_tdm_11", "mp_tdm_18" },
+            VisualStyleRules.HazeFreeMaps.Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("mp_tdm_02")]
+    [InlineData("mp_tdm_17")]
+    [InlineData("mp_dlc1_map1")]
+    [InlineData("mp_dlc1_map2")]
+    [InlineData("mp_dlc2_map2")]
+    [InlineData("mp_dlc2_map3")]
+    [InlineData("cm_prison_yard")]
+    [InlineData("wf_a1")]
+    [InlineData("mp_tdm_110")]
+    [InlineData("mp_tdm_11b")]
+    [InlineData("mp_dlc2_map")]
+    [InlineData("Manufactorum")]
+    [InlineData("Chem Refinery")]
     [InlineData("mp_tdm_010")]
     [InlineData("mp_tdm_01b")]
     [InlineData("mp_tdm_0")]
@@ -55,13 +91,16 @@ public sealed class WasteHazeTests : IDisposable
     }
 
     [Fact]
-    public void Only_the_haze_part_changes_on_Waste_Management()
+    public void Only_the_haze_part_changes_on_an_enclosed_map()
     {
         foreach (var saved in new[] { VisualToggles.All, VisualToggles.Defaults, VisualToggles.All.With(VisualPart.Atmosphere, false).With(VisualPart.SmogSky, false) })
         {
-            var live = VisualStyleRules.ForMap(saved, VisualStyleRules.HazeFreeMap);
-            foreach (var part in Enum.GetValues<VisualPart>())
-                Assert.Equal(part == VisualPart.DistanceHaze ? false : saved[part], live[part]);
+            foreach (var map in VisualStyleRules.HazeFreeMaps)
+            {
+                var live = VisualStyleRules.ForMap(saved, map);
+                foreach (var part in Enum.GetValues<VisualPart>())
+                    Assert.Equal(part == VisualPart.DistanceHaze ? false : saved[part], live[part]);
+            }
         }
     }
 
@@ -94,7 +133,7 @@ public sealed class WasteHazeTests : IDisposable
         string file = VisualSettings.PathOverride!;
         byte[] before = File.ReadAllBytes(file);
         var stamp = File.GetLastWriteTimeUtc(file);
-        string[] rotation = ["mp_tdm_02", "mp_tdm_01", "mp_tdm_02", "MP_TDM_01", "mp_ctf_01"];
+        string[] rotation = ["mp_tdm_02", "mp_tdm_01", "mp_tdm_17", "MP_TDM_09", "mp_dlc2_map2", "mp_dlc2_map1", "cm_prison_yard"];
         foreach (var map in rotation)
         {
             VisualSettings.Reset();   // read back from the file, as a fresh run would
@@ -123,7 +162,7 @@ public sealed class WasteHazeTests : IDisposable
         string state = DeathFadeLayersTests.Src("Extras", "Visuals", "VisualsState.cs");
         Assert.Contains("VisualStyleRules.ForMap(unmapped, _map)", state);
         Assert.Contains("_live = live;", state);
-        Assert.Contains("haze off on this map (Waste Management)", state);   // the visuals log line says why the part is off
+        Assert.Contains("haze off on this map (enclosed)", state);   // the visuals log line says why the part is off
         foreach (string writer in new[] { "VisualSettings.Set(", ".Restore(", "SaveNow(", "VisualSettings.Style =", "VisualSettings.LowPoly =" })
             Assert.DoesNotContain(writer, state);   // resolving a map never writes the saved settings
         string rig = DeathFadeLayersTests.Src("Extras", "Visuals", "VisualsRig.cs");

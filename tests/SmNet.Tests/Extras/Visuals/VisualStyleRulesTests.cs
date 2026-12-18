@@ -7,19 +7,33 @@ namespace SmNet.Tests.Extras.Visuals;
 public class VisualStyleRulesTests
 {
     [Fact]
-    public void Rim_light_keeps_cutouts_and_stealth_surface_overrides_out_of_its_additive_pass()
+    public void The_stealth_ghost_keeps_its_own_translucent_surface_overrides()
     {
-        string rim = DeathFadeLayersTests.Src("Extras", "Visuals", "RimLight.cs");
+        // fog-glow-1218 T2: the rim light is gone; the stealth field's own see-through shell (and its rim term) stays.
         string ghost = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Stealth", "StealthGhost.cs");
         Assert.Contains("display.SetSurfaceOverrideMaterial(i, ghost);", ghost);
         Assert.Contains("display.SetSurfaceOverrideMaterial(index, original);", ghost);
         Assert.Contains("uniform float body_alpha;", ghost);
         Assert.Contains("uniform float rim_alpha;", ghost);
-        Assert.Contains("shader.Code.Contains(\"uniform float body_alpha;\"", rim);
-        Assert.Contains("shader.Code.Contains(\"uniform float rim_alpha;\"", rim);
-        Assert.Contains("if (m.NextPass is not null || IsCutOut(m) || IsStealthGhost(m)) continue;", rim);
-        Assert.Contains("m.NextPass = _pass;", rim);
-        Assert.Contains("ALPHA_SCISSOR_THRESHOLD", rim); // Painted cut-outs can have the later haze protection priority.
+    }
+
+    [Fact]
+    public void The_rim_light_is_gone_its_file_word_and_look_keys()
+    {
+        // fog-glow-1218 T2 (owner 2026-12-18: "all players are slightly glowing at all times ... remove that"; card "Remove the rim light").
+        Assert.False(File.Exists(Path.Combine(HudRedrawTests.RepoRoot(), "client", "Extras", "Visuals", "RimLight.cs")));
+        var unknown = new List<string>();
+        Assert.Equal(VisualToggles.All, VisualStyleRules.Without(VisualToggles.All, "rim", unknown));
+        Assert.Equal(["rim"], unknown);
+        Assert.DoesNotContain(VisualLook.For(VisualToggles.All).Keys, k => k.StartsWith("rim.", StringComparison.Ordinal));
+        Assert.DoesNotContain("rim", Enum.GetValues<VisualPart>().Select(VisualStyleRules.Word));
+        Assert.Equal(10, Enum.GetValues<VisualPart>().Length);
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(HudRedrawTests.RepoRoot(), "client", "Extras", "Visuals"), "*.cs"))
+        {
+            string text = File.ReadAllText(file);
+            Assert.DoesNotContain("NextPass =", text);   // no extra material pass on characters from the enhanced look
+            Assert.DoesNotContain("RimLight", text);
+        }
     }
 
     [Theory]
@@ -96,10 +110,9 @@ public class VisualStyleRulesTests
     }
 
     [Fact]
-    public void The_default_toggles_have_rim_light_on_and_film_grain_and_vignette_off()
+    public void The_default_toggles_have_film_grain_and_vignette_off_and_the_rest_on()
     {
-        // Owner card 2026-12-14: "Rim on, grain + vignette off".
-        Assert.True(VisualToggles.Defaults[VisualPart.RimLight]);
+        // Owner card 2026-12-14: "Rim on, grain + vignette off" (the rim light itself removed 2026-12-18, fog-glow-1218).
         Assert.False(VisualToggles.Defaults[VisualPart.FilmGrain]);
         Assert.False(VisualToggles.Defaults[VisualPart.Vignette]);
         Assert.Equal(VisualToggles.All.Bits & ~((1 << (int)VisualPart.FilmGrain) | (1 << (int)VisualPart.Vignette)), VisualToggles.Defaults.Bits);

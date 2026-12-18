@@ -86,7 +86,7 @@ public sealed partial class OptionsView
     {
         VisualPart.ColourGrade => "Colour grade", VisualPart.Atmosphere => "Atmosphere", VisualPart.ContactShadows => "Contact shadows",
         VisualPart.SharpShadows => "Sharp shadows", VisualPart.EyeAdaptation => "Eye adaptation", VisualPart.ImageClarity => "Image clarity",
-        VisualPart.SmogSky => "Smog sky", VisualPart.DistanceHaze => "Distance haze", VisualPart.RimLight => "Rim light", VisualPart.FilmGrain => "Film grain",
+        VisualPart.SmogSky => "Smog sky", VisualPart.DistanceHaze => "Distance haze", VisualPart.FilmGrain => "Film grain",
         _ => "Vignette",
     };
 
@@ -99,8 +99,7 @@ public sealed partial class OptionsView
         VisualPart.EyeAdaptation => "The picture slowly adjusts to bright and dark areas. Cheap.",
         VisualPart.ImageClarity => "Sharper textures at an angle, no colour banding, steadier highlights and smoother bloom. Small cost.",
         VisualPart.SmogSky => "Smoke banks in the sky. Cheap.",
-        VisualPart.DistanceHaze => "Far haze over the outer walls and sky on enclosed maps; players and the floor you play on are never hazed. Small cost.",
-        VisualPart.RimLight => "A subtle white edge on characters. Cheap.",
+        VisualPart.DistanceHaze => "Far haze over distant scenery and sky; off on enclosed maps. Players and the floor you play on are never hazed. Small cost.",
         VisualPart.FilmGrain => "A light film grain over the picture. Cheap.",
         _ => "Darkens the picture's corners a little. Cheap.",
     };
