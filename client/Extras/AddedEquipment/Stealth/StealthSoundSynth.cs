@@ -19,11 +19,18 @@ public static class StealthSoundSynth
     public const float StartHz = 62f, EndHz = 52f;
     /// <summary>Soft swell in and fade out, s (raised cosine).</summary>
     public const float AttackSeconds = 0.15f, ReleaseSeconds = 0.35f;
+    /// <summary>
+    /// The soft mid layer (fog-glow-1218 T5 repair, owner 2026-12-19: "add some mids"): these harmonics of the hum (about 210 to 560 Hz over the fall) at these levels
+    /// relative to the fundamental, so speakers that drop the bass still carry it; all below 600 Hz, so no hiss.
+    /// </summary>
+    public static readonly int[] MidHarmonics = [4, 5, 7, 9];
+    /// <inheritdoc cref="MidHarmonics"/>
+    public static readonly float[] MidLevels = [0.4f, 0.35f, 0.2f, 0.1f];
     /// <summary>The file's peak, linear (about -6 dBFS).</summary>
     public const float Peak = 0.5f;
 
     /// <summary>
-    /// The samples, -1..1 (fog-glow-1218 T5, owner 2026-12-19: quieter, less sharp, "a bassy low hum"): a 62 to 52 Hz sine with its 2nd and 3rd harmonics (so small speakers still carry it),
+    /// The samples, -1..1 (fog-glow-1218 T5, owner 2026-12-19: quieter, less sharp, "a bassy low hum"): a 62 to 52 Hz sine with its 2nd and 3rd harmonics and a soft mid layer (<see cref="MidHarmonics"/>, so small speakers still carry it),
     /// a slow 5 Hz shimmer in the level, a raised-cosine swell and fade; no noise. Replaces the noise band over a 700 to 220 Hz tone.
     /// </summary>
     public static float[] Samples()
@@ -36,6 +43,9 @@ public static class StealthSoundSynth
             float t = (float)i / SampleRate, u = t / Seconds;
             phase += Math.Tau * (StartHz + (EndHz - StartHz) * u) / SampleRate;
             float hum = (float)(Math.Sin(phase) + 0.45 * Math.Sin(2 * phase) + 0.15 * Math.Sin(3 * phase));
+            float mids = 0f;
+            for (int h = 0; h < MidHarmonics.Length; h++) mids += MidLevels[h] * (float)Math.Sin(MidHarmonics[h] * phase);
+            hum += mids;
             float wobble = 0.85f + 0.15f * MathF.Sin(MathF.Tau * 5f * t);
             float rise = t < AttackSeconds ? 0.5f - 0.5f * MathF.Cos(MathF.PI * t / AttackSeconds) : 1f;
             float left = Seconds - t;
