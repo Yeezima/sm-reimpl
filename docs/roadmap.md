@@ -1,5 +1,10 @@
 # Roadmap
 
+## Historical Classic alpha scope
+Moved here from `CLAUDE.md` on 2026-12-18 (text unchanged).
+
+The October 27–28, 2026 alpha targeted Annihilation and Seize Ground on Manufactorum. Exterminatus was deferred. That alpha included the ten-slot custom-class and armour customizer, and all equipment was unlocked. Use the current approved brief for active work.
+
 ## Phases (owner, 2026-10-29)
 
 SM-Reimpl is an unofficial PC multiplayer mod for *Warhammer 40,000: Space Marine* (2011). It requires the original Steam installation. The original phase outline and milestone log below are historical development context.

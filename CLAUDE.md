@@ -38,8 +38,9 @@ Keep optional feature code in `Extras/<Feature>/` behind `Extras*` hooks as desc
   global rule of 2026-11-19 applies here too).
 - Agent team: in this repository these rules override the global swarm workflow in the user's own instructions. No cap on the number of
   agents (owner, 2026-11-24); only Godot is capped (hard rules). Roles, models, efforts and when to use a session or an in-process agent:
-  coordination lead protocol §2 and §8-9 (Opus Medium implements, Sonnet tests and edits no code, Fable High reviews independently).
-  The definitions in `.claude/agents/` carry the agent guard (also for a session started as that agent); a plain session gets none.
+  coordination lead protocol §2 and §8-9 (Opus Medium implements game and test code, a Sonnet tester verifies and edits neither code nor tests,
+  Fable High reviews independently).
+  The definitions in `.claude/agents/` carry the agent guard (also for a session started as that agent, `claude --agent swarm-developer`); a plain session gets none.
 
 ## Hard rules
 - Test runs (agents, bots, playtest scripts) start servers with `--bind 127.0.0.1`: a server listening on every
@@ -99,11 +100,13 @@ A session started with a context packet loads one project skill and only the ref
 coordination repository (the sibling `agent-coordination` checkout of the game's main checkout), read at the revision the launch prompt pins. The packet is
 the whole assignment; earlier chats and auto memory are never an authority. Roles, gates and approvals: the
 [coordination lead protocol](https://github.com/Yeezima/agent-coordination/blob/main/operations/lead-protocol.md); each rule's single home:
-`operations/policy-register.md` there. A brief, a green suite, a review or a merge is never ship approval.
+`operations/policy-register.md` there. The lease holder and live state: [state/lead.md](https://github.com/Yeezima/agent-coordination/blob/main/state/lead.md)
+and [state/active-batches.md](https://github.com/Yeezima/agent-coordination/blob/main/state/active-batches.md), read at the coordination commit named in the
+assignment; the owner-approved brief defines current scope. A brief, a green suite, a review or a merge is never ship approval.
 This repository was published fresh on 2026-10-29 (one root commit); never merge a branch from the older private history.
 
 ## Where things are
-- Milestone history (search it for a system's name before changing that system; add a paragraph after each milestone; the Oct 27-28 Classic alpha is its first section): `docs/milestones.md`. Command reference: `docs/commands.md`. Releases: `docs/releasing.md`. Last shipment: [tester releases](https://github.com/Yeezima/sm-reimpl-releases/releases), recorded by full game SHA and build id.
+- Milestone history (search it for a system's name before changing that system; add a paragraph after each milestone; the Oct 27-28 Classic alpha's scope is in `docs/roadmap.md` "Historical Classic alpha scope"): `docs/milestones.md`. Command reference: `docs/commands.md`. Releases: `docs/releasing.md`. Last shipment: [tester releases](https://github.com/Yeezima/sm-reimpl-releases/releases), recorded by full game SHA and build id.
 - Warfront design and evidence: `docs/warfront.md`, `docs/warfront-test-report.md`. Old tuning questions: the [October next-action list](https://github.com/Yeezima/sm-reimpl/blob/84132607baca47456c09e0fcc728c096881eb1cb/CLAUDE.md#L98-L108); check the refine register and later owner decisions before treating one as open.
 - Formats and sources: `docs/discovery.md`. Design: `docs/architecture.md`. Plan: `docs/roadmap.md`. Behavior: `spec/behavior.md`.
 - Differences from the original (deliberate changes, our choices, missing features): `docs/changes-from-original.md`. Add a row there with every deliberate change or "ours" rule.
