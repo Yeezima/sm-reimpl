@@ -242,6 +242,8 @@ public partial class NetworkView
         UpdateFlash(delta);
         GrenadeBlurFrame();   // grenade-effects: the frag blast's blur
         CharacterFlashFrame();   // fx/character-visuals: armour flashes on the models
+        double fxDelta = delta / Math.Max(1f, FxSlow);
+        ClampClassicStimEffectsBeforeDraw(me, fxDelta);
         StimGlowFrame();   // fx/visuals-2 (item 48): the stim's red aura and cross (NetworkView.Stims.cs)
         RequestPoundRings();   // M41
         if (!FxReady() || !FxActive) { _fxPrev = me; _fxPrevSeen = true; return; }
@@ -260,7 +262,7 @@ public partial class NetworkView
             FxPlasma(me);   // fix/plasma-visuals: the plasma weapons' charge, idle and heat effects (NetworkView.PlasmaFx.cs)
             FxJumpPacks(me);   // M44 (NetworkView.JumpFx.cs)
             FxDeaths();   // F-D1: the death effects that are due (NetworkView.DeathFx.cs)
-            _fx!.Update(delta / Math.Max(1f, FxSlow), _camera);
+            _fx!.Update(fxDelta, _camera);
             MeltaFollowFrame();   // fx/melta-attached: --log-melta-follow (after the update: the place the effect is drawn at this frame)
             UpdateDeferredTracers();   // fx/visuals-2 (NetworkView.PistolTracer.cs)
             UpdateLightBalls(delta);   // fix/plasma-light-tracer (NetworkView.PlasmaLightShot.cs)

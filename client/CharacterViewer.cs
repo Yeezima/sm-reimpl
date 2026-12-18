@@ -721,7 +721,7 @@ public partial class CharacterViewer : Node3D
     /// <summary>The overlay last given to <see cref="SetOverlay"/>, or null.</summary>
     public Material? Overlay { get; private set; }
 
-    const string ArmourMeta = "armour_piece";
+    internal const string ArmourMeta = "armour_piece";   // internal: the visuals overhaul's rim light (client/Extras/Visuals/RimLight.cs) finds the armour pieces by it
 
     /// <summary>One mesh instance per armour piece of <paramref name="assets"/> on the skeleton, each with this look's paint as surface override materials.</summary>
     void AddPieces(MarineAssets assets)

@@ -113,7 +113,8 @@ public static class HostBots
     /// </summary>
     /// <param name="oldBolterPerks">b4 (2026-12-05): the hosting server runs <c>--old-bolter-perks</c>, so the bot needs it too (config hash).</param>
     /// <param name="oldCameraRayShots">barrel-shots-1213: the hosting server runs <c>--old-camera-ray-shots</c>, so the bot needs it too (config hash).</param>
-    public static List<string> ClientArguments(int port, BotSlot slot, string? content, string? projectPath = null, string? logFile = null, bool oldBolterPerks = false, bool oldCameraRayShots = false)
+    /// <param name="oldStimLifetime">stims-1213: the hosting server runs <c>--old-stim-lifetime</c>, so the bot needs it too (config hash).</param>
+    public static List<string> ClientArguments(int port, BotSlot slot, string? content, string? projectPath = null, string? logFile = null, bool oldBolterPerks = false, bool oldCameraRayShots = false, bool oldStimLifetime = false)
     {
         var args = new List<string> { "--headless" };
         if (!string.IsNullOrWhiteSpace(projectPath)) { args.Add("--path"); args.Add(projectPath); }
@@ -122,6 +123,7 @@ public static class HostBots
         if (!string.IsNullOrWhiteSpace(content)) { args.Add("--content"); args.Add(content); }
         if (oldBolterPerks) args.Add(ServerLaunch.OldBolterPerksSwitch);
         if (oldCameraRayShots) args.Add(ServerLaunch.OldCameraRayShotsSwitch);
+        if (oldStimLifetime) args.Add(GameplayTuning.OldStimLifetimeSwitch);
         return args;
     }
 

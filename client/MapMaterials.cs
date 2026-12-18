@@ -95,7 +95,7 @@ public sealed partial class MapMaterials
             // scum surface at the material's OpacityMin, so the mirrored geometry below it (the old reflection trick) shows through instead of an opaque tan sheet.
             material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
             material.AlbedoColor = new Color(1f, 1f, 1f, Math.Clamp(bmat.Floats.GetValueOrDefault("OpacityMin", 0.7f), 0.3f, 1f));
-            material.RenderPriority = -1;
+            material.RenderPriority = RenderQuality.WaterAndHazePriority;
             Blended++;
         }
         if (blended)
@@ -103,7 +103,7 @@ public sealed partial class MapMaterials
             material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
             if (bmat.ShaderName?.Contains("unlit", StringComparison.Ordinal) == true) material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
             if (NewMapRules && !OldCardFog && bmat.ShaderName?.Contains("unlit", StringComparison.Ordinal) == true) material.DisableFog = true;   // maps-visual-qa: the cards carry their own painted haze
-            material.RenderPriority = -2;   // far backdrops first: whatever is blended in front of them draws over them
+            material.RenderPriority = RenderQuality.VistaPriority;   // far backdrops first: whatever is blended in front of them draws over them
             Blended++;
         }
         if (twoSided) material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;

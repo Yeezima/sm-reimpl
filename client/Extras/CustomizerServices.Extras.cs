@@ -13,6 +13,7 @@ public sealed partial class CustomizerServices
     {
         if (MusouExtrasConfig(ref config)) return;
         ClassicAutocannonConfig(ref config);
+        AddedEquipmentConfig(ref config);   // stims-1213 T6: Classic Extended joins carry the smoke grenade, stealth field and overshield (Extras/AddedEquipment)
     }
 
     partial void ExtrasLoaded()

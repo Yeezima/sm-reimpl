@@ -11,7 +11,7 @@ using SmSim.Extras.Executions;
 namespace SmClient;
 
 /// <summary>
-/// Executions X6 test aids (a connected client in a match with <see cref="ContentExtras.Executions"/>, e.g. <c>server.cmd --content extended</c> or a Warfront stage). Synthetic offers, runs and
+/// Executions X6 test aids (a Warfront stage, or an Extended Classic server and client using <c>--classic-executions</c>). Synthetic offers, runs and
 /// overshields (fed straight into <see cref="ExecutionClientState"/>, with a synthetic row in place of the match's) are <b>placeholder demonstrations</b>; the Warfront marker shot waits for a real pick.
 /// <list type="bullet">
 /// <item><c>--executions-x6-test</c> (headless): the marker for a synthetic offer shows and hides after the window; the camera seam is taken during a synthetic own run and released after its End; the
@@ -140,12 +140,14 @@ public partial class NetworkView
                 if (CmdFlag("executions-x6-survey") && _local is not null)
                 {
                     foreach (var line in OvershieldShell.Describe(_local)) GD.Print("EXECX6 mesh (worn attached) " + line);
-                    if (_execShells.Values.FirstOrDefault() is { } surveyed) GD.Print($"EXECX6 shell pieces {surveyed.Pieces}, look walks so far {OvershieldShell.Walks}");
+                    if (_execShells.TryGetValue(client.PlayerId, out var surveyed)) GD.Print($"EXECX6 shell pieces {surveyed.Pieces}, look walks so far {OvershieldShell.Walks}");
                 }
                 ExecutionX6Check("the armour tint turns deeper blue with an overshield", Hud.ArmourTintFor(200f, 100f) != Colors.White && (!_hudView.ExecutionsTintCalled || _hudView.ExecutionArmourTintLast != Colors.White),
                     _hudView.ExecutionsTintCalled ? $"tint {_hudView.ExecutionArmourTintLast}" : "the armour bar is not drawn in this run (headless); the rule checked");
-                var shell = _execShells.Values.FirstOrDefault();
-                ExecutionX6Check("the shell is made on the own model", shell is not null || _local?.Skeleton is null, _local?.Skeleton is null ? "no skeleton in this run (lean)" : $"{_execShells.Count} shells, {shell?.Pieces ?? 0} pieces");
+                _execShells.TryGetValue(client.PlayerId, out var shell);
+                ExecutionX6Check("the diagnostic shell is the only shell on the own model",
+                    !_eqShells.ContainsKey(client.PlayerId) && (shell is not null || _local?.Skeleton is null),
+                    _local?.Skeleton is null ? "no skeleton in this run (lean)" : $"{shell?.Pieces ?? 0} diagnostic pieces");
                 float full = shell?.ShownStrength ?? 0f;
                 ExecutionX6ShellOverride = 0.5f;
                 ExecutionsShellFrame(config, me);
@@ -155,7 +157,7 @@ public partial class NetworkView
                 _execX6Step++; _execX6At = 0; break;
             case 6 when t > 0.3:
                 ExecutionX6Check("the tint goes back to white without an overshield", !_hudView.ExecutionsTintCalled || _hudView.ExecutionArmourTintLast == Colors.White, $"tint {_hudView.ExecutionArmourTintLast}");
-                ExecutionX6Check("the shell is freed at no overshield", _execShells.Count == 0, $"{_execShells.Count} shells");
+                ExecutionX6Check("the own shell is freed at diagnostic zero", !_execShells.ContainsKey(client.PlayerId) && !_eqShells.ContainsKey(client.PlayerId));
                 Hud.ExecutionsTestOvershield = null;
                 ExecutionX6ShellOverride = null;
                 _execRowsOverride = null;

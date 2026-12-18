@@ -20,13 +20,18 @@ public sealed partial class GameServer
         var entries = new List<EnemyBarView>();
         foreach (var (id, p) in World.Players.OrderBy(kv => kv.Key))
         {
-            if (id == playerId || !p.Alive || !World.Hostile(p.Team, me.Team) || id is < 1 or > ushort.MaxValue || !BarVisible(World, me, p)) continue;
+            if (id == playerId || !p.Alive || !World.Hostile(p.Team, me.Team) || id is < 1 or > ushort.MaxValue) continue;
+            bool hidden = false;
+            ExtrasEnemyBarHidden(me, p, ref hidden);   // EXTRAS-HOOK: stealth uses the same visibility rule as snapshots
+            if (hidden || !BarVisible(World, me, p)) continue;
             var (health, shield) = HitBars.Maxima(World.Config, p.Class);   // the class body, as the hit report's fractions
             entries.Add(new EnemyBarView(id, Protocol.BarByte(p.Health, health), Protocol.BarByte(p.Shield, shield)));
             if (entries.Count == Protocol.MaxPlayers) break;
         }
         return new EnemyBars(World.Tick, entries.ToArray());
     }
+
+    partial void ExtrasEnemyBarHidden(in PlayerState viewer, in PlayerState subject, ref bool hidden);
 
     /// <summary>Metres within which an enemy's bar is sent (the decorators' 75 m; ours).</summary>
     public const float BarRange = 75f;

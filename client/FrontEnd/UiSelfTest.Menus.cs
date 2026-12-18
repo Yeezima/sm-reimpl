@@ -391,6 +391,24 @@ public sealed partial class UiSelfTest
     {
         var kept = _services.Settings;
         var options = _front.Options!;
+        if (options.FindChild("OptionsOverlay", false, false) is not null)
+        {
+            var foot = new Control();
+            var detached = new OptionsView(_services, () => { }, () => { }, foot);
+            try
+            {
+                detached.Size = new Vector2(1600f, 900f);
+                detached.Foot = foot;   // place immediately, including when the page has not entered the tree
+                var tabSize = detached.TabRow.Size;
+                var listSize = detached.List.Size;
+                detached.Size = new Vector2(0f, 900f);
+                detached.Foot = foot;
+                Check("options: layout waits through a zero-width resize and keeps the last valid geometry",
+                    tabSize.IsFinite() && tabSize.X > 0f && listSize.IsFinite() && listSize.Y > 0f &&
+                    detached.TabRow.Size == tabSize && detached.List.Size == listSize);
+            }
+            finally { detached.Free(); }
+        }
         var startMode = GetWindow().Mode;
         try
         {

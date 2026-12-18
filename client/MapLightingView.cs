@@ -23,7 +23,7 @@ namespace SmClient;
 /// (<see cref="FadeBegin"/>); at most <see cref="MaxShadowedLights"/> cast shadows (Manufactorum: none do).</item>
 /// </list>
 /// </summary>
-public static class MapLightingView
+public static partial class MapLightingView
 {
     /// <summary>
     /// M42 lighting preset (<c>--lighting off|low|medium|high</c>, default medium: it fits unknown GPUs; high is opt-in; the owner's decision to go
@@ -72,15 +72,25 @@ public static class MapLightingView
     public const int MaxShadowedLights = 6;
 
     /// <summary>The constants a named look sets (<c>--look</c>, <see cref="LookPresets"/>), under the single <c>--look-set</c> overrides (those win).</summary>
-    static readonly Dictionary<string, float> Overrides = MergeOverrides();
+    static Dictionary<string, float> Overrides = MergeOverrides();
 
     static Dictionary<string, float> MergeOverrides()
     {
         var merged = new Dictionary<string, float>(LookPresets.For(RenderQuality.LookPreset), StringComparer.OrdinalIgnoreCase);
         foreach (var (key, value) in VisualOverhaul.LookOverrides) merged[key] = value;   // visual-overhaul proposal: over the look, under --look-set
+        ExtrasLookOverrides(merged);   // EXTRAS-HOOK: added content's enhanced look (client/Extras/Visuals), over V1-V9, under --look-set
         foreach (var (key, value) in RenderQuality.ParseOverrides(RenderQuality.LookOverrides)) merged[key] = value;
         return merged;
     }
+
+    /// <summary>Added content's look constants (visuals-overhaul-1213: the enhanced look's keys), layered over the look and V1-V9 and under <c>--look-set</c>.</summary>
+    static partial void ExtrasLookOverrides(Dictionary<string, float> merged);
+
+    /// <summary>
+    /// Merges the constants again (visuals-overhaul-1213: called at each map load, before the map's lighting, so a changed visual style or content profile counts).
+    /// The dictionary is replaced whole: a reader on a worker sees the old or the new one, never a half-built one.
+    /// </summary>
+    public static void RefreshOverrides() { Overrides = MergeOverrides(); _overridesReported = false; }
     static readonly HashSet<string> KnownKeys = new(StringComparer.OrdinalIgnoreCase);
     static bool _overridesReported;
 
@@ -566,7 +576,7 @@ public static class MapLightingView
                 // The gradient's alpha runs from 0 (near stop) to the far stop's alpha over OutscatterRange metres, then stays:
                 // depth fog with that alpha as its largest opacity. The colour is the far stop's (the near stop's is not used).
                 _environment.FogMode = Godot.Environment.FogModeEnum.Depth;
-                _environment.FogDepthBegin = 0f;
+                _environment.FogDepthBegin = O("fog.begin", 0f);   // visuals-overhaul-1213: the enhanced look starts the data's depth fog further out (0: from the camera, today)
                 _environment.FogDepthEnd = p.FogRange * O("fog.end", 1f);
                 _environment.FogDepthCurve = 1f;
                 _environment.FogDensity = Math.Clamp(p.FogFar.W * V("fog.k", 1f, 1f), 0.0f, 0.95f);

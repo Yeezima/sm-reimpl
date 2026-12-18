@@ -468,7 +468,7 @@ public class BarrelShotTests
         // (VentAnywhereTests' value).
         var off = new SimConfig { BarrelShots = false };
         Assert.Equal(0x204E87BE4E1A3A1EUL, off.Hash());
-        Assert.Equal(0x1EAED81BA03ADF43UL, (off with { Extras = ContentExtras.All }).Hash());
+        Assert.Equal(0x013503A7B7AECBA2UL, (off with { Extras = ContentExtras.All }).Hash());   // Smoke v2, 9 m cloud (equipment v5), previously 0x32668CE5C07EA1A3. stims-1213 T5: the overshield (added-equipment block v4) (was 0x5B9F829A25F61198UL); stims-1213 T4: the stealth field's rules (block v3; T3's value before); stims-1213 T3: the smoke grenade's sight rules in the added equipment's hash block (v2; was 0x9C0AB19C504F4B9AUL); stims-1213 T2: the extended one carries the added equipment's hash block since (0x1EAED81BA03ADF43UL, 3716d6b5's, until then)
         Assert.Equal(0x4F982DFE8D7DFB35UL, (off with { Extras = ContentExtras.Musou }).Hash());
         Assert.Equal(0x759E145A11654BFBUL, (off with { Extras = ContentExtras.Orks }).Hash());
         Assert.Equal(0xECE1DF2ECE1F45C7UL, (off with { Extras = ContentExtras.Autocannon }).Hash());

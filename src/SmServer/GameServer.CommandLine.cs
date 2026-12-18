@@ -126,6 +126,8 @@ public sealed record ServerArguments
     public bool OldLascannonShotFirst { get; init; }
     /// <summary>barrel-shots-1213 (restore switch <c>--old-camera-ray-shots</c>): shots leave from the camera ray again, not the barrel (<see cref="SimConfig.BarrelShots"/>; config hash: clients need it too).</summary>
     public bool OldCameraRayShots { get; init; }
+    /// <summary>stims-1213 (restore switch <c>--old-stim-lifetime</c>): the data's 5 s / 7 s stims in Classic Extended instead of 10 s / 12 s (<see cref="SimConfig.OldStimLifetime"/>, a load parameter of <c>GameplayTuning.LoadForMatch</c>; config hash: clients need it too).</summary>
+    public bool OldStimLifetime { get; init; }
     /// <summary>sprint-ramp-1213 (restore switch <c>--old-sprint-ramp</c>): no sprint ramp, today's sprint (<see cref="SimConfig.SprintRamp"/> null; config hash: clients need it too).</summary>
     public bool OldSprintRamp { get; init; }
     /// <summary>sim/plasma-cannon-auto-release (restore switch): the cannon holds its charge until release (<see cref="SimConfig.PlasmaCannonAutoRelease"/>; config hash: clients need it too).</summary>
@@ -261,6 +263,7 @@ public static class ServerCommandLine
           --old-move-fire              switch: restore item 1's rules on the move in Extended and Warfront: no pistol fire in a roll, hop or dash, no fire in the charge, the movement spread (clients need --old-move-fire too)
           --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge, and a held trigger fires on after them (clients need --old-move-fire-evades too)
           --old-camera-ray-shots       switch: restore: shots leave from the camera ray near the eye, not the gun's barrel (clients need --old-camera-ray-shots too)
+          --old-stim-lifetime          switch: restore the data's 5 s / 7 s combat stims in Classic Extended instead of 10 s / 12 s (clients need --old-stim-lifetime too; passed on to the server's own bots)
           --old-sprint-ramp            switch: restore: no sprint ramp, today's sprint (clients need --old-sprint-ramp too; SM_OLD_SPRINT_RAMP=1 does both)
           --old-vent                   switch: restore the faithful plasma vent under Extended and Warfront: ground only, every move and Fire stop it (clients need --old-vent too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)
@@ -292,7 +295,7 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-grenade-reliability", "--old-move-fire", "--old-camera-ray-shots", "--old-sprint-ramp", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
+    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-camera-ray-shots", "--old-stim-lifetime", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces", "--old-grenade-reliability", "--old-sprint-ramp"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--map-vote", "--vote-maps", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
@@ -346,6 +349,7 @@ public static class ServerCommandLine
                     "--old-lascannon-reload" => a with { OldLascannonReload = true },
                     "--old-lascannon-shot-first" => a with { OldLascannonShotFirst = true },
                     "--old-camera-ray-shots" => a with { OldCameraRayShots = true },
+                    "--old-stim-lifetime" => a with { OldStimLifetime = true },
                     "--old-sprint-ramp" => a with { OldSprintRamp = true },
                     "--old-cannon-hold" => a with { OldCannonHold = true },
                     "--musou-melee-cooldown" => a with { MusouMeleeCooldown = true },

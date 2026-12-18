@@ -637,6 +637,8 @@ public sealed partial class FrontEndView : Control
             case "chooseloadout": ShowChooseLoadoutDemo(); break;   // classic-ui-m2 screenshot aid: CHOOSE LOADOUT over the menu with made-up THIS LIFE (--choose-show <loadout>: the choice shown)
             case "summary": case "countup": ShowSummaryDemo(name.StartsWith("count", StringComparison.OrdinalIgnoreCase)); break;   // screenshot aid (ui/overhaul): the end-of-match screens with made-up figures
             case "graphics": ShowOptions(OptionsView.Graphics); break;
+            case "graphics-end": { ShowOptions(OptionsView.Graphics); var o = _options!; GetTree().CreateTimer(0.5).Timeout += () => { if (IsInstanceValid(o)) o.ScrollToEnd(); }; break; }   // visuals-overhaul-1213 screenshot aid: the GRAPHICS page scrolled to its last rows
+            case "graphics-focus": { ShowOptions(OptionsView.Graphics); var o = _options!; string row = _args.GetValueOrDefault("options-focus") ?? "VisualStyleRow"; GetTree().CreateTimer(0.5).Timeout += () => { if (IsInstanceValid(o) && o.FindChild(row, true, false) is Control c) c.GrabFocus(); }; break; }   // the same with one row focused (--options-focus <node name>, default VisualStyleRow; FollowFocus scrolls to it)
             case "sound": ShowOptions(OptionsView.Sound); break;
             case "interface": ShowOptions(OptionsView.Interface); break;
             case "interface-edit": case "interface-edit-pad": ShowOptions(OptionsView.Interface); _options!.EditNicknameForShot(name.EndsWith("pad", StringComparison.OrdinalIgnoreCase)); break;   // batch 11 screenshot aid: NICKNAME being edited (plates 2, 2b)

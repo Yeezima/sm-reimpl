@@ -122,6 +122,7 @@ public sealed partial class UiSelfTest
                     if (end > x.GetGlobalRect().End.X + 1f || end > listRect.End.X + 1f || end - width < trackEnd - 1f) cut.Add($"{v.Text}: {end - width:0}-{end:0} track {trackEnd:0} row {x.GetGlobalRect().End.X:0} (size {x.Size.X:0}, min {x.CustomMinimumSize.X:0}, combined {x.GetCombinedMinimumSize().X:0}, value box {v.Position.X:0}+{v.Size.X:0}) list {listRect.End.X:0}");
                 }
                 Check($"slice1 options {tab}: every slider value shows whole, inside its row and the scroll area, clear of the track", cut.Count == 0, string.Join("; ", cut));
+                await ValueColumnChecks(options, tab, sliders);
                 var open = FindButton(options, b => b.Text.Equals(tab, StringComparison.OrdinalIgnoreCase) && b.ThemeTypeVariation == Steel.TabType);
                 Check($"slice1 options {tab}: the open tab's focus is a ring, not its gold plate", open is not null && open.ButtonPressed && open.GetThemeStylebox("focus") is StyleBoxFlat);
                 Check($"slice1 options {tab}: the scroll bar is the painted one", options.List is ScrollContainer sc && sc.GetVScrollBar().HasMeta("ui_slice1_bar"));
@@ -141,6 +142,7 @@ public sealed partial class UiSelfTest
                 if (tab == OptionsView.Crosshair)
                     Check("slice1 options CROSSHAIR: the share code is the recessed field and the live preview is there", options.FindChild("ShareCode", true, false) is Control code && code.HasMeta("ui_slice1_recess") && options.FindChild("CrosshairPreview", true, false) is Control { Visible: true });
             }
+            ValueColumnNegativeControls();
             // Keyboard focus on a row: the ring, never the gold plate of the open tab.
             options.ShowTab(OptionsView.Hud); await Frames(4);
             var scale = options.FindChild("HudScaleSlider", true, false) as Control;
@@ -157,6 +159,139 @@ public sealed partial class UiSelfTest
         var savedAfter = (Read("frontend.json"), Read("hud.json"));
         bool Same(byte[]? x, byte[]? y) => x is null ? y is null : y is not null && x.AsSpan().SequenceEqual(y);
         Check("slice1 options: walking the six tabs leaves the saved values as they were (frontend.json, hud.json)", Same(savedBefore.Item1, savedAfter.Item1) && Same(savedBefore.Item2, savedAfter.Item2));
+    }
+
+    /// <summary>
+    /// shared-menu-1217, strengthened by release-aids-61 (review C2/C3): the sliders each Options tab must have, by name in grid order, and the tab's intended number of columns, stated here and not read from the
+    /// page (both profiles give the same; the lead 60 Stack 20 and shared-menu-1217 runs listed these).
+    /// </summary>
+    static (string[] Names, int Columns) ExpectedSliders(string tab) => tab switch
+    {
+        OptionsView.Graphics => (["RenderScaleSliderRow", "FovSliderRow", "FovShiftSliderRow", "BrightnessSliderRow"], 1),
+        OptionsView.Sound => (["MasterVolumeSliderRow", "MusicVolumeSliderRow", "EffectsVolumeSliderRow", "VoiceVolumeSliderRow"], 2),
+        OptionsView.Controls => (["MouseSensitivitySliderRow", "AimSensitivitySliderRow", "PadLookSliderRow", "PadAimSliderRow"], 1),
+        OptionsView.Interface => (["CameraShakeSliderRow", "ScreenFlashesSliderRow"], 1),
+        OptionsView.Hud => (["HudScaleSliderRow", "HudOpacitySliderRow", "DamageVignetteSliderRow", "KillFeedLinesSliderRow", "KillFeedTimeSliderRow", "HudScaleKillFeedRow", "HudScaleScoreBoxRow",
+            "HudScaleWeaponBoxRow", "HudScaleHitMarkersRow", "HudScaleDamageDirectionRow", "HudScaleNameTagsRow", "HudScalePointMarkersRow"], 1),
+        OptionsView.Crosshair => (["XhOpacitySliderRow", "XhSizeSliderRow", "XhThicknessSliderRow", "XhGapSliderRow", "XhRotationSliderRow", "XhTopArmSliderRow", "XhBottomArmSliderRow", "XhLeftArmSliderRow",
+            "XhRightArmSliderRow", "XhOutlineThicknessSliderRow", "XhOutlineOpacitySliderRow", "XhDotSizeSliderRow", "XhDotOpacitySliderRow", "XhHitMarkerSizeSliderRow"], 1),
+        _ => ([], 1),
+    };
+
+    /// <summary>
+    /// One slider row's value as measured: its name, intended column (grid index modulo the intended columns, not its x), track start, value box's right edge, text start, track end, row and list ends, how many
+    /// right-aligned labels it has; release-aids-61 (review C1): the value's font size and the size it must have, whether it is shown, whether it clips, and its box's text width against the text's own width.
+    /// </summary>
+    internal readonly record struct ValueRow(string Name, int Column, float Start, float Edge, float TextStart, float TrackEnd, float RowEnd, float ListEnd, int RightLabels,
+        int FontSize = 0, int WantSize = 0, bool Shown = true, bool Clips = false, float BoxWidth = float.PositiveInfinity, float TextWidth = 0f);
+
+    /// <summary>
+    /// shared-menu-1217 (release-aids-61: review C1-C3): the faults of one tab's slider values, "" when none. The measured sliders are exactly the expected names (none missing, none extra, none twice), the page
+    /// lays the tab out in its intended number of columns, every slider has one right-aligned value label at the value size, shown, not clipping, its box at least as wide as its text (0.5), and per intended column
+    /// the track starts and the value edges are each within 1.5; a value ends no later than its row and the scroll area (+1) and its text begins no earlier than the track's end (-1).
+    /// </summary>
+    internal static string ValueColumnFaults(IReadOnlyList<ValueRow> rows, IReadOnlyList<string> expected, int wantColumns, int columns)
+    {
+        var f = new List<string>();
+        var missing = expected.Where(n => !rows.Any(r => r.Name == n)).ToList();
+        var extra = rows.Select(r => r.Name).Where(n => !expected.Contains(n)).Distinct().ToList();
+        if (missing.Count > 0) f.Add($"missing {string.Join(",", missing)}");
+        if (extra.Count > 0) f.Add($"not expected {string.Join(",", extra)}");
+        if (expected.Count == 0 && rows.Count == 0) f.Add("no sliders expected or measured");
+        foreach (var g in rows.GroupBy(r => r.Name).Where(g => g.Count() > 1)) f.Add($"{g.Key} measured {g.Count()} times");
+        if (columns != wantColumns) f.Add($"{columns} columns laid out, {wantColumns} intended");
+        foreach (var r in rows)
+        {
+            if (r.RightLabels != 1) { f.Add($"{r.Name}: {r.RightLabels} right-aligned value labels"); continue; }
+            if (r.FontSize != r.WantSize) f.Add($"{r.Name}: value at size {r.FontSize}, not {r.WantSize}");
+            if (!r.Shown) f.Add($"{r.Name}: value hidden");
+            if (r.Clips) f.Add($"{r.Name}: value clips its text");
+            if (r.BoxWidth + 0.5f < r.TextWidth) f.Add($"{r.Name}: value box {r.BoxWidth:0.00} narrower than its text {r.TextWidth:0.00}");
+            if (r.Edge > r.RowEnd + 1f || r.Edge > r.ListEnd + 1f) f.Add($"{r.Name}: value ends at {r.Edge:0.00}, past its row {r.RowEnd:0.00} or the list {r.ListEnd:0.00}");
+            if (r.TextStart < r.TrackEnd - 1f) f.Add($"{r.Name}: text from {r.TextStart:0.00} runs into the track ending {r.TrackEnd:0.00}");
+        }
+        foreach (var g in rows.Where(r => r.RightLabels == 1).GroupBy(r => r.Column).OrderBy(g => g.Key))
+        {
+            float ss = g.Max(r => r.Start) - g.Min(r => r.Start), es = g.Max(r => r.Edge) - g.Min(r => r.Edge);
+            if (ss > 1.5f) f.Add($"column {g.Key}: track starts {ss:0.00} apart ({string.Join(" ", g.Select(r => $"{r.Name}:{r.Start:0.0}"))})");
+            if (es > 1.5f) f.Add($"column {g.Key}: value edges {es:0.00} apart ({string.Join(" ", g.Select(r => $"{r.Name}:{r.Edge:0.0}"))})");
+        }
+        return string.Join("; ", f);
+    }
+
+    /// <summary>shared-menu-1217: measures every slider value of the open tab, at rest and scrolled to the end of the list, by intended column (the tab's stated count, release-aids-61).</summary>
+    async Task ValueColumnChecks(OptionsView options, string tab, List<UiKit.MenuSlider> sliders)
+    {
+        var (expected, wantCols) = ExpectedSliders(tab);
+        int cols = Math.Max(1, (options.Grid as GridContainer)?.Columns ?? 1);
+        var order = options.Grid.GetChildren().OfType<Control>().ToList();
+        var sc = options.List as ScrollContainer;
+        int wantSize = UiType.Px(UiType.Value);
+        foreach (string phase in new[] { "at rest", "scrolled to the end" })
+        {
+            if (phase != "at rest") { if (sc is null) break; sc.ScrollVertical = (int)sc.GetVScrollBar().MaxValue; await Frames(3); }
+            float listEnd = options.List.GetGlobalRect().End.X;
+            var rows = sliders.Select(x =>
+            {
+                var rights = x.GetChildren().OfType<Label>().Where(l => l.HorizontalAlignment == HorizontalAlignment.Right).ToList();
+                float trackEnd = x.GlobalPosition.X + x.ConceptTrackRect.End.X, start = x.GlobalPosition.X + x.ConceptTrackRect.Position.X;
+                int column = order.IndexOf(x) % wantCols;
+                if (rights.Count != 1) return new ValueRow(x.Name, column, start, float.NaN, float.NaN, trackEnd, x.GetGlobalRect().End.X, listEnd, rights.Count);
+                var v = rights[0]; var box = v.GetGlobalRect();
+                int size = v.GetThemeFontSize("font_size");
+                float width = v.GetThemeFont("font").GetStringSize(v.Text, HorizontalAlignment.Left, -1, size).X;
+                var style = v.GetThemeStylebox("normal");
+                float textEnd = box.End.X - (style?.ContentMarginRight ?? 0f);
+                float inner = box.Size.X - (style?.GetMinimumSize().X ?? 0f);
+                return new ValueRow(x.Name, column, start, box.End.X, textEnd - width, trackEnd, x.GetGlobalRect().End.X, listEnd, 1, size, wantSize, v.IsVisibleInTree(), v.ClipText, inner, width);
+            }).ToList();
+            string faults = ValueColumnFaults(rows, expected, wantCols, cols);
+            GD.Print($"slice1 options {tab} values ({phase}): {string.Join(" ", rows.Select(r => $"{r.Name}[c{r.Column}] {r.TextStart:0.0}-{r.Edge:0.0} track {r.Start:0.0}-{r.TrackEnd:0.0} row {r.RowEnd:0.0} size {r.FontSize} box {r.BoxWidth:0.0}/{r.TextWidth:0.0}"))} list {listEnd:0.0}; columns {cols} of {wantCols}");
+            Check($"slice1 options {tab}: every slider value, by intended column, shares one right edge and one track start, whole and clear of the track ({phase})", faults == "", faults);
+        }
+        if (sc is not null) { sc.ScrollVertical = 0; await Frames(2); }
+    }
+
+    /// <summary>shared-menu-1217 (release-aids-61: C1-C3 controls added): the value check's negative controls on synthetic rows: each fault, at its exact boundary, must be caught; the good columns must pass.</summary>
+    void ValueColumnNegativeControls()
+    {
+        // Two columns of two: tracks from 100 and 400, values ending at 300 and 600 with text from 250 and 550, tracks ending at 240 and 540, rows ending at 305 and 605, the list at 610; values at size 24, 50 wide in 60.
+        ValueRow R(string n, int c) => c == 0 ? new(n, 0, 100f, 300f, 250f, 240f, 305f, 610f, 1, 24, 24, true, false, 60f, 50f) : new(n, 1, 400f, 600f, 550f, 540f, 605f, 610f, 1, 24, 24, true, false, 60f, 50f);
+        List<ValueRow> Good() => [R("A", 0), R("B", 1), R("C", 0), R("D", 1)];
+        string[] names = ["A", "B", "C", "D"];
+        void Expect(string name, List<ValueRow> rows, bool ok, string[]? expected = null, int columns = 2)
+        {
+            string f = ValueColumnFaults(rows, expected ?? names, 2, columns);
+            Check($"slice1 options value negative control: {name}", (f == "") == ok, f == "" ? "passed" : f);
+        }
+        List<ValueRow> With(int i, Func<ValueRow, ValueRow> change) { var g = Good(); g[i] = change(g[i]); return g; }
+        Expect("aligned columns pass", Good(), true);
+        Expect("an edge 1.5 off passes", With(2, r => r with { Edge = 301.5f, TextStart = 251.5f }), true);
+        Expect("an edge 1.51 off is caught", With(2, r => r with { Edge = 301.51f, TextStart = 251.51f }), false);
+        Expect("a track start 1.51 off is caught", With(2, r => r with { Start = 101.51f }), false);
+        Expect("a missing row is caught", [R("A", 0), R("B", 1), R("C", 0)], false);
+        Expect("a row measured twice is caught", [R("A", 0), R("B", 1), R("C", 0), R("C", 0)], false);
+        Expect("a row of the second column misgrouped into the first is caught (it is not a column of its own)", With(3, r => r with { Column = 0 }), false);
+        Expect("a value ending 1 past its row passes", With(0, r => r with { RowEnd = 299f }), true);
+        Expect("a value ending 1.01 past its row is caught (overrun)", With(0, r => r with { RowEnd = 298.99f }), false);
+        Expect("a value ending 1.01 past the scroll area is caught", With(1, r => r with { ListEnd = 598.99f }), false);
+        Expect("text 1 into the track passes", With(0, r => r with { TrackEnd = 251f }), true);
+        Expect("text 1.01 into the track is caught (collision)", With(0, r => r with { TrackEnd = 251.01f }), false);
+        Expect("a slider with no right-aligned value is caught", With(0, r => r with { RightLabels = 0 }), false);
+        Expect("a slider with two right-aligned values is caught", With(0, r => r with { RightLabels = 2 }), false);
+        // release-aids-61 (review C1): font shrink, a hidden value and clipping.
+        Expect("a value one size smaller is caught (font shrink)", With(0, r => r with { FontSize = 23 }), false);
+        Expect("a hidden value is caught", With(1, r => r with { Shown = false }), false);
+        Expect("a value that clips its text is caught", With(2, r => r with { Clips = true }), false);
+        Expect("a box 0.5 narrower than its text passes", With(3, r => r with { BoxWidth = 49.5f }), true);
+        Expect("a box 0.51 narrower than its text is caught (clipped)", With(3, r => r with { BoxWidth = 49.49f }), false);
+        // release-aids-61 (review C2/C3): identity by the expected names, and the intended column count.
+        Expect("a renamed slider is caught (missing and not expected)", With(3, r => r with { Name = "E" }), false);
+        Expect("an extra slider is caught", [.. Good(), R("E", 0)], false);
+        Expect("a tab that lost every slider is caught", [], false);
+        Expect("a tab with no slider expected or measured is caught (no silent pass)", [], false, expected: []);
+        Expect("one column laid out where two are intended is caught", Good(), false, columns: 1);
+        Expect("a column per row is caught", Good(), false, columns: 4);
     }
 
     // ---- plate 2: the Classic Armoury ----

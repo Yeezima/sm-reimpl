@@ -33,7 +33,8 @@ public sealed partial class CreatorView : Control
 
     readonly CustomizerServices _services;
     readonly ProfileSession _session;
-    readonly CustomizationCatalog _catalog;
+    // CONTENT can change while this view is hidden. The services keep the catalogue for the current profile.
+    CustomizationCatalog _catalog => _services.Catalog!;
 
     // Callbacks from the shell.
     readonly Action _onBack;
@@ -96,7 +97,7 @@ public sealed partial class CreatorView : Control
 
     public CreatorView(CustomizerServices services, Action onBack, Action onAppearance)
     {
-        _services = services; _session = services.Session!; _catalog = services.Catalog!;
+        _services = services; _session = services.Session!;
         _onBack = onBack; _onAppearance = onAppearance;
         _open = LoadoutEdits.Active(_session.Working, _catalog, out _);
         _open = ValidOpen();   // the Ork DEFAULTS only with the Orks (ui/customizer-ork)

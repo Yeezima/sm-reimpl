@@ -488,9 +488,15 @@ public static partial class UiKit
         public HSlider Slider { get; }
         readonly Label _label, _value;
         public string ValueText => _value.Text;
+        readonly Func<double, string> _format;
+
+        /// <summary>release-aids-61 (review N1 of shared-menu-1217): the words the slider shows at both ends of its range now (the FIELD OF VIEW's "66° (ORIGINAL)" at its minimum), so a page can size its value column for
+        /// the widest words the slider can show, not for the value shown when the page was laid out.</summary>
+        public string[] RangeValueWords => [_format(Slider.MinValue), _format(Slider.MaxValue)];
 
         public MenuSlider(string label, double min, double max, double step, double value, Func<double, string> format, Action<double> changed, string? name = null, string? tooltip = null)
         {
+            _format = format;
             Name = name is null ? "Slider" + label.Replace(" ", "") : name + "Row";
             MouseFilter = MouseFilterEnum.Pass;
             TooltipText = tooltip ?? "";

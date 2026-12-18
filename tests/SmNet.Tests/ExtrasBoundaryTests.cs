@@ -21,14 +21,15 @@ public class ExtrasBoundaryTests
     /// <summary>The hooks core code may declare: (file relative to the repository with forward slashes, hook name).</summary>
     static readonly HashSet<(string File, string Hook)> Hooks =
     [
-        ("src/SmSim/ContentExtras.cs", "ExtrasHash"),              // SimConfig.ExtrasHash(BinaryWriter), called in SimConfig.Hash
+        ("src/SmSim/ContentExtras.cs", "ExtrasHash"),
+        ("client/FrontEnd/UiSelfTest.cs", "ExtrasSelfTestChecks"),   // release-aids-61: UiSelfTest.ExtrasSelfTestChecks(List<Func<Task>>), added content's own UI self-test checks run after the core ones (Low Poly's row: client/Extras/LowPoly/UiSelfTest.LowPoly.cs)              // SimConfig.ExtrasHash(BinaryWriter), called in SimConfig.Hash
         ("src/SmSim/BarrelShots.cs", "ExtrasAimTargets"),          // barrel-shots-1213 (review B1): World.ExtrasAimTargets(Vector3, Vector3, float, ref float?), in ShotTargets: Musou/Warfront's enemies stop the aim ray (World.MusouCombat.cs)
         ("src/SmSim/ContentExtras.cs", "ExtrasAirJumps"),
         ("src/SmSim/ContentExtras.cs", "ExtrasJumpPackOwnerCapacity"),   // SimConfig.JumpPackOwnerCapacity: Musou keeps the 300 jump-pack capacity
         ("src/SmSim/ContentExtras.cs", "ExtrasAimWithoutWeapon"),  // SimConfig.AimsWithoutWeapon: the Musou Librarian aims (zooms) with no weapon in hand
         ("src/SmSim/ContentExtras.cs", "ExtrasNoBulletSpread"),    // SimConfig.ExtrasNoBulletSpread(ref bool), read by SimConfig.NoBulletSpread (musou/no-spread: Musou Mode's shots have no spread)          // SimConfig.ExtrasAirJumps(ref bool), read by SimConfig.JumpPackAirJumps (sim/air-jumps: Musou Mode keeps the jump-pack air jump)
         ("src/SmContent/GameplayTuning.cs", "ExtrasLoad"),         // GameplayTuning.ExtrasLoad(ref SimConfig, string, List<string>), called in LoadForMatch
-        ("src/SmContent/GameplayTuning.cs", "ExtrasPerkText"),     // GameplayTuning.ExtrasPerkText(ref SimConfig, ContentExtras, bool), called in ForPerkText: the Extended bolter on the customizer's perk text (b4 SF1, 2026-12-05)
+        ("src/SmContent/GameplayTuning.cs", "ExtrasPerkText"),     // GameplayTuning.ExtrasPerkText(ref SimConfig, ContentExtras, bool, bool), called in ForPerkText: the Extended bolter on the customizer's perk text (b4 SF1, 2026-12-05); Classic Extended's stims (stims-1213)
         ("src/SmContent/Customization/ProfileView.cs", "ExtrasLookRemoved"),   // ProfileViews.ExtrasLookRemoved(ref CustomizationProfile, string), in RemoveLook: the Musou Librarian's look (musou/loadout-slots review)
         ("src/SmServer/GameServer.Envelope.cs", "ExtrasSend"),     // GameServer.ExtrasSend(), called once a tick after SendPickups (E3's envelope), only with added content
         ("client/NetworkView.Appearance.cs", "ExtrasEnsureModel"),  // NetworkView.ExtrasEnsureModel(CharacterViewer?, int, bool, PlayerState, ref CharacterViewer?), the character a player of an added class wears (Musou: the Dreadnought model)
@@ -103,6 +104,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.cs", "ExtrasConnectionGone"),         // NetworkView.ExtrasConnectionGone(), once when a connection that was up is gone: execution cues stop every run's sounds (Fable review 6, 2026-11-27)
         ("client/NetworkView.Weapons.cs", "ExtrasExecutionPistolStowed"),   // NetworkView.ExtrasExecutionPistolStowed(PlayerState, ref bool), in SyncWeapons after HammerHoldsBothHands: a live executor's pistol is holstered (X4b review)
         ("src/SmSim/Teams.cs", "ExtrasStepMatch"),                 // World.ExtrasStepMatch(ref bool handled), top of StepMatch; the core skips its flow when handled (Musou: one side)
+        ("src/SmSim/Teams.cs", "ExtrasRoundStarting"),             // World.ExtrasRoundStarting(), before carrying lives forward or respawning them (added equipment)
         ("src/SmSim/Teams.cs", "ExtrasJoinSide"),                  // World.ExtrasJoinSide(ref Team, ref bool forced), in AssignClass / AssignSide (Musou: Space Marines only, no balance)
         ("src/SmServer/GameServer.cs", "ExtrasCreated"),           // GameServer.ExtrasCreated(), end of the constructor when Extras is not None (Musou: the nav graph, World.StartMusou)
         // Musou Mode (TF0): each returns at once unless World.Tfw is set (World.StartTfw, only on the map tfw_war under ContentExtras.Musou), or for another map.
@@ -112,6 +114,7 @@ public class ExtrasBoundaryTests
         ("src/SmSim/Simulation.cs", "ExtrasPlayerInput"),          // World.ExtrasPlayerInput(int, ref PlayerInput, ref bool handled), before Step asks for a player's input (the AI Marines have no client)
         ("src/SmServer/GameServer.cs", "ExtrasGeneratedMap"),      // static GameServer.ExtrasGeneratedMap(ContentExtras, string, ref string?, ref GameMap?, ref string?), in GeneratedMap, which Program.cs calls (tfw_war, composed from the install)
         ("src/SmServer/GameServer.cs", "ExtrasPlayerName"),        // GameServer.ExtrasPlayerName(int, ref string), in ScoreboardOf (the AI Marines' names)
+        ("src/SmServer/GameServer.Bars.cs", "ExtrasEnemyBarHidden"),   // AddedEquipment/Stealth: the bars channel uses the snapshot visibility rule
         ("src/SmServer/GameServer.cs", "ExtrasSnapshotRecords"),   // GameServer.ExtrasSnapshotRecords(int, Vector3, ref PlayerState[], ref int), in SendSnapshotTo (protocol 94): Warfront orders a crowded snapshot and sends its AI Marines lean
         ("src/SmServer/GameServer.cs", "ExtrasScoreRank"),         // GameServer.ExtrasScoreRank(int, ref int), in ScoreboardOf (protocol 94): Warfront's drop pod Marines' rows last
         ("src/SmServer/GameServer.cs", "ExtrasCustomMap"),         // static GameServer.ExtrasCustomMap(string, ref string?, ref GameMap?, ref string?), a Mapmaker .smmap loaded for --custom-map or a cm_ map name (SmMapmaker, Extras only)
@@ -198,7 +201,21 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.Loadout.cs", "ExtrasPickerBusy"),       // PickerBusy ors in an added content's own panel that takes the game's input (Warfront W5c: the card picker, the squad panel)
         ("client/NetworkView.cs", "ExtrasExit"),                    // NetworkView.ExtrasExit(), first in _ExitTree: weather clears its static link (WeatherClientLink) so no later view keeps the grade or the F6 section
         ("client/LightingGradeView.cs", "ExtrasGrade"),             // LightingGradeView.ExtrasGrade(ref LightingGrade), once a frame before the identity check: added content's weather look is multiplied into the player's lighting preset (weather W1)
+        // visuals-overhaul-1213 A1 (docs/added-content.md section 20): the enhanced look, each implemented once in client/Extras/Visuals.
+        ("client/VisualOverhaul.cs", "ExtrasOverhaulPart"),        // VisualOverhaul.ExtrasOverhaulPart(Part, ref bool), in PartOn: the enhanced look turns on the V1-V9 parts whose toggles are on
+        ("client/MapLightingView.cs", "ExtrasLookOverrides"),      // MapLightingView.ExtrasLookOverrides(Dictionary), in MergeOverrides: the enhanced look's constants over V1-V9, under --look-set
+        ("client/NetworkView.MapLoad.cs", "ExtrasMapLooking"),     // NetworkView.ExtrasMapLooking(string), in Stage2Visuals before the map is drawn and lit: the style resolved for this match
+        ("client/NetworkView.MapLoad.cs", "ExtrasMapLooked"),      // NetworkView.ExtrasMapLooked(string, MapContent, CollisionWorld, MapScene?), after V1-V9: the far haze, grain, vignette and rim light
+        ("client/PerfProbe.cs", "ExtrasPerfAb"),                   // PerfProbe.ExtrasPerfAb(string, bool, ref bool), in AbSet: --perf-ab visuals and haze (test aid)
+        // lowpoly-mode-1213 B1 (docs/added-content.md section 21): the low-poly look's effect rules, each implemented once in client/Extras/LowPoly/FxPlayer.LowPoly.cs.
+        ("client/FxPlayer.cs", "ExtrasEffectAllowed"),             // FxPlayer.ExtrasEffectAllowed(string, bool, ref bool), in Play after --fx-skip: the allow-list (decorative and ambient effects off)
+        ("client/FxPlayer.cs", "ExtrasDecalAllowed"),              // FxPlayer.ExtrasDecalAllowed(bool, ref bool), called in FxPlayer.Decals.cs DrawDecal: no bullet holes or scorches (glow decals stay)
+        ("client/FxPlayer.cs", "ExtrasFxLights"),                  // FxPlayer.ExtrasFxLights(ref int), in ApplyLights: the effects' pooled lights off
+        ("client/MapView.cs", "ExtrasConfigureMapMesh"),      // Before attaching a batch: use the authored source archive, name and block to keep the thin TallRail corner intact in low-poly mode.
+        ("client/NetworkView.Loading.cs", "ExtrasLoadingHold"),    // NetworkView.ExtrasLoadingHold(ref bool, ref string?), in UpdateLoadingScreen once connected: the loading screen held while the first low-poly models are built, with its stage line (client/Extras/LowPoly/NetworkView.LowPoly.cs)
         ("client/FrontEnd/OptionsView.cs", "ExtrasGraphicsRows"),   // OptionsView.ExtrasGraphicsRows(), after the Lighting preset row: added content's own graphics rows (weather W2: the storm lightning choice, REDUCED or FULL; client only)
+        ("client/FrontEnd/OptionsView.cs", "ExtrasCaptureGraphicsOptions"),   // the visual choices at open or a successful Apply
+        ("client/FrontEnd/OptionsView.cs", "ExtrasSaveGraphicsOptions"),      // the visual settings write on Apply and Revert
         ("client/FrontEnd/OptionsView.cs", "ExtrasInterfaceRows"),   // OptionsView.ExtrasInterfaceRows(), after the INTERFACE rows: added content's own interface rows (Warfront: RESET PROGRESSION, owner 2026-11-25; client only)
         ("client/DevToolsPanel.cs", "ExtrasPanelBuild"),            // DevToolsPanel.ExtrasPanelBuild(VBoxContainer), after the TIME section: added content's own section in the F6 panel (weather W1: the Weather buttons)
         ("client/DevToolsPanel.cs", "ExtrasPanelPress"),            // DevToolsPanel.ExtrasPanelPress(string, string, ref bool), the script words the panel does not know (weather:rain, weather:none, weather:follow)
@@ -242,6 +259,14 @@ public class ExtrasBoundaryTests
         ("client/WeaponRig.cs", "ExtrasWeaponModel"),               // WeaponRig.ExtrasWeaponModel(HandRole, string, WeaponAssets, ref attachment, ref asset, ref bool), in AddItem when the catalogue has no held model
         ("client/NetworkView.Grenades.cs", "ExtrasThrownVisual"),   // NetworkView.ExtrasThrownVisual(ThrownSpec, ref ProjectileVisual?), in GrenadeModel: a thrown item drawn with another package's model
         ("client/NetworkView.Grenades.cs", "ExtrasThrownDetonated"),   // NetworkView.ExtrasThrownDetonated(ProjectileView), called in NetworkView.cs for every thrown detonation: W4 starts the Remote Detonators' ring (Musou only)
+        ("client/NetworkView.GrenadeFx.cs", "ExtrasSmokeDemoHold"),   // GrenadeDemoInput: opt-in input hold for the Classic Extended smoke fixture.
+        // stims-1213 T3 (Classic Extended's smoke grenade; implemented once in client/Extras/AddedEquipment/NetworkView.AddedEquipment.cs, returning at once outside Classic Extended):
+        ("client/NetworkView.Grenades.cs", "ExtrasDetonationFx"),   // NetworkView.ExtrasDetonationFx(ProjectileView, ref bool), in NetworkView.cs before a detonation's sound and effects: the smoke grenade's pop, hiss and no frag blast
+        ("client/NetworkView.cs", "ExtrasFoeHidden"),               // NetworkView.ExtrasFoeHidden(PlayerState, ref bool), at the crosshair ray: an enemy behind or in smoke gets no red crosshair, name or bar
+        ("client/NetworkView.BotBrain.cs", "ExtrasSightBlocked"),   // NetworkView.ExtrasSightBlocked(Vector3, Vector3, ref bool), the bot adapter's IBotWorldView.SightBlocked: smoke blocks a bot's sight
+        ("client/NetworkView.cs", "ExtrasKeepAbsent"),              // stims-1213 T4: NetworkView.ExtrasKeepAbsent(int, ref bool), where missing remotes are freed: an enemy hidden by his stealth field is hidden, not freed
+        ("client/Customizer/CreatorView.Armoury.cs", "ExtrasItemPicture"),   // stims-1213 T6: CreatorView.ExtrasItemPicture(string, ref Texture2D?), in ArmIcon: the added items' own pictures
+        ("client/Hud/Hud.Fidelity.cs", "ExtrasEquipmentState"),      // stims-1213 T6: Hud.ExtrasEquipmentState(ref Texture2D?, ref int, ref string?, ref float, ref float), the equipment column's picture, count and timer (movie box and the M44 box)
         ("src/SmContent/AnimationAlias.cs", "ExtrasAnimationAlias"),   // static AnimationAlias.ExtrasAnimationAlias(ref string), in Of: the data weapon an added one borrows its animations from
         ("src/SmContent/Customization/AppearanceResolver.cs", "ExtrasWornAs"),   // static AppearanceResolver.ExtrasWornAs(ref string), in WornAs: the autocannon wears the heavy bolter's class overrides (its backpack; owner 2026-11-11)
         ("src/SmContent/Customization/ProfileView.cs", "ExtrasSetCatalog"),   // static ProfileViews.ExtrasSetCatalog(string, ref CustomizationCatalog), in SetCatalog: Musou's set is read with Musou's catalogue

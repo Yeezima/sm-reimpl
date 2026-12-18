@@ -189,7 +189,7 @@ public static class CancelGate
             case BracePhase.Braced: return CancelRow.Braced;
             case BracePhase.Exiting: return CancelRow.BraceExit;
         }
-        if (s.Throwing) return Loadouts.Equipment(c, s)?.Name.Contains("stim", StringComparison.OrdinalIgnoreCase) == true ? CancelRow.Stim : CancelRow.Grenade;
+        if (s.Throwing) return Loadouts.Equipment(c, s) is { } item && (item.Name.Contains("stim", StringComparison.OrdinalIgnoreCase) || item.SelfUse is not null) ? CancelRow.Stim : CancelRow.Grenade;   // stims-1213 T2: a self-use item (the stim's clip and times) cancels as a stim
         if (s.Venting) return CancelRow.Vent;
         if (s.SwitchLeft > 0f) return CancelRow.Switch;
         if (s.ReloadLeft > 0f) return CancelRow.Reload;

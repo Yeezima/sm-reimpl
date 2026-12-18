@@ -155,6 +155,7 @@ public partial class MapView : Node3D
                 CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
             };
             if (_skyMeshes.Contains(mesh)) { instance.CustomAabb = new Aabb(new Vector3(-1e6f, -1e6f, -1e6f), new Vector3(2e6f, 2e6f, 2e6f)); instance.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
+            ExtrasConfigureMapMesh(instance, scene.Map, meshName, block);   // EXTRAS-HOOK: low-poly can retain a specific authored block using its original source identity
             AddChild(instance);
             if (spinObject >= 0)
             {
@@ -171,6 +172,8 @@ public partial class MapView : Node3D
         Objects = drawnObjects.Count;
         foreach (var m in missing.Order(StringComparer.Ordinal)) notes.Add($"mesh '{m}' not loaded; its placements are not drawn");
     }
+
+    partial void ExtrasConfigureMapMesh(MultiMeshInstance3D instance, string sourceMap, string meshName, int block);
 
     /// <summary>
     /// One surface per material range, each with only the vertices it uses (indices are rebased). Triangles stay

@@ -90,8 +90,8 @@ public sealed partial class ControlsView : Control
         _reset = UiKit.Button("RESET TO DEFAULTS", AskReset, 340, "Puts every binding of this tab back to the game's own");
         _reset.Name = "ControlsReset";
         AddChild(_reset);   // the main action stands in the frame's bottom tray, as on the other pages (placed by PlaceContent)
-        UiKit.ChainHorizontal([_tabKeyboard, _tabController, _reset]);
         root.AddChild(tabs);
+        UiKit.ChainHorizontal([_tabKeyboard, _tabController, _reset]);
 
         _hint = UiKit.Text("", UiKit.CaptionSize, UiKit.Grey, HorizontalAlignment.Left, true);
         _status = UiKit.Text("", UiKit.CaptionSize, UiKit.White, HorizontalAlignment.Left, true);

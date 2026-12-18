@@ -48,6 +48,7 @@ public static class HudOptions
         if (_directory == directory) return;
         _directory = directory;
         _store = HudStore.ReadFile(directory);
+        LastSaveError = null;
         ApplyTestAids();
         Changed?.Invoke();
     }
@@ -110,6 +111,13 @@ public static class HudOptions
         _generation++;
         LastSaveError = _store.WriteFile(_directory);
         if (LastSaveError is { } why) GD.PrintErr(why);
+    }
+
+    /// <summary>Writes pending changes and retries a previous failure when the Options page confirms a save.</summary>
+    public static void SaveNow()
+    {
+        if (LastSaveError is not null) _savePending = true;
+        FlushSave();
     }
 
     // ---- test aids ----
