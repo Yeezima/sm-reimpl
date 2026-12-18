@@ -16,11 +16,14 @@ metadata:
    `python -I <coord>/operations/dispatch/dispatch.py ...`; if the prompt names a ledger root, set `SM_DISPATCH_ROOT` to it first.
 3. Check it: `dispatch.py packet-check <packet>`. A failure, or a packet whose scope disagrees with its brief, stops you:
    `complete --outcome blocked` with the reason, and report. Do not guess.
-4. Never open the secret config file in the game's `config` folder, never write in the game install, never start Godot except
+4. Acknowledge with the launch key from your prompt: `dispatch.py ack --attempt <A> --launch-key <K> --by <you>` (the lead may
+   already have acked you with the launcher's id; the key confirms it is you). Exit 6 or 7: stop and report.
+5. Never open the secret config file in the game's `config` folder, never write in the game install, never start Godot except
    through `godot.cmd`, bind only 127.0.0.1 and never ports 27150-27159.
 
 ## Do
-Follow `operations/sop/implementation.md` (the version your packet cites), in order: ack -> isolate (HEAD equals the packet's base)
+Follow `operations/sop/implementation.md` (the version your packet cites), in order: ack with the launch key -> isolate (HEAD equals the
+packet's base; if not, switch to the packet's branch at that base inside your own worktree)
 -> fail first (record the failing command and output) -> implement only in scope -> both builds, filtered tests, PublicTextGuard,
 RefineRegister, `smtool refine-register --check` (no full suite, nothing heavy) -> commit and push your branch -> handoff from
 `operations/templates/handoff.md` -> `dispatch.py handoff-check` -> `dispatch.py complete` -> one short message to the lease holder.
