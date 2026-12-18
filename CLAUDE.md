@@ -24,15 +24,7 @@ Keep optional feature code in `Extras/<Feature>/` behind `Extras*` hooks as desc
   weapons, armour customization and paint, progression and unlocks, front-end flow to get into a match.
 - **Out:** the singleplayer campaign (chapters, cinematics, story sequences, campaign-only characters and AI). Touch
   singleplayer content only when multiplayer depends on it, and note the dependency.
-  Noted dependencies: Musou Mode's Warboss draws the campaign's `warboss_regular` body and `cinematic_warboss` head
-  (`ebp_sets__sequence2_core_units`; docs/discovery.md "Warboss model"); Musou's Stormboy uses the campaign's `boy_stormboy` +
-  `havok_stormboy` from `ebp_sets__s002-001` (docs/discovery.md "Exterminatus Ork roster").
-  Musou's Ashfall wind bed plays `play_wind_open` from the campaign region bank `rgn_onthetrail_r100_player_01` (no wind in the MP banks; musou/soundscape 2026-11-12).
-  The customizer's bare heads (armour Series B, 2026-11-27) use the campaign's `ingame_titus`, `ingame_leandros`, `ingame_sidonus` head packages (docs/discovery.md "Bare campaign heads").
-- Content map (Verified-local by archive names): PvP = `data/chunks/mp_*`, `ebp_sets__mp_versus_set`,
-  `wargear__mp_sm`/`wargear__mp_csm`, `data/packages/*_mp_*`; Exterminatus = `data/chunks/cp_maps__*`/`cp_map_*`,
-  `ebp_sets__mp_coop_*`, `ork_core_units`/`chaos_core_units`; shared = `player_set`, packages `sm_*`/`csm_*`,
-  camera/aim tuning packages. Singleplayer = `part_0*`, `ebp_sets__s0*`/`seq*`/`campaign_*`, `cinematic*`, `entourage_*`.
+  The noted dependencies and the content map by archive name are in `docs/discovery.md` "Singleplayer dependencies and content map".
 
 ## Settled decisions (do not reopen without a concrete blocker)
 - Independent engine reimplementation that loads the user's installed content at runtime.
@@ -44,12 +36,10 @@ Keep optional feature code in `Extras/<Feature>/` behind `Extras*` hooks as desc
 - The user wants minimal personal effort: automate the work. Before building anything that is not a simple, unambiguous change, ask
   clarifying questions whenever the request has more than one reasonable reading, with a recommended answer for each (the owner's
   global rule of 2026-11-19 applies here too).
-- Agent team: in this repository these rules override the global swarm workflow in the user's own instructions. There is no cap on the number
-  of agents (owner, 2026-11-24); only Godot is capped (hard rules). Roles, models and efforts follow the coordination lead protocol sections
-  8 and 9: Opus Medium implements game and test code, a Sonnet tester verifies and edits neither code nor tests, Fable High reviews
-  independently. Work that may outlive the lead runs as its own session, started by the lead with that model and effort; in-process agents
-  are for short jobs and use the definitions in `.claude/agents/`, which also load for a session started as that agent
-  (`claude --agent swarm-developer`). A plain session gets no agent guard.
+- Agent team: in this repository these rules override the global swarm workflow in the user's own instructions. No cap on the number of
+  agents (owner, 2026-11-24); only Godot is capped (hard rules). Roles, models, efforts and when to use a session or an in-process agent:
+  coordination lead protocol §2 and §8-9 (Opus Medium implements, Sonnet tests and edits no code, Fable High reviews independently).
+  The definitions in `.claude/agents/` carry the agent guard (also for a session started as that agent); a plain session gets none.
 
 ## Hard rules
 - Test runs (agents, bots, playtest scripts) start servers with `--bind 127.0.0.1`: a server listening on every
@@ -104,19 +94,17 @@ The full reference of every command, flag and test aid is in `docs/commands.md`.
 
 For lookups, use source search. For shared simulation or network impact, consult the [coordination tool-choice rule](https://github.com/Yeezima/agent-coordination/blob/main/operations/lead-protocol.md#11-source-search-and-graphify). `Extras*` partial-method hooks are a known graph blind spot. Commands, stale-index handling and the lead's post-fast-forward index maintenance are in [the command guide](docs/commands.md#graphify-code-graph).
 
-## Historical Classic alpha scope
-The October 27–28, 2026 alpha targeted Annihilation and Seize Ground on Manufactorum. Exterminatus was deferred. That alpha included the ten-slot custom-class and armour customizer, and all equipment was unlocked. Use the current approved brief for active work.
-
-## Current work and published builds
-Read the [coordination lead protocol](https://github.com/Yeezima/agent-coordination/blob/main/operations/lead-protocol.md) for roles, gates and verification. Read the [lease and latest handoff](https://github.com/Yeezima/agent-coordination/blob/main/state/lead.md) and [active batches](https://github.com/Yeezima/agent-coordination/blob/main/state/active-batches.md) at the coordination commit named in the assignment. The owner-approved brief defines current scope.
-Identify the last shipment from [published tester releases](https://github.com/Yeezima/sm-reimpl-releases/releases). Record the candidate separately by full game SHA and build ID. Warfront design and evidence are in `docs/warfront.md` and `docs/warfront-test-report.md`.
-The [October next-action list](https://github.com/Yeezima/sm-reimpl/blob/84132607baca47456c09e0fcc728c096881eb1cb/CLAUDE.md#L98-L108) preserves the old tuning questions. Consult the refine register and later owner decisions before treating an item as open.
-The history of every milestone and fix (formats, systems, decisions, test aids, the switches that restore old behaviour) is in
-`docs/milestones.md`; search it for a system's name before changing that system. Add a short paragraph there after each milestone.
+## Workflow entry (fresh sessions)
+A session started with a context packet loads one project skill and only the references the routing index names: see `operations/routing.md` in the
+coordination repository (the sibling `agent-coordination` checkout of the game's main checkout), read at the revision the launch prompt pins. The packet is
+the whole assignment; earlier chats and auto memory are never an authority. Roles, gates and approvals: the
+[coordination lead protocol](https://github.com/Yeezima/agent-coordination/blob/main/operations/lead-protocol.md); each rule's single home:
+`operations/policy-register.md` there. A brief, a green suite, a review or a merge is never ship approval.
 This repository was published fresh on 2026-10-29 (one root commit); never merge a branch from the older private history.
 
 ## Where things are
-- Milestone history: `docs/milestones.md`. Command reference: `docs/commands.md`. Releases: `docs/releasing.md`.
+- Milestone history (search it for a system's name before changing that system; add a paragraph after each milestone; the Oct 27-28 Classic alpha is its first section): `docs/milestones.md`. Command reference: `docs/commands.md`. Releases: `docs/releasing.md`. Last shipment: [tester releases](https://github.com/Yeezima/sm-reimpl-releases/releases), recorded by full game SHA and build id.
+- Warfront design and evidence: `docs/warfront.md`, `docs/warfront-test-report.md`. Old tuning questions: the [October next-action list](https://github.com/Yeezima/sm-reimpl/blob/84132607baca47456c09e0fcc728c096881eb1cb/CLAUDE.md#L98-L108); check the refine register and later owner decisions before treating one as open.
 - Formats and sources: `docs/discovery.md`. Design: `docs/architecture.md`. Plan: `docs/roadmap.md`. Behavior: `spec/behavior.md`.
 - Differences from the original (deliberate changes, our choices, missing features): `docs/changes-from-original.md`. Add a row there with every deliberate change or "ours" rule.
 - Custom classes, customizer and perks (class rules, 48 perks with effects as data, armour sets, paint, unlocks, front-end text): `docs/customizer-and-perks-data.md` (`smtool baf-dump`, `smtool locale`).

@@ -2787,3 +2787,17 @@ Question: which events play the front end's music and the multiplayer stingers (
 Other `UI_In_Game` events named the same way (not played yet): `play_objective_new` 0x1243a814, `play_unlock_weapon` 0x1377020d, `play_unlock_perk` 0x39ba3a5d, `play_unlock_challenge` 0x2b672e48, `play_unlock_tutorial` 0xbd0997db, `play_wargear_change` 0xa628db98, `play_xp_achievement` 0xdb9a136a, `play_achievement` 0xccae054f, `play_checkpoint_reached` 0xab66f913, `play_new_chapter` 0xb95ba63e, `play_mp_countdown` 0xc91e2ebd, `stop_mp_countdown` 0x7a6f1a27, `play_mp_menu_countdown` 0xe7bbd7c5. The four `UI_In_Game` music segments are the two capture stingers' and the level-up's; no "hit" stinger was found (14 events of the bank stay unnamed: 0x1bbb8d48, 0x2a7ae127, 0x418b96ae, 0x41957c74, 0x5eabd834, 0x8b04f0e2, 0x8b50cee0, 0xb5da0e58, 0xbd40818d, 0xc89122c2, 0xd88a37ab, 0xddf9ea77, 0xed714619, 0xf24866a7).
 
 The loading tips: `global.oppc`, entry `global`, `extensions/load_tip_settings`: 123 `load_tip` records (`game_type`, `tip` text id from 111337 to 122445, `campaign_unlock`, `chapter_number`, `entities`, `wargear`) and `cycle_time` 6. The multiplayer and global texts carry seven binding tokens (`%AIM_MODE%`, `%SPRINT%`, `%ABILITY_USEEQUIPMENT%`, `%ABILITY_RELOAD%`, `%ABILITY_CONTEXTMOTION%`, `%ABILITY_MELEE_HEAVY%`, `%ABILITY_MELEE%`) and the THOUGHT OF THE DAY lines a literal `\n`. `global.oppc` also holds `music_settings` (the campaign's combat and exploration music thresholds: 15 enemies for intense combat, 1 for combat, 8 s since last attacked, 5 s and 4 s to switch), not used.
+
+## Singleplayer dependencies and content map
+Moved here from `CLAUDE.md` on 2026-12-18 (text unchanged); CLAUDE.md keeps the scope rule and points here.
+
+Noted dependencies (singleplayer content multiplayer relies on): Musou Mode's Warboss draws the campaign's `warboss_regular` body and `cinematic_warboss` head
+(`ebp_sets__sequence2_core_units`; docs/discovery.md "Warboss model"); Musou's Stormboy uses the campaign's `boy_stormboy` +
+`havok_stormboy` from `ebp_sets__s002-001` (docs/discovery.md "Exterminatus Ork roster").
+Musou's Ashfall wind bed plays `play_wind_open` from the campaign region bank `rgn_onthetrail_r100_player_01` (no wind in the MP banks; musou/soundscape 2026-11-12).
+The customizer's bare heads (armour Series B, 2026-11-27) use the campaign's `ingame_titus`, `ingame_leandros`, `ingame_sidonus` head packages (docs/discovery.md "Bare campaign heads").
+
+Content map (Verified-local by archive names): PvP = `data/chunks/mp_*`, `ebp_sets__mp_versus_set`,
+`wargear__mp_sm`/`wargear__mp_csm`, `data/packages/*_mp_*`; Exterminatus = `data/chunks/cp_maps__*`/`cp_map_*`,
+`ebp_sets__mp_coop_*`, `ork_core_units`/`chaos_core_units`; shared = `player_set`, packages `sm_*`/`csm_*`,
+camera/aim tuning packages. Singleplayer = `part_0*`, `ebp_sets__s0*`/`seq*`/`campaign_*`, `cinematic*`, `entourage_*`.

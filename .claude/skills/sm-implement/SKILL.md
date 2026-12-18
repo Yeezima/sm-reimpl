@@ -1,0 +1,30 @@
+---
+name: sm-implement
+description: Use when a launch prompt or context packet assigns you the implement stage of an SM-Reimpl task (an attempt id plus a packet path). Covers acknowledging the attempt, working in the packet's worktree, fail-first tests, off-MCL verification and the handoff.
+metadata:
+  version: "1"
+  sop: operations/sop/implementation.md
+---
+# Implement stage
+
+## Find your packet (every dispatched stage)
+1. The launch prompt names: attempt id, packet path, coordination revision, and sometimes a ledger root (fixtures). Nothing else from
+   earlier chats is part of your assignment, and auto memory is not an authority.
+2. Coordination checkout: the sibling folder `agent-coordination` of the game's main checkout (first `worktree` line of
+   `git worktree list --porcelain`). Read the packet and every coordination file it cites at the pinned revision:
+   `git -C <coord> show <revision>:<path>`. Run the dispatcher from the coordination working tree:
+   `python -I <coord>/operations/dispatch/dispatch.py ...`; if the prompt names a ledger root, set `SM_DISPATCH_ROOT` to it first.
+3. Check it: `dispatch.py packet-check <packet>`. A failure, or a packet whose scope disagrees with its brief, stops you:
+   `complete --outcome blocked` with the reason, and report. Do not guess.
+4. Never open the secret config file in the game's `config` folder, never write in the game install, never start Godot except
+   through `godot.cmd`, bind only 127.0.0.1 and never ports 27150-27159.
+
+## Do
+Follow `operations/sop/implementation.md` (the version your packet cites), in order: ack -> isolate (HEAD equals the packet's base)
+-> fail first (record the failing command and output) -> implement only in scope -> both builds, filtered tests, PublicTextGuard,
+RefineRegister, `smtool refine-register --check` (no full suite, nothing heavy) -> commit and push your branch -> handoff from
+`operations/templates/handoff.md` -> `dispatch.py handoff-check` -> `dispatch.py complete` -> one short message to the lease holder.
+
+## Stop instead of widening scope
+Brief and code disagree; a fix needs files outside scope; the same blocker survived two fixes; context near 200k. Each: handoff with
+outcome `blocked` and the reason.
