@@ -96,7 +96,8 @@ The full reference of every command, flag and test aid is in `docs/commands.md`.
 For lookups, use source search. For shared simulation or network impact, consult the [coordination tool-choice rule](https://github.com/Yeezima/agent-coordination/blob/main/operations/lead-protocol.md#11-source-search-and-graphify). `Extras*` partial-method hooks are a known graph blind spot. Commands, stale-index handling and the lead's post-fast-forward index maintenance are in [the command guide](docs/commands.md#graphify-code-graph).
 
 ## Workflow entry (fresh sessions)
-A session started with a context packet loads one project skill and only the references the routing index names: see `operations/routing.md` in the
+While the coordination `state/status/dispatch/mode.json` says `fresh-session` (until then, and after a rollback, the lead protocol
+applies as before), a session started with a context packet loads one project skill and only the references the routing index names: see `operations/routing.md` in the
 coordination repository (the sibling `agent-coordination` checkout of the game's main checkout), read at the revision the launch prompt pins. The packet is
 the whole assignment; earlier chats and auto memory are never an authority. Roles, gates and approvals: the
 [coordination lead protocol](https://github.com/Yeezima/agent-coordination/blob/main/operations/lead-protocol.md); each rule's single home:
