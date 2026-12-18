@@ -129,6 +129,7 @@ public sealed partial class UiSelfTest : Node
     async Task Run()
     {
         _services.SaveDelay = 0;   // the checks read the file right after a change; OptionsSaveChecks tests the delay itself
+        _runContent = _services.Content;   // the run's own content profile (--content or the saved choice), before any check changes it (UiSelfTest.EquipmentPad.cs)
         for (int i = 0; i < 600 && !_services.Ready; i++) await Frames(1);
         Check("install read", _services.Ready, _services.Error ?? "");
         if (!_services.Ready) return;
