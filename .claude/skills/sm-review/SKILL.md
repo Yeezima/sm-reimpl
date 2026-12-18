@@ -14,7 +14,7 @@ metadata:
    checkout (first `worktree` line of `git worktree list --porcelain`). Read the packet and every coordination file it cites at the pinned revision:
    `git -C <coord> show <revision>:<path>`. Run the dispatcher from the coordination working tree:
    copy the dispatcher commands exactly as your prompt prints them (they carry the full path and any `--ledger`/`--coord`).
-3. Check it: `dispatch.py packet-check <packet>`. A failure, or a packet whose scope disagrees with its brief, stops you:
+3. Check it with the packet-check command your prompt prints (it carries `--game-repo` and `--skills-rev`). A failure, or a packet whose scope disagrees with its brief, stops you:
    `complete --outcome blocked` with the reason, and report. Do not guess.
 4. Acknowledge with the launch key from your prompt: `dispatch.py ack --attempt <A> --launch-key <K> --by <you>` (the lead may
    already have acked you with the launcher's id; the key confirms it is you). Exit 6 or 7: stop and report.
