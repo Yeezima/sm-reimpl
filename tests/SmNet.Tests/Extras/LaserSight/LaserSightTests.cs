@@ -223,6 +223,115 @@ public class LaserSightTests(ITestOutputHelper output)
         Assert.Null(LaserSightRules.BehindMuzzle(eye, muzzle, new Vector3(0.5f, 20f, 1.5f)));   // the usual end beyond the muzzle
     }
 
+    // ---------------------------------------------------------------- along the drawn barrel (fog-glow-1218 T4; owner card 2026-12-19 "Laser = barrel, shot unchanged")
+
+    /// <summary>A drawn muzzle at the hip (game space; the holder at the origin facing +Y) and a barrel axis <paramref name="degrees"/> right of the crosshair (straight ahead).</summary>
+    static (Vector3 Muzzle, Vector3 Axis) Barrel(float degrees)
+    {
+        float a = degrees * MathF.PI / 180f;
+        return (new Vector3(0.4f, 1.2f, 1.3f), new Vector3(MathF.Sin(a), MathF.Cos(a), 0f));
+    }
+
+    static float OffLine(Vector3 point, Vector3 origin, Vector3 axis)
+    {
+        var off = point - origin;
+        return (off - axis * Vector3.Dot(off, axis)).Length();
+    }
+
+    [Fact]
+    public void The_laser_follows_the_drawn_barrel_axis_not_the_crosshair_ray()
+    {
+        // FAIL-T4: the gun points 10 degrees right of the crosshair (sprinting, lowered, swaying): the dot is where the barrel points, not where the shot would land.
+        var c = Config();
+        var s = Holder(c);
+        var eye = Combat.EyePosition(s, c);
+        var (muzzle, axis) = Barrel(10f);
+        var wall = BarrelShotTests.Level(BarrelShotTests.WallAcross(30f, -30f, 30f, 10f));
+        var input = BarrelShotTests.Crosshair(s, c, new Vector3(0f, 30f, eye.Z));
+        var crosshair = LaserSightRules.End(s, input, c, wall, null)!.Value;
+        var barrel = LaserSightRules.AlongBarrel(s, c, eye, muzzle, axis, wall, null)!.Value;
+        Assert.Equal(LaserEndKind.World, barrel.Kind);
+        Assert.Equal(30f, barrel.Point.Y, 1e-3f);
+        Assert.True(OffLine(barrel.Point, muzzle, axis) < 1e-3f, $"the end {barrel.Point} is off the barrel axis");
+        Assert.True(Vector3.Distance(barrel.Point, crosshair.Point) > 4f, $"the end {barrel.Point} follows the crosshair's {crosshair.Point}");
+        output.WriteLine($"barrel end {barrel.Point}, crosshair end {crosshair.Point}");
+    }
+
+    [Fact]
+    public void Along_the_barrel_open_ground_ends_at_reach_and_a_body_on_the_axis_takes_the_dot()
+    {
+        var c = Config();
+        var s = Holder(c);
+        var eye = Combat.EyePosition(s, c);
+        var (muzzle, axis) = Barrel(10f);
+        var open = LaserSightRules.AlongBarrel(s, c, eye, muzzle, axis, null, null)!.Value;
+        Assert.Equal(LaserEndKind.None, open.Kind);   // the beam's tip, no dot
+        Assert.Equal(Lascannon.MaxRange, Vector3.Distance(open.Point, muzzle), 1e-2f);
+        Assert.True(OffLine(open.Point, muzzle, axis) < 1e-3f);
+
+        var target = (muzzle + axis * 15f) with { Z = 0f };
+        AimTargets bodies = (o, d, max) => Combat.HitTest(o, d, target, c.For(0), max, MathF.PI) is { Zone: not HitZone.None } h && h.Distance <= max ? h.Distance : null;
+        var body = LaserSightRules.AlongBarrel(s, c, eye, muzzle, axis, BarrelShotTests.Level(BarrelShotTests.WallAcross(60f, -60f, 60f, 10f)), bodies)!.Value;
+        Assert.Equal(LaserEndKind.Body, body.Kind);
+        Assert.InRange(Vector3.Distance(body.Point, muzzle), 14f, 15f);
+        Assert.True(OffLine(body.Point, muzzle, axis) < 1e-3f);
+
+        // A body behind the wall is not reached: the wall ends it.
+        var behind = (muzzle + axis * 40f) with { Z = 0f };
+        AimTargets far = (o, d, max) => Combat.HitTest(o, d, behind, c.For(0), max, MathF.PI) is { Zone: not HitZone.None } h && h.Distance <= max ? h.Distance : null;
+        var walled = LaserSightRules.AlongBarrel(s, c, eye, muzzle, axis, BarrelShotTests.Level(BarrelShotTests.WallAcross(30f, -60f, 60f, 10f)), far)!.Value;
+        Assert.Equal(LaserEndKind.World, walled.Kind);
+        Assert.Equal(30f, walled.Point.Y, 1e-3f);
+    }
+
+    [Fact]
+    public void Along_the_barrel_a_muzzle_past_the_cover_puts_the_dot_on_the_near_face()
+    {
+        var c = Config();
+        var s = Holder(c);
+        var eye = Combat.EyePosition(s, c);
+        var (muzzle, axis) = Barrel(0f);
+        var hug = BarrelShotTests.Level(BarrelShotTests.WallAcross(0.9f, -30f, 30f, 10f));
+        var end = LaserSightRules.AlongBarrel(s, c, eye, muzzle, axis, hug, null)!.Value;
+        Assert.Equal(LaserEndKind.World, end.Kind);
+        Assert.Equal(0.9f, end.Point.Y, 1e-3f);   // the crossing of the eye-to-muzzle line with the wall
+        var (beam, dot) = LaserSightRules.Presentation(eye, muzzle, end, hug.Weapons);
+        Assert.Null(beam);
+        Assert.True(dot!.Value.Y < 0.9f, $"the dot {dot} is on the eye's side");
+    }
+
+    [Fact]
+    public void Along_the_barrel_nothing_without_the_lascannon_or_a_usable_axis()
+    {
+        var c = Config();
+        var s = Holder(c);
+        var eye = Combat.EyePosition(s, c);
+        var (muzzle, axis) = Barrel(0f);
+        Assert.Null(LaserSightRules.AlongBarrel(s with { SwitchLeft = 0.3f }, c, eye, muzzle, axis, null, null));
+        var bolter = Config(primary: 1);
+        Assert.Null(LaserSightRules.AlongBarrel(Holder(bolter), bolter, eye, muzzle, axis, null, null));
+        Assert.Null(LaserSightRules.AlongBarrel(s, c, eye, muzzle, new Vector3(float.NaN, 1f, 0f), null, null));
+        Assert.Null(LaserSightRules.AlongBarrel(s, c, eye, muzzle, Vector3.Zero, null, null));
+        Assert.Null(LaserSightRules.AlongBarrel(s, c, eye, new Vector3(float.PositiveInfinity, 0f, 0f), axis, null, null));
+        // A scaled locator's axis is normalised.
+        var scaled = LaserSightRules.AlongBarrel(s, c, eye, muzzle, axis * 3f, null, null)!.Value;
+        Assert.Equal(Lascannon.MaxRange, Vector3.Distance(scaled.Point, muzzle), 1e-2f);
+        // --laser-probe's axis-to-crosshair angle.
+        Assert.Equal(10f, LaserSightRules.AxisOffDegrees(Barrel(10f).Axis * 2f, Vector3.UnitY), 1e-3f);
+        Assert.True(float.IsNaN(LaserSightRules.AxisOffDegrees(Vector3.Zero, Vector3.UnitY)));
+    }
+
+    [Fact]
+    public void The_client_draws_every_laser_along_its_drawn_barrel_and_still_gates_remotes_on_the_server()
+    {
+        string view = File.ReadAllText(Path.Combine(HudRedrawTests.RepoRoot(), "client", "Extras", "LaserSight", "NetworkView.LaserSight.cs"));
+        Assert.DoesNotContain("LaserSightRules.End(", view);   // not the crosshair ray
+        Assert.DoesNotContain("+ e.Offset", view);   // the server's end no longer places a remote laser
+        Assert.Contains("LaserSightRules.AlongBarrel(", view);
+        Assert.Contains("Axes.Y", view);   // the muzzle locator's +Y, the bore axis
+        Assert.Contains("foreach (var e in _laserNow)", view);   // remotes only while the server sends them (stealth, Classic culling)
+    }
+
     // ---------------------------------------------------------------- the wire
 
     [Fact]

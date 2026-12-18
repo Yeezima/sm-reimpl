@@ -14,14 +14,16 @@ namespace SmClient;
 /// The lascannon laser sight on the client (docs/added-content.md section 22; owner 2026-12-13: green, from the centre of the barrel, always on while held, a thin beam plus a dot where the shot will
 /// land, seen by every player but not through walls; Classic Extended and Warfront, off with <c>--content faithful</c> and in Musou Mode alone).
 /// <list type="bullet">
-/// <item>The own laser: computed every frame from the frame's crosshair ray (<c>CenterRayTarget</c>) with the shot's own rule (<see cref="LaserSightRules.End"/>: the barrel rule against the drawn
-/// level and the drawn players), so it has no latency and matches what the server would resolve for that input.</item>
-/// <item>Other players' lasers: the server's ends (envelope tag 53, <see cref="LaserSightCodec"/>), relative to the holder, interpolated on the remote-interpolation timeline
-/// (<see cref="LaserSightTimeline"/>) and added to the holder's drawn position. In Classic, the newest snapshot can invalidate held samples when a player disappears.</item>
-/// <item>The beam starts at the drawn muzzle (<c>FxPlace</c> of the weapon's muzzle marker, the bore axis' locator). Level collision can shorten the beam. The dot stays at the selected endpoint.</item>
+/// <item>Every laser, own and remote, leaves the drawn muzzle (<c>FxPlace</c> of the weapon's muzzle marker) along the drawn barrel's own axis (the locator's +Y) and ends by
+/// <see cref="LaserSightRules.AlongBarrel"/> against the drawn level and the players as drawn (fog-glow-1218 T4; owner 2026-12-19 card "Laser = barrel, shot unchanged": the laser points where the gun
+/// points, not at the crosshair; the shot's own rule is unchanged, so the dot marks the shot's landing only while the gun is aimed). No latency, and every viewer draws the same barrel pose.</item>
+/// <item>Other players' lasers are drawn only while the server sends their ends (envelope tag 53, <see cref="LaserSightCodec"/>, on the remote-interpolation timeline <see cref="LaserSightTimeline"/>):
+/// that section is the visibility gate (stealth hiding, Classic snapshot culling; in Classic the newest snapshot can invalidate held samples when a player disappears). Its end is no longer drawn.</item>
+/// <item>Level collision can shorten the beam. The dot stays at the selected endpoint.</item>
 /// <item>Look: a thin additive unshaded green beam and a camera-facing round dot with a soft round halo (smaller in the zoomed scope: <see cref="LaserSightRules.DotDiameters"/>), depth-tested (walls hide it). Not drawn without a drawn muzzle (lean bots, no weapon model).</item>
 /// </list>
-/// <c>--no-laser-sight</c>: this client draws no laser (presentation only). <c>--laser-probe</c>: once a second a line per drawn laser (the drawn dot against the server's end).
+/// <c>--no-laser-sight</c>: this client draws no laser (presentation only). <c>--laser-probe</c>: once a second a line per drawn laser (the drawn dot, and the angle between the drawn barrel axis
+/// and the crosshair or the holder's aim).
 /// </summary>
 public partial class NetworkView
 {
@@ -81,45 +83,75 @@ public partial class NetworkView
         }
         _laserTimeline.At(_othersTick, _laserNow);
 
-        // The own laser, from this frame's crosshair ray.
+        // The own laser, along the drawn barrel.
         if (!observer && me.Alive && LaserSightRules.Holds(c, me))
         {
-            var input = new PlayerInput(0, 0f, 0f, me.Yaw, default, me.Pitch);
-            if (!_bot && Spectate is null) { var (_, _, start, dir) = CenterRayTarget(me, c); input = input.WithShot(start, dir, Combat.EyePosition(me, c)); }
-            AimTargets targets = checkVisibility ? LaserSightDrawnAimTargets : DrawnAimTargets;
-            if (LaserSightRules.End(me, input, c, client.Collision, targets) is { } end)
-            {
-                var drawn = DrawLaserSight(me, end, camera, pixel, fov);
-                if (probe && drawn is { } d)
-                {
-                    string server = "none yet";
-                    foreach (var e in _laserNow) if (e.PlayerId == ownId) server = $"{V3(me.Position + e.Offset)} gap {Num.Vector3.Distance(d, me.Position + e.Offset):F3} m (the server's is one round trip old)";
-                    string marker = end.Kind == LaserEndKind.None ? "beam tip" : "dot";
-                    GD.Print($"laser-probe own P{ownId}: {marker} {V3(d)} end {V3(end.Point)} {end.Kind}, server {server}; {LaserProbeSight(camera, d, marker)}; {LaserProbeFrame(me, end.Point)}");
-                }
-            }
+            Num.Vector3? crosshair = null;
+            if (probe && !_bot && Spectate is null) crosshair = CenterRayTarget(me, c).Direction;
+            LaserSightHolder(me, null, checkVisibility, camera, pixel, fov, probe ? $"own P{ownId}" : null, crosshair);
         }
 
-        // Other players' lasers, from the server.
+        // Other players' lasers: while the server sends theirs (the visibility gate), along their drawn barrels.
         foreach (var e in _laserNow)
         {
             if (e.PlayerId == ownId) continue;
             PlayerState? holder = null;
             foreach (var o in others) if (o.PlayerId == e.PlayerId) { holder = o; break; }
             if (holder is not { Alive: true } h || !LaserSightRules.Holds(c, h)) continue;   // review F1: only while the drawn state holds the lascannon (a snapshot lost around a switch)
-            var end = new LaserEnd(h.Position + e.Offset, e.Kind);
-            var drawn = DrawLaserSight(h, end, camera, pixel, fov);
-            if (probe && drawn is { } d)
-            {
-                string marker = end.Kind == LaserEndKind.None ? "beam tip" : "dot";
-                GD.Print($"laser-probe remote P{h.PlayerId}: {marker} {V3(d)} server end {V3(end.Point)} {end.Kind} gap {Num.Vector3.Distance(d, end.Point):F3} m; {LaserProbeSight(camera, d, marker)}; {LaserProbeFrame(h, end.Point)}");
-            }
+            LaserSightHolder(h, observer ? null : me, checkVisibility, camera, pixel, fov, probe ? $"remote P{h.PlayerId}" : null, null);
         }
         if (_laserSightSurfaceOpen) _laserSightMesh.SurfaceEnd();
     }
 
-    float? LaserSightDrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float max) =>
-        DrawnAimTargets(origin, direction, max, _laserTimeline.PlayerVisible);
+    /// <summary>
+    /// One holder's laser along his drawn barrel: the drawn muzzle and its axis, <see cref="LaserSightRules.AlongBarrel"/> against the drawn level and bodies, then the drawing. <paramref name="viewer"/>:
+    /// this client's own player as drawn, a body a remote holder's beam can stop on (null for the own laser and an observer). <paramref name="probe"/>: the probe line's label, or null.
+    /// </summary>
+    void LaserSightHolder(PlayerState holder, PlayerState? viewer, bool checkVisibility, Vector3 camera, float pixel, float fov, string? probe, Num.Vector3? crosshair)
+    {
+        var c = _config!;
+        if (LaserSightMuzzle(holder) is not { } m) return;   // no drawn muzzle (lean bots, no weapon model): no laser, as before
+        var eye = Combat.EyePosition(holder, c);
+        if (LaserSightRules.AlongBarrel(holder, c, eye, m.Game, m.Axis, _client?.Collision, LaserSightBodies(holder.PlayerId, viewer, checkVisibility)) is not { } end) return;
+        var drawn = DrawLaserSight(eye, m.Godot, m.Game, end, camera, pixel, fov);
+        if (probe is null || drawn is not { } d) return;
+        string marker = end.Kind == LaserEndKind.None ? "beam tip" : "dot";
+        var aim = crosshair ?? Combat.AimDirection(holder.Yaw, holder.Pitch);
+        string against = crosshair is null ? "aim" : "crosshair";
+        GD.Print(string.Create(CultureInfo.InvariantCulture,
+            $"laser-probe {probe}: {marker} {V3(d)} end {V3(end.Point)} {end.Kind}, barrel axis {V3(m.Axis)} {LaserSightRules.AxisOffDegrees(m.Axis, aim):F2} deg off the {against}; {LaserProbeSight(camera, d, marker)}; {LaserProbeFrame(holder, end.Point)}"));
+    }
+
+    /// <summary>The holder's drawn muzzle (Godot and game space) and the drawn barrel's axis (game space, unit: the muzzle locator's +Y); null without a weapon model.</summary>
+    (Vector3 Godot, Num.Vector3 Game, Num.Vector3 Axis)? LaserSightMuzzle(PlayerState holder)
+    {
+        var c = _config!;
+        if (Loadouts.InHand(c, holder) is not { } weapon || FxWeapon(EffectsWargear(holder.PlayerId, weapon.Name)) is not { } w || FxPlace(holder.PlayerId, w.MuzzleMarker) is not { } muzzle) return null;
+        var at = ToGame(muzzle.Position);
+        var axis = ToGame(muzzle.Position + muzzle.Axes.Y) - at;
+        float length = axis.Length();
+        if (!(length > 1e-6f) || !float.IsFinite(length)) return null;
+        return (muzzle.Position, at, axis / length);
+    }
+
+    /// <summary>
+    /// The bodies a laser can stop on, as this client draws them: every other player but the holder (in Classic only those the newest snapshot still shows), this client's own player for a remote
+    /// holder's beam, and an added mode's drawn enemies (<c>ExtrasDrawnAimTargets</c>: Warfront's).
+    /// </summary>
+    AimTargets LaserSightBodies(int holderId, PlayerState? viewer, bool checkVisibility) => (origin, direction, max) =>
+    {
+        float? best = null;
+        void Try(PlayerState o)
+        {
+            var (zone, distance) = Combat.HitShapes(origin, direction, o.Position, HitBodyAsDrawn(o), max, o.Yaw);
+            if (zone != HitZone.None && distance <= max && (best is null || distance < best)) best = distance;
+        }
+        foreach (var o in _lastOthers)
+            if (o.Alive && o.PlayerId != holderId && (!checkVisibility || _laserTimeline.PlayerVisible(o.PlayerId))) Try(o);
+        if (viewer is { Alive: true } v && v.PlayerId != holderId) Try(v);
+        ExtrasDrawnAimTargets(origin, direction, max, ref best);
+        return best;
+    };
 
     /// <summary><c>--laser-probe</c>: the holder's feet, view yaw and pitch, the bearing and drop of the end from his eye (degrees), the sim muzzle and the drawn muzzle.</summary>
     string LaserProbeFrame(PlayerState h, Num.Vector3 end)
@@ -163,17 +195,15 @@ public partial class NetworkView
     }
 
     /// <summary>
-    /// Draws one holder's laser and returns the dot or beam tip in game space for the probe.
+    /// Draws one holder's laser from his drawn muzzle (<paramref name="muzzle"/> in Godot space, <paramref name="muzzleGame"/> in game space) and returns the dot or beam tip in game space for the probe.
     /// </summary>
-    Num.Vector3? DrawLaserSight(PlayerState holder, LaserEnd end, Vector3 camera, float pixel, float fov)
+    Num.Vector3? DrawLaserSight(Num.Vector3 eye, Vector3 muzzle, Num.Vector3 muzzleGame, LaserEnd end, Vector3 camera, float pixel, float fov)
     {
-        var c = _config!;
-        if (Loadouts.InHand(c, holder) is not { } weapon || FxWeapon(EffectsWargear(holder.PlayerId, weapon.Name)) is not { } w || FxPlace(holder.PlayerId, w.MuzzleMarker) is not { } muzzle) return null;
-        var (beamEnd, dot) = LaserSightRules.Presentation(Combat.EyePosition(holder, c), ToGame(muzzle.Position), end, _client?.Collision?.Weapons);
+        var (beamEnd, dot) = LaserSightRules.Presentation(eye, muzzleGame, end, _client?.Collision?.Weapons);
         if (beamEnd is { } tip)
         {
             var g = LaserSightRules.Green;
-            var a = muzzle.Position;
+            var a = muzzle;
             var b = ToGodot(tip);
             float wa = LaserSightRules.BeamWidthAt(fov, pixel, camera.DistanceTo(a));
             float wb = LaserSightRules.BeamWidthAt(fov, pixel, camera.DistanceTo(b));
