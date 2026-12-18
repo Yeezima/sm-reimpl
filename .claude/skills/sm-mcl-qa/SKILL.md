@@ -16,7 +16,9 @@ metadata:
    `python -I <coord>/operations/dispatch/dispatch.py ...`; if the prompt names a ledger root, set `SM_DISPATCH_ROOT` to it first.
 3. Check it: `dispatch.py packet-check <packet>`. A failure, or a packet whose scope disagrees with its brief, stops you:
    `complete --outcome blocked` with the reason, and report. Do not guess.
-4. Never open the secret config file in the game's `config` folder, never write in the game install, never start Godot except
+4. Acknowledge with the launch key from your prompt: `dispatch.py ack --attempt <A> --launch-key <K> --by <you>` (the lead may
+   already have acked you with the launcher's id; the key confirms it is you). Exit 6 or 7: stop and report.
+5. Never open the secret config file in the game's `config` folder, never write in the game install, never start Godot except
    through `godot.cmd`, bind only 127.0.0.1 and never ports 27150-27159.
 
 ## Do
