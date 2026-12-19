@@ -1,0 +1,438 @@
+using System.Globalization;
+using SmSim;
+
+namespace SmNet;
+
+/// <summary>
+/// tuning-panel M1-T3 (brief tuning-panel v1, mockup v2): the windows the F7 tools menu chooses between. <see cref="None"/>: no window shown.
+/// </summary>
+public enum ToolWindow : byte { None, Tuning, Cancel, Sound }
+
+/// <summary>
+/// tuning-panel M1-T3 (owner card 2026-12-19: "f7 opens a small menu that lets you toggle whether the window shown is tuning panel, animatino cancel matrix editor, or sound mix editor"):
+/// the state of the F7 tools menu, without Godot, so its rules are unit-tested. Rules (mockup v2 notes): F7 opens the menu; picking a row closes the menu and shows that window (one window at a
+/// time); F7 from inside a window brings the menu back with the window hidden behind it, and F7 or Esc in the menu returns to that window; Esc in a window closes it. A disabled row (the
+/// <c>blocked</c> function gives its reason) cannot be picked or focused. The client view keeps the panels' own visibility in step with <see cref="Shown"/> each frame
+/// (<see cref="Observe"/>), so a window closed by its own CLOSE button or opened by a test aid is followed.
+/// </summary>
+public sealed class ToolsMenuModel
+{
+    /// <summary>The rows in menu order (keys 1, 2, 3).</summary>
+    public static readonly IReadOnlyList<ToolWindow> Order = [ToolWindow.Tuning, ToolWindow.Cancel, ToolWindow.Sound];
+
+    /// <summary>Whether the menu is on screen.</summary>
+    public bool MenuOpen { get; private set; }
+    /// <summary>The window on screen (never while the menu is open).</summary>
+    public ToolWindow Shown { get; private set; }
+    /// <summary>The window hidden behind the open menu (F7 or Esc returns to it); <see cref="ToolWindow.None"/> when the menu was opened from the game.</summary>
+    public ToolWindow Behind { get; private set; }
+    /// <summary>The window shown last (the menu marks it "last open").</summary>
+    public ToolWindow Last { get; private set; }
+    /// <summary>The focused row (an index into <see cref="Order"/>; the pad and the arrow keys move it).</summary>
+    public int Focus { get; private set; }
+
+    /// <summary>
+    /// Whether the tools take the game's input (the menu or any of its windows is up, or a window waits behind the menu). The client folds it into its <c>PickerBusy</c>, so every input path
+    /// that guards on the picker (movement, look, fire, F1, F6, the Esc menu) also stops for the tools.
+    /// </summary>
+    public bool TakesInput => MenuOpen || Shown != ToolWindow.None;
+
+    /// <summary>The row's text in the menu.</summary>
+    public static string Label(ToolWindow w) => w switch
+    {
+        ToolWindow.Tuning => "Gameplay tuning",
+        ToolWindow.Cancel => "Animation cancel matrix",
+        ToolWindow.Sound => "Sound mix",
+        _ => "",
+    };
+
+    /// <summary>
+    /// F7. Closed with no window: opens the menu (focus on the last window if it can be picked, else the first row that can). A window shown: hides it behind the menu. The menu open: closes it
+    /// and shows the window that was behind it (none: back to the game).
+    /// </summary>
+    public void PressF7(Func<ToolWindow, string?> blocked)
+    {
+        if (MenuOpen) { CloseMenu(); return; }
+        Behind = Shown;
+        Shown = ToolWindow.None;
+        MenuOpen = true;
+        var start = Behind != ToolWindow.None ? Behind : Last;
+        int at = Index(start);
+        Focus = at >= 0 && blocked(start) is null ? at : FirstEnabled(blocked);
+    }
+
+    /// <summary>Esc (and the pad's B): the menu closes back to the window behind it; a window closes.</summary>
+    public void PressEscape()
+    {
+        if (MenuOpen) { CloseMenu(); return; }
+        Shown = ToolWindow.None;
+    }
+
+    void CloseMenu()
+    {
+        MenuOpen = false;
+        Shown = Behind;
+        Behind = ToolWindow.None;
+    }
+
+    /// <summary>Picks a row (a click, its number key, or Enter / A on the focused row): true and the window is shown; false (nothing changes) when the menu is closed or the row is blocked.</summary>
+    public bool Pick(ToolWindow w, Func<ToolWindow, string?> blocked)
+    {
+        if (!MenuOpen || Index(w) < 0 || blocked(w) is not null) return false;
+        MenuOpen = false;
+        Behind = ToolWindow.None;
+        Shown = w;
+        Last = w;
+        Focus = Index(w);
+        return true;
+    }
+
+    /// <summary>Picks the focused row.</summary>
+    public bool PickFocused(Func<ToolWindow, string?> blocked) => Focus >= 0 && Focus < Order.Count && Pick(Order[Focus], blocked);
+
+    /// <summary>Up / Down (D-pad): moves the focus to the next row that can be picked, wrapping; stays when none can.</summary>
+    public void MoveFocus(int delta, Func<ToolWindow, string?> blocked)
+    {
+        if (delta == 0) return;
+        int step = Math.Sign(delta);
+        int at = Focus;
+        for (int i = 0; i < Order.Count; i++)
+        {
+            at = (at + step + Order.Count) % Order.Count;
+            if (blocked(Order[at]) is null) { Focus = at; return; }
+        }
+    }
+
+    /// <summary>
+    /// Follows the windows' own visibility (a window closed by its CLOSE button, or opened by a test aid such as <c>--sound-tuner</c>): <paramref name="open"/> says whether a window is on
+    /// screen now. A shown window that closed itself is no longer shown; with the menu closed and nothing shown, a window found open is adopted as shown.
+    /// </summary>
+    public void Observe(Func<ToolWindow, bool> open)
+    {
+        if (MenuOpen) return;
+        if (Shown != ToolWindow.None && !open(Shown)) Shown = ToolWindow.None;
+        if (Shown == ToolWindow.None)
+            foreach (var w in Order)
+                if (open(w)) { Shown = w; Last = w; break; }
+    }
+
+    /// <summary>The menu's status beside a row: the reason it is blocked, "open" for the window shown or waiting behind the menu, "last open" for the window shown last, else nothing.</summary>
+    public string Status(ToolWindow w, Func<ToolWindow, string?> blocked)
+    {
+        if (blocked(w) is { } why) return why;
+        if (w == Shown || w == Behind) return "open";
+        return w == Last ? "last open" : "";
+    }
+
+    static int Index(ToolWindow w)
+    {
+        for (int i = 0; i < Order.Count; i++) if (Order[i] == w) return i;
+        return -1;
+    }
+
+    static int FirstEnabled(Func<ToolWindow, string?> blocked)
+    {
+        for (int i = 0; i < Order.Count; i++) if (blocked(Order[i]) is null) return i;
+        return 0;
+    }
+}
+
+/// <summary>
+/// tuning-panel M1-T3: what the tuning panel needs from the client's tuning state (M1-T2 owns it: <c>GameClient.Tune.cs</c> may implement this interface, and the view then uses the client
+/// itself; until then the view uses <see cref="LocalTuneLink"/>, a preview that sends nothing). Read every frame; the send methods queue a request to the server.
+/// </summary>
+public interface ITuneLink
+{
+    /// <summary>Whether edits go to the server (a loopback <c>--dev-tools</c> match that takes a tuning set). False: the panel shows the values and edits nothing.</summary>
+    bool TuneLive { get; }
+    /// <summary>The config before any live edit (the join config the handshake hashes): the panel's "Original" column.</summary>
+    SimConfig TuneBaseline { get; }
+    /// <summary>The live edits in force, as the server last sent them (deltas only).</summary>
+    TuningSet TuneSet { get; }
+    /// <summary>Whether <see cref="TuneSet"/> equals the server's (the beacon's hash matched).</summary>
+    bool TuneInSync { get; }
+    /// <summary>A short line for the footer's status (the server's last refusal, the sync state, or why edits are off).</summary>
+    string TuneStatus { get; }
+    /// <summary>Sets these entries (each a whole slot; the server checks every entry and applies the valid ones).</summary>
+    void SendTuneApply(IReadOnlyList<TuneEntry> entries);
+    /// <summary>Puts these slots back to the original (the entries' values are ignored).</summary>
+    void SendTuneReset(IReadOnlyList<TuneEntry> slots);
+    /// <summary>Puts every slot back.</summary>
+    void SendTuneResetAll();
+}
+
+/// <summary>
+/// tuning-panel M1-T3: the export and import the panel's buttons call (M1-T1's <c>TuningFile</c> and the folder <c>%LOCALAPPDATA%\sm-reimpl\tuning-configs\</c>, wired at integration).
+/// Null in the view: EXPORT and IMPORT are disabled.
+/// </summary>
+public interface ITuneFiles
+{
+    /// <summary>The export files, newest first (file names).</summary>
+    IReadOnlyList<string> List();
+    /// <summary>Writes the set (changed values only) to a new timestamped file and returns its name.</summary>
+    string Export(TuningSet set, SimConfig baseline);
+    /// <summary>Reads an export for this config: the set, or null with the reason; <paramref name="note"/> names any dropped keys.</summary>
+    TuningSet? Import(string name, SimConfig baseline, out string note);
+}
+
+/// <summary>
+/// tuning-panel M1-T3: a preview link for a client without the tuning wire (before M1-T2 lands, or a test): edits are held here and never sent, so the panel and its TUNED badge can be
+/// seen; <see cref="TuneLive"/> is false and the footer says so.
+/// </summary>
+public sealed class LocalTuneLink(SimConfig baseline) : ITuneLink
+{
+    public bool TuneLive => false;
+    public SimConfig TuneBaseline { get; } = baseline;
+    public TuningSet TuneSet { get; private set; } = TuningSet.Empty;
+    public bool TuneInSync => false;
+    public string TuneStatus => "preview only: this client has no tuning link to the server, edits are not sent";
+
+    public void SendTuneApply(IReadOnlyList<TuneEntry> entries)
+    {
+        var set = TuneSet;
+        foreach (var e in entries) if (TuningApply.Check(TuneBaseline, e) == TuneRefusal.None) set = set.With(e, TuneBaseline);
+        TuneSet = set;
+    }
+
+    public void SendTuneReset(IReadOnlyList<TuneEntry> slots)
+    {
+        var set = TuneSet;
+        foreach (var e in slots) set = set.Reset(e.Row, e.Target, e.Variant);
+        TuneSet = set;
+    }
+
+    public void SendTuneResetAll() => TuneSet = TuningSet.Empty;
+}
+
+/// <summary>One value row of the panel: a catalog row for one target and variant, with its value in force, the original, and whether it can be edited here.</summary>
+public sealed record TunePanelRow(TuneRow Row, ushort Target, byte Variant, string? TargetName, string Group, float Value, float Original, bool Changed)
+{
+    /// <summary>The (row, target, variant) slot as an entry with this value.</summary>
+    public TuneEntry Entry(float value) => new(Row.Id, Target, Variant, value);
+    /// <summary>Whether the panel lets this row be edited (a read-only mirror of a host rule cannot).</summary>
+    public bool Editable => !Row.ReadOnly;
+    /// <summary>A row behind the Advanced switch.</summary>
+    public bool InAdvanced => Row.Advanced;
+}
+
+/// <summary>A heading and its rows. <see cref="Twins"/>: the other twins' names when the group is over a target that has twins (the link line); <see cref="Linked"/>: whether an edit changes them too.</summary>
+public sealed record TunePanelGroup(string Heading, bool Advanced, IReadOnlyList<TunePanelRow> Rows, IReadOnlyList<string> Twins, bool Linked);
+
+/// <summary>
+/// tuning-panel M1-T3 (brief tuning-panel v1; architect notes section 3.1; mockup v2): the panel's logic without Godot: which rows a tab shows, search across every tab, Changed only, the
+/// Advanced switch (melee and jump hit times and durations: owner card "Behind Advanced"), the twin link (owner card "Linked, can unlink": an edit of a linked group writes one entry per
+/// twin; unlinking keeps each twin's own values; linking again copies the shown side's values to its twins), read-only mirrors of host rules (never edited here), and the counts.
+/// Rows whose added content is not loaded (<see cref="TuneRow.Loaded"/>, e.g. <c>--content faithful</c>) are hidden.
+/// </summary>
+public sealed class TuningPanelModel(TuneCatalog catalog)
+{
+    /// <summary>The heading of the Advanced box (mockup v2: combo-window rows stay in the cancel matrix and are not offered here).</summary>
+    public const string AdvancedHeading = "ADVANCED: HIT TIME, DURATION";
+    /// <summary>The heading of the read-only mirrors of host rules.</summary>
+    public const string HostRulesHeading = "SET BY HOST RULES";
+
+    readonly HashSet<(TuneTab Tab, string Stem, string Group)> _unlinked = [];
+
+    public TuneCatalog Catalog { get; } = catalog;
+    /// <summary>The tab shown (ignored while <see cref="Search"/> has text: the search covers every tab).</summary>
+    public TuneTab Tab { get; set; } = TuneTab.BodyRegen;
+    /// <summary>The selected target of a list tab (an index into the row's list).</summary>
+    public int Item { get; set; }
+    /// <summary>The search text (case-insensitive; matches a row's label, group, unit, key, target and tab).</summary>
+    public string Search { get; set; } = "";
+    /// <summary>Only rows whose value differs from the original (Advanced rows included even with the switch off: an edit there is never hidden from this list).</summary>
+    public bool ChangedOnly { get; set; }
+    /// <summary>Shows the Advanced rows (one switch for every tab; off by default).</summary>
+    public bool Advanced { get; set; }
+
+    /// <summary>The tabs in the owner's order.</summary>
+    public static readonly IReadOnlyList<TuneTab> Tabs = [TuneTab.Weapons, TuneTab.MeleeActions, TuneTab.Perks, TuneTab.Equipment, TuneTab.BodyRegen, TuneTab.Movement, TuneTab.DamageRules, TuneTab.Scoring];
+
+    /// <summary>A tab's name on its button.</summary>
+    public static string TabName(TuneTab tab) => tab switch
+    {
+        TuneTab.Weapons => "Weapons",
+        TuneTab.MeleeActions => "Melee & actions",
+        TuneTab.Perks => "Perks",
+        TuneTab.Equipment => "Equipment",
+        TuneTab.BodyRegen => "Body & regen",
+        TuneTab.Movement => "Movement & jump pack",
+        TuneTab.DamageRules => "Damage rules",
+        TuneTab.Scoring => "Scoring & pickups",
+        _ => tab.ToString(),
+    };
+
+    /// <summary>The Applies column's tag for a timing (blank: from the next tick).</summary>
+    public static string TimingTag(TuneTiming timing) => timing switch
+    {
+        TuneTiming.NextAction => "NEXT ACTION",
+        TuneTiming.NextSpawn => "NEXT SPAWN",
+        TuneTiming.NextMatch => "NEXT MATCH",
+        _ => "",
+    };
+
+    /// <summary>
+    /// The group a row is listed under: <see cref="AdvancedHeading"/> for an Advanced row, <see cref="HostRulesHeading"/> for a mirror, else the first word of the key's field
+    /// (<c>body/marine/armour_regen_rate</c>: ARMOUR). Later tabs may refine it.
+    /// </summary>
+    public static string GroupOf(TuneRow row)
+    {
+        if (row.Advanced) return AdvancedHeading;
+        if (row.Mirrors is not null) return HostRulesHeading;
+        string field = row.Key[(row.Key.LastIndexOf('/') + 1)..];
+        int cut = field.IndexOf('_');
+        return (cut > 0 ? field[..cut] : field).ToUpperInvariant();
+    }
+
+    /// <summary>A value as the panel writes it: whole rows without decimals, others with up to three (invariant culture).</summary>
+    public static string Format(TuneRow row, float value) =>
+        row.Whole ? MathF.Round(value).ToString("0", CultureInfo.InvariantCulture) : value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>Whether a row exists for this config (its added content is loaded).</summary>
+    public static bool Visible(TuneRow row, SimConfig baseline) => row.Loaded is not { } loaded || loaded(baseline);
+
+    /// <summary>Every row of the catalog for this config, each target and the base variant, with the value in force (<paramref name="live"/> over <paramref name="baseline"/>).</summary>
+    public IReadOnlyList<TunePanelRow> AllRows(SimConfig baseline, TuningSet live)
+    {
+        var list = new List<TunePanelRow>();
+        foreach (var row in Catalog.Rows)
+        {
+            if (!Visible(row, baseline)) continue;
+            if (!row.IsList) { list.Add(Make(row, TuneEntry.GlobalTarget, null, baseline, live)); continue; }
+            var names = row.TargetNames!(baseline);
+            for (int t = 0; t < names.Count && t < TuneEntry.GlobalTarget; t++) list.Add(Make(row, (ushort)t, names[t], baseline, live));
+        }
+        return list;
+    }
+
+    static TunePanelRow Make(TuneRow row, ushort target, string? name, SimConfig baseline, TuningSet live)
+    {
+        float original = row.Get(baseline, target, TuneEntry.BaseVariant);
+        bool changed = live.TryGet(row.Id, target, TuneEntry.BaseVariant, out float v);
+        return new TunePanelRow(row, target, TuneEntry.BaseVariant, name, GroupOf(row), changed ? v : original, original, changed);
+    }
+
+    /// <summary>The targets of the shown list tab (empty for a tab of global rows): the first list row's target names.</summary>
+    public IReadOnlyList<string> Items(SimConfig baseline) =>
+        Catalog.InTab(Tab).FirstOrDefault(r => r.IsList && Visible(r, baseline)) is { } row ? row.TargetNames!(baseline) : [];
+
+    /// <summary>
+    /// The groups to draw: with search text, the matching rows of every tab (each heading names its tab); else the shown tab's rows (a list tab: the selected <see cref="Item"/>'s). Changed only
+    /// keeps changed rows; the Advanced switch hides Advanced rows unless Changed only lists them. Groups keep catalog order; the Advanced group comes after the others of its target.
+    /// </summary>
+    public IReadOnlyList<TunePanelGroup> View(SimConfig baseline, TuningSet live)
+    {
+        string q = Search.Trim();
+        bool searching = q.Length > 0;
+        IEnumerable<TunePanelRow> rows = AllRows(baseline, live);
+        if (searching) rows = rows.Where(r => Matches(r, q));
+        else
+        {
+            rows = rows.Where(r => r.Row.Tab == Tab);
+            if (Items(baseline).Count > 0) rows = rows.Where(r => !r.Row.IsList || r.Target == Item);
+        }
+        if (ChangedOnly) rows = rows.Where(r => r.Changed);
+        else if (!Advanced) rows = rows.Where(r => !r.InAdvanced);
+
+        var groups = new List<TunePanelGroup>();
+        foreach (var g in rows.GroupBy(r => (r.Row.Tab, r.Target, r.Group)).OrderBy(g => g.First().InAdvanced))
+        {
+            var first = g.First();
+            string heading = g.Key.Group;
+            if (first.TargetName is { } tn) heading = tn + " - " + heading;
+            if (searching) heading = TabName(g.Key.Tab).ToUpperInvariant() + " - " + heading;
+            var twins = TwinNames(first, baseline);
+            groups.Add(new TunePanelGroup(heading, first.InAdvanced, g.ToList(), twins, twins.Count > 0 && IsLinked(first, baseline)));
+        }
+        // the Advanced boxes come last overall within a target, after its normal groups (stable for the rest)
+        return groups.OrderBy(x => x.Rows[0].Row.Tab).ThenBy(x => x.Rows[0].Target).ThenBy(x => x.Advanced).ToList();
+    }
+
+    static bool Matches(TunePanelRow r, string q)
+    {
+        bool Has(string? s) => s is not null && s.Contains(q, StringComparison.OrdinalIgnoreCase);
+        return Has(r.Row.Label) || Has(r.Group) || Has(r.Row.Unit) || Has(r.Row.Key) || Has(r.TargetName) || Has(TabName(r.Row.Tab));
+    }
+
+    /// <summary>How many values differ from the original (every entry in force, hidden Advanced ones included).</summary>
+    public static int ChangedCount(TuningSet live) => live.Count;
+
+    /// <summary>How many values of a tab differ from the original (its button's count).</summary>
+    public int ChangedIn(TuneTab tab, TuningSet live) => live.Entries.Count(e => Catalog.Row(e.Row) is { } r && r.Tab == tab);
+
+    // ---- twins ----
+
+    /// <summary>The names of a row's twins (its target excluded); empty for a global row or a target without twins.</summary>
+    public static IReadOnlyList<string> TwinNames(TunePanelRow row, SimConfig baseline)
+    {
+        if (!row.Row.IsList || row.Variant != TuneEntry.BaseVariant) return [];
+        var names = row.Row.TargetNames!(baseline);
+        return TuneTwins.Of(names, row.Target).Where(i => i != row.Target).Select(i => names[i]).ToArray();
+    }
+
+    (TuneTab, string, string) LinkKey(TunePanelRow row, SimConfig baseline) => (row.Row.Tab, TuneTwins.Stem(row.TargetName ?? ""), row.Group);
+
+    /// <summary>Whether the row's group is linked with its twins (default linked; a row without twins counts as linked).</summary>
+    public bool IsLinked(TunePanelRow row, SimConfig baseline) => !row.Row.IsList || !_unlinked.Contains(LinkKey(row, baseline));
+
+    /// <summary>
+    /// UNLINK / LINK on a group (the link is per group and shared by every twin of it). Unlinking returns no edits (each twin keeps its values). Linking returns the edits that copy the shown
+    /// side's values in force (<paramref name="live"/> over the original) to its twins, for each row of the group: send them as one apply. Returns an empty list when nothing changes.
+    /// </summary>
+    public IReadOnlyList<TuneEntry> SetLinked(TunePanelGroup group, bool linked, SimConfig baseline, TuningSet live)
+    {
+        if (group.Rows.Count == 0 || group.Twins.Count == 0) return [];
+        var key = LinkKey(group.Rows[0], baseline);
+        if (!linked) { _unlinked.Add(key); return []; }
+        if (!_unlinked.Remove(key)) return [];
+        var edits = new List<TuneEntry>();
+        foreach (var r in group.Rows)
+        {
+            if (!r.Editable) continue;
+            foreach (var e in TuneTwins.Linked(r.Entry(r.Value), r.Row.TargetNames!(baseline)))
+            {
+                if (e.Target == r.Target) continue;
+                float twinNow = live.TryGet(e.Row, e.Target, e.Variant, out float v) ? v : r.Row.Get(baseline, e.Target, e.Variant);
+                if (twinNow != r.Value) edits.Add(e);
+            }
+        }
+        return edits;
+    }
+
+    // ---- edits ----
+
+    /// <summary>
+    /// The entries an edit of <paramref name="row"/> to <paramref name="value"/> sends: the row's own and, while its group is linked, one per twin with the same value. Throws for a read-only
+    /// row (a mirror of a host rule: edited in host rules).
+    /// </summary>
+    public IReadOnlyList<TuneEntry> EditsFor(TunePanelRow row, float value, SimConfig baseline)
+    {
+        if (!row.Editable) throw new InvalidOperationException($"{row.Row.Key} is read-only here");
+        var entry = row.Entry(value);
+        if (!row.Row.IsList || !IsLinked(row, baseline)) return [entry];
+        return TuneTwins.Linked(entry, row.Row.TargetNames!(baseline));
+    }
+
+    /// <summary>The slots RESET on a row puts back: the row's own and, while linked, its twins'. Empty for a read-only row.</summary>
+    public IReadOnlyList<TuneEntry> ResetsFor(TunePanelRow row, SimConfig baseline) =>
+        row.Editable ? EditsFor(row, row.Original, baseline) : [];
+
+    /// <summary>Whether a typed value would be taken (the server checks again): <see cref="TuneRefusal.None"/> or why not.</summary>
+    public static TuneRefusal Check(TunePanelRow row, float value, SimConfig baseline) => TuningApply.Check(baseline, row.Entry(value));
+
+    /// <summary>A refusal in words for the status line.</summary>
+    public static string Words(TuneRefusal why, TuneRow row) => why switch
+    {
+        TuneRefusal.None => "",
+        TuneRefusal.ReadOnly => "read-only here: change it in the host rules",
+        TuneRefusal.OutOfRange => $"outside {Format(row, row.Min)} to {Format(row, row.Max)}",
+        TuneRefusal.NotWhole => "a whole number only",
+        TuneRefusal.OffStep => $"in steps of {Format(row, row.Step)}",
+        TuneRefusal.NotFinite => "not a number",
+        TuneRefusal.WireLimit => row.WireNote ?? "past what the network carries",
+        TuneRefusal.Relational => row.RelationNote ?? "conflicts with another value",
+        TuneRefusal.NotLoaded => "that content is not loaded in this match",
+        TuneRefusal.NotInThisMode => "this mode takes no tuning",
+        _ => why.ToString(),
+    };
+}
