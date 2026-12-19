@@ -127,6 +127,11 @@ public partial class NetworkView
     static CustomizationCatalog? _botLookCatalog;
     static bool _botLookCatalogTried;
 
+    /// <summary>The test aid <c>--bot-chapter &lt;preset&gt;</c> / <c>--bot-armour-set &lt;set&gt;</c> (<see cref="BotLookOverride"/>); null without them (the drawn look unchanged).</summary>
+    static readonly BotLookOverride? BotLookAid = BotLookOverride.From(OS.GetCmdlineUserArgs());
+    /// <summary>The aid's log lines already printed (one per distinct outcome, per process).</summary>
+    static readonly HashSet<string> BotLookAidLogged = [];
+
     /// <summary>A drawn bot look as an appearance code (<see cref="BotLookBuilder"/>); null (the default look) without the catalogue or for a name it lacks (logged).</summary>
     AppearanceCode? BotLookCode(Team side, BotLookPick pick)
     {
@@ -137,6 +142,11 @@ public partial class NetworkView
             catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) { GD.PrintErr("bot look: the customizer catalogue did not load: " + ex.Message); }
         }
         if (_botLookCatalog is not { } catalog) return null;
+        if (BotLookAid is { } aid && catalog.Race(BotLookBuilder.RaceOf(side)) is { } race)   // test aid --bot-chapter / --bot-armour-set (C2); none without the arguments
+        {
+            pick = aid.Apply(race, pick, out var note);
+            if (BotLookAidLogged.Add(note)) GD.Print($"bot look: {BotLookOverride.ChapterArg}: {note}");
+        }
         var code = BotLookBuilder.Code(catalog, side, pick, out var problem);
         if (problem is not null) { GD.PrintErr("bot look: " + problem); return null; }
         return code;
