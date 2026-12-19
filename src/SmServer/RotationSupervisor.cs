@@ -329,11 +329,16 @@ static class RotationSupervisor
     {
         var (exe, host) = Self();
         Process? running = null;
-        Console.CancelKeyPress += (_, e) => { try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } };
+        string carry = TuningCarryPath();   // tuning-panel: the live tuning set travels from child to child (map pick, NEW MATCH)
+        Console.CancelKeyPress += (_, e) =>
+        {
+            try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            DeleteQuietly(carry);   // tuning-panel review R2: Ctrl+C ends the process without unwinding the finally below
+        };
         var plan = new DevPlan();
         try { SweepStaleStartedFiles(Path.GetTempPath()); } catch (Exception e) { Console.WriteLine($"dev tools: the leftover marker sweep was skipped ({e.GetType().Name})"); }   // housekeeping must never stop the supervisor
+        try { SweepStaleTuningCarry(Path.GetDirectoryName(carry)!); } catch (Exception e) { Console.WriteLine($"dev tools: the leftover tuning carry-over sweep was skipped ({e.GetType().Name})"); }   // tuning-panel review R2
         args = WithWeatherSeed(args, (uint)Random.Shared.NextInt64(0, uint.MaxValue));   // weather W3: one Random seed for every child of this supervisor
-        string carry = TuningCarryPath();   // tuning-panel: the live tuning set travels from child to child (map pick, NEW MATCH)
         try
         {
             for (int turn = 0; ; turn++)
@@ -349,8 +354,36 @@ static class RotationSupervisor
         }
         finally
         {
-            try { File.Delete(carry); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the edits live as long as the server (an export keeps them)
+            DeleteQuietly(carry);   // the edits live as long as the server (an export keeps them)
         }
+    }
+
+    static void DeleteQuietly(string file)
+    {
+        foreach (var f in new[] { file, file + ".tmp" })
+            try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// tuning-panel review R2: removes the carry-over files (<c>sm-tuning-&lt;supervisor id&gt;-&lt;guid&gt;.json</c> and a half-written <c>.tmp</c>) of supervisors that no longer run (a hard kill, a
+    /// crash) from <paramref name="dir"/>; a live supervisor's file and any file not of that shape are left alone. Returns the number removed (0 when the folder does not exist).
+    /// </summary>
+    public static int SweepStaleTuningCarry(string dir, Func<int, bool>? isRunning = null)
+    {
+        isRunning ??= ProcessRuns;
+        if (!Directory.Exists(dir)) return 0;
+        int removed = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "sm-tuning-*"))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"^sm-tuning-(\d{1,10})-[0-9a-f]{32}\.json(?:\.tmp)?$");
+                if (!m.Success || !int.TryParse(m.Groups[1].Value, out int owner) || isRunning(owner)) continue;
+                try { File.Delete(file); removed++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return removed;
     }
 
     /// <summary>tuning-panel: this supervisor's carry-over file, <c>%LOCALAPPDATA%\sm-reimpl\tmp\tuning-carry\sm-tuning-&lt;pid&gt;-&lt;guid&gt;.json</c> (not created here: the first child writes it).</summary>

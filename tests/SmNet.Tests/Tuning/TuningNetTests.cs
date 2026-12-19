@@ -146,6 +146,33 @@ public class TuningNetTests
         Assert.Equal(DevNote.TooFast, client.Dev!.Note);
     }
 
+    [Fact]
+    public void A_non_loopback_requester_on_a_dev_server_cannot_edit_ask_or_receive_the_set()
+    {
+        var h = Make();   // a loopback --dev-tools server with one loopback player
+        var remote = new GameClient(new SimConfig(), Harness.Fingerprint, h.Net.Connect(new IPEndPoint(IPAddress.Parse("10.0.0.5"), 4000)), h.Clock, null, nonce: 760);
+        h.Clients.Add(remote);
+        Settle(h, 2.0);
+        Assert.Equal(ClientStatus.Connected, remote.Status);
+        Assert.True(h.Clients[0].TuneAnnounced);   // the loopback player gets the beacon
+        Assert.False(remote.TuneAnnounced);       // the remote one gets no beacon
+        // its edit is ignored
+        Assert.True(remote.SendTuneEdit(DevTuneOp.Apply, [E(Health, 321f)]));
+        Settle(h, 1.0);
+        Assert.True(h.Server.LiveTuning.IsEmpty);
+        // a loopback edit is sent to the loopback player only
+        h.Clients[0].SendTuneEdit(DevTuneOp.Apply, [E(Health, 333f)]);
+        Settle(h, 1.0);
+        Assert.Equal(333f, h.Clients[0].Config.HealthMax);
+        Assert.Equal(0, remote.TuneSyncs);
+        Assert.NotEqual(333f, remote.Config.HealthMax);
+        // its sync request (forced past the client) is not answered
+        Assert.True(remote.SendDevCommand(DevCommandKind.TuneSync, 0, true));
+        Settle(h, 1.5);
+        Assert.Equal(0, remote.TuneSyncs);
+        Assert.False(remote.TuneAnnounced);
+    }
+
     // ---- live apply and agreement ----
 
     [Fact]
