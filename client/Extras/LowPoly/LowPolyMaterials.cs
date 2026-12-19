@@ -19,7 +19,7 @@ public static class LowPolyMaterials
     static readonly Dictionary<ulong, (bool CutOut, bool TwoSided)> ShaderFacts = new();
     static readonly Dictionary<(bool, bool), Shader> Shaders = new();
 
-    static readonly bool DebugLog = Array.IndexOf(OS.GetCmdlineUserArgs(), "--low-poly-debug") >= 0;
+    internal static readonly bool DebugLog = Array.IndexOf(OS.GetCmdlineUserArgs(), "--low-poly-debug") >= 0;
 
     /// <summary>Materials made (for the log).</summary>
     public static int Made { get; private set; }
@@ -63,18 +63,28 @@ public static class LowPolyMaterials
     /// <summary>The meta key on what this look made (so nothing is converted twice).</summary>
     public const string OursMeta = "lowpoly_out";
 
-    /// <summary>The flat twin of a material (made once per source material); null when it is not one the look replaces.</summary>
-    public static Material? FlatFor(Material? source)
+    /// <summary>
+    /// The flat twin of a material (made once per source material); null when it is not one the look replaces. <paramref name="coverage"/>: for a painted piece,
+    /// the share of each texel of the 16 x 16 sample its mesh's UVs use (<see cref="LowPolyPaint.Coverage"/>), so atlas padding does not count in its unpainted
+    /// colour; the rig passes it before the twin is made (the first mesh to show a material decides).
+    /// </summary>
+    public static Material? FlatFor(Material? source, float[]? coverage = null)
     {
         if (source is null) return null;
         ulong key = source.GetInstanceId();
         if (Flat.TryGetValue(key, out var done)) return done;
-        Material? made = Recognised(source) ? Make(source) : null;
+        Material? made = Recognised(source) ? Make(source, coverage) : null;
         Flat[key] = made;
         return made;
     }
 
-    static Material Make(Material m)
+    /// <summary>Whether <paramref name="source"/> already has its flat twin (or is known not to get one).</summary>
+    public static bool HasFlat(Material source) => Flat.ContainsKey(source.GetInstanceId());
+
+    /// <summary>A painted character piece's material (the paint shader: a diffuse and a paint mask).</summary>
+    public static bool IsPainted(Material? m) => m is ShaderMaterial shm && shm.GetShaderParameter("albedo_tex").Obj is Texture2D && shm.GetShaderParameter("paint_mask").Obj is Texture2D;
+
+    static Material Make(Material m, float[]? coverage)
     {
         bool cutOut = IsCutOut(m), twoSided = false;
         Texture2D? alphaTex = null;
@@ -116,7 +126,7 @@ public static class LowPolyMaterials
                 }
                 else if (shm.GetShaderParameter("albedo_tex").Obj is Texture2D at2)
                 {
-                    if (shm.GetShaderParameter("paint_mask").Obj is Texture2D pm) { mask = true; paint = shm; baseColour = UnpaintedMean(at2, pm); }   // lowpoly-shapes-1218 T2: the unpainted parts' own colour
+                    if (shm.GetShaderParameter("paint_mask").Obj is Texture2D pm) { mask = true; paint = shm; baseColour = UnpaintedMean(at2, pm, coverage); }   // lowpoly-shapes-1218 T2: the unpainted parts' own colour
                     else baseColour = Mean(at2);
                     if (cutOut) alphaTex = at2;
                 }
@@ -170,11 +180,13 @@ public static class LowPolyMaterials
 
     /// <summary>
     /// A painted piece's unpainted colour (lowpoly-shapes-1218 T2, <see cref="LowPolyPaint.UnpaintedMean"/>): the diffuse's mean over the texels its paint mask
-    /// leaves unpainted (metal, gold, cloth, skin), both read at 16 x 16 from their smallest mips of at least 4 x 4; the whole diffuse's mean when that fails.
+    /// leaves unpainted (metal, gold, cloth, skin) and its mesh uses (<paramref name="coverage"/>; null: every texel), both read from the smallest mip whose
+    /// sides are at least 16 (<see cref="LowPolyPaint.SampleLevel"/>) and box-averaged to 16 x 16 (<see cref="LowPolyPaint.Downsample"/>); the whole
+    /// diffuse's mean when that fails.
     /// </summary>
-    public static Color UnpaintedMean(Texture2D albedo, Texture2D mask)
+    public static Color UnpaintedMean(Texture2D albedo, Texture2D mask, float[]? coverage = null)
     {
-        ulong key = albedo.GetInstanceId() ^ (mask.GetInstanceId() * 0x9E3779B97F4A7C15UL);
+        ulong key = albedo.GetInstanceId() ^ (mask.GetInstanceId() * 0x9E3779B97F4A7C15UL) ^ CoverageKey(coverage);
         if (Means.TryGetValue(key, out var c)) return c;
         c = Mean(albedo);
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -182,16 +194,34 @@ public static class LowPolyMaterials
         {
             if (albedo.GetImage() is { } ai && !ai.IsEmpty() && mask.GetImage() is { } mi && !mi.IsEmpty())
             {
-                var a = Texels(Small(ai, square: true));
-                var m = Texels(Small(mi, square: true));
-                var u = LowPolyPaint.UnpaintedMean(a, m);
+                var u = LowPolyPaint.UnpaintedMean(Sample(ai), Sample(mi), coverage);
                 c = new Color(u.R, u.G, u.B);
+                if (DebugLog)
+                    GD.Print($"low poly debug: unpainted {u.R:F2},{u.G:F2},{u.B:F2} from mip {LowPolyPaint.SampleLevel(ai.GetWidth(), ai.GetHeight(), ai.GetMipmapCount())} of a {ai.GetWidth()} x {ai.GetHeight()} diffuse; "
+                             + $"texels used {(coverage is null ? "all" : $"{Used(coverage)} of {coverage.Length}")}");
             }
         }
         catch (Exception ex) { GD.Print($"low poly: unpainted colour failed: {ex.Message}"); }
         Means[key] = c;
         MeanMs += watch.Elapsed.TotalMilliseconds;
         return c;
+    }
+
+    /// <summary>A texture's 16 x 16 sample (RGBA, 4 floats a texel): its mip of <see cref="LowPolyPaint.SampleLevel"/>, box-averaged by <see cref="LowPolyPaint.Downsample"/>.</summary>
+    static float[] Sample(Image img)
+    {
+        var level = Level(img, LowPolyPaint.SampleLevel(img.GetWidth(), img.GetHeight(), img.GetMipmapCount()));
+        return LowPolyPaint.Downsample(Texels(level), level.GetWidth(), level.GetHeight());
+    }
+
+    static int Used(float[] coverage) { int n = 0; foreach (var v in coverage) if (v > 0f) n++; return n; }
+
+    static ulong CoverageKey(float[]? coverage)
+    {
+        if (coverage is null) return 0;
+        ulong h = 1469598103934665603UL;
+        foreach (var v in coverage) h = (h ^ (uint)BitConverter.SingleToInt32Bits(v)) * 1099511628211UL;
+        return h;
     }
 
     static float[] Texels(Image small)
@@ -205,40 +235,44 @@ public static class LowPolyMaterials
 
     static Color MeanOf(Image img)
     {
-        var small = Small(img, square: false);
+        var small = Small(img);
         float r = 0, g = 0, b = 0; int n = 0;
         for (int y = 0; y < small.GetHeight(); y++)
             for (int x = 0; x < small.GetWidth(); x++) { var p = small.GetPixel(x, y); r += p.R; g += p.G; b += p.B; n++; }
         return n > 0 ? new Color(r / n, g / n, b / n) : new Color(0.5f, 0.5f, 0.5f);
     }
 
-    /// <summary>An RGBA8 copy of an image's smallest mip of at least 4 x 4, at most 16 x 16 (exactly 16 x 16 with <paramref name="square"/>, so two textures line up by UV).</summary>
-    static Image Small(Image img, bool square)
+    /// <summary>An RGBA8 copy of an image's smallest mip of at least 4 x 4, at most 16 x 16 (a map material's mean colour, as B1).</summary>
+    static Image Small(Image img)
+    {
+        int level = 0, mips = img.GetMipmapCount();
+        // the smallest mip whose sides are both at least 4 (a block-compressed mip under 4 x 4 does not decode on its own)
+        for (int m = 1; m <= mips; m++)
+            if (Math.Max(1, img.GetWidth() >> m) >= 4 && Math.Max(1, img.GetHeight() >> m) >= 4) level = m;
+        var small = Level(img, level);
+        if (small.GetWidth() > 16 || small.GetHeight() > 16) small.Resize(16, 16, Image.Interpolation.Bilinear);
+        return small;
+    }
+
+    /// <summary>An RGBA8 copy of mip <paramref name="level"/> of an image (0, or a level it does not hold: the image itself).</summary>
+    static Image Level(Image img, int level)
     {
         Image small = img;
         int mips = img.GetMipmapCount();
-        if (mips > 0)
+        if (level > 0 && level <= mips)
         {
-            // the smallest mip whose sides are both at least 4 (a block-compressed mip under 4 x 4 does not decode on its own)
-            int level = 0;
-            for (int m = 1; m <= mips; m++)
-                if (Math.Max(1, img.GetWidth() >> m) >= 4 && Math.Max(1, img.GetHeight() >> m) >= 4) level = m;
-            if (level > 0)
+            long from = img.GetMipmapOffset(level), to = level < mips ? img.GetMipmapOffset(level + 1) : img.GetData().Length;
+            var all = img.GetData();
+            if (from >= 0 && to > from && to <= all.Length)
             {
-                long from = img.GetMipmapOffset(level), to = level < mips ? img.GetMipmapOffset(level + 1) : img.GetData().Length;
-                var all = img.GetData();
-                if (from >= 0 && to > from && to <= all.Length)
-                {
-                    var slice = new byte[to - from];
-                    Array.Copy(all, from, slice, 0, slice.Length);
-                    small = Image.CreateFromData(Math.Max(1, img.GetWidth() >> level), Math.Max(1, img.GetHeight() >> level), false, img.GetFormat(), slice);
-                }
+                var slice = new byte[to - from];
+                Array.Copy(all, from, slice, 0, slice.Length);
+                small = Image.CreateFromData(Math.Max(1, img.GetWidth() >> level), Math.Max(1, img.GetHeight() >> level), false, img.GetFormat(), slice);
             }
         }
         if (small == img) small = (Image)img.Duplicate();
         if (small.IsCompressed()) small.Decompress();
         small.Convert(Image.Format.Rgba8);
-        if (square ? small.GetWidth() != 16 || small.GetHeight() != 16 : small.GetWidth() > 16 || small.GetHeight() > 16) small.Resize(16, 16, Image.Interpolation.Bilinear);
         return small;
     }
 
