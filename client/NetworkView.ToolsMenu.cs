@@ -79,6 +79,7 @@ public partial class NetworkView
     /// <summary>The frame: follows windows that closed or opened on their own, keeps the tuning panel and the TUNED badge current, and runs the test aid.</summary>
     void ToolsMenuFrame()
     {
+        TuningLogFrame();   // bots too: the tester's LIVE case reads every client's live hash
         if (_bot || _client is null) return;
         if (!_tools.TakesInput) _toolsCapturedAtOpen = Input.MouseMode == Input.MouseModeEnum.Captured;
         _tools.Observe(ToolWindowOpen);

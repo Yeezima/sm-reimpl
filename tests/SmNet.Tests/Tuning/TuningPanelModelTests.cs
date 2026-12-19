@@ -221,6 +221,32 @@ public class TuningPanelModelTests
         Assert.True(link.TuneSet.IsEmpty);
     }
 
+    [Fact]
+    public void File_store_exports_changed_values_only_and_imports_the_same_set()
+    {
+        var c = new SimConfig();
+        string dir = Path.Combine(Path.GetTempPath(), "sm-tuning-store-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new TuneFileStore(dir, "test", "test");
+            Assert.Empty(store.List());
+            var set = TuningSet.Empty.With(new TuneEntry(HealthId, TuneEntry.GlobalTarget, TuneEntry.BaseVariant, c.HealthMax + 10f));
+            string a = store.Export(set, c), b = store.Export(set, c);
+            Assert.NotEqual(a, b);   // never overwrites
+            Assert.Equal(2, store.List().Count);
+            string text = File.ReadAllText(Path.Combine(dir, a));
+            Assert.Contains("body/marine/health_max", text);
+            Assert.DoesNotContain("armour", text);   // only the changed value, no original values
+            var back = store.Import(a, c, out string note);
+            Assert.NotNull(back);
+            Assert.Equal(set.Hash, back!.Hash);
+            Assert.Equal("", note);
+            Assert.Null(store.Import("missing.json", c, out string why));
+            Assert.NotEqual("", why);
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
     // ---- F7 tools menu ----
 
     static string? AllOpen(ToolWindow _) => null;

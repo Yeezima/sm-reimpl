@@ -138,8 +138,8 @@ public sealed class ToolsMenuModel
 }
 
 /// <summary>
-/// tuning-panel M1-T3: what the tuning panel needs from the client's tuning state (M1-T2 owns it: <c>GameClient.Tune.cs</c> may implement this interface, and the view then uses the client
-/// itself; until then the view uses <see cref="LocalTuneLink"/>, a preview that sends nothing). Read every frame; the send methods queue a request to the server.
+/// tuning-panel M1-T3: what the tuning panel needs from the client's tuning state (M1-T2's <c>GameClient.Tune.cs</c>; the client view adapts it, and the UI self-test uses
+/// <see cref="LocalTuneLink"/>, a preview that sends nothing). Read every frame; the send methods queue a request to the server.
 /// </summary>
 public interface ITuneLink
 {
@@ -162,8 +162,7 @@ public interface ITuneLink
 }
 
 /// <summary>
-/// tuning-panel M1-T3: the export and import the panel's buttons call (M1-T1's <c>TuningFile</c> and the folder <c>%LOCALAPPDATA%\sm-reimpl\tuning-configs\</c>, wired at integration).
-/// Null in the view: EXPORT and IMPORT are disabled.
+/// tuning-panel M1-T3: the export and import the panel's buttons call (<see cref="TuneFileStore"/>). Null in the view: EXPORT and IMPORT are disabled.
 /// </summary>
 public interface ITuneFiles
 {
@@ -173,6 +172,43 @@ public interface ITuneFiles
     string Export(TuningSet set, SimConfig baseline);
     /// <summary>Reads an export for this config: the set, or null with the reason; <paramref name="note"/> names any dropped keys.</summary>
     TuningSet? Import(string name, SimConfig baseline, out string note);
+}
+
+/// <summary>
+/// tuning-panel M1-T3: the panel's export folder (<see cref="DefaultFolder"/>: <c>%LOCALAPPDATA%\sm-reimpl\tuning-configs\</c>, the folder <c>smtool tuning</c> reads) through M1-T1's
+/// <see cref="TuningFile"/>: an export holds changed values only and never overwrites a file; an import is checked against this config, dropping (and naming) what it cannot use.
+/// </summary>
+public sealed class TuneFileStore(string folder, string profile, string build) : ITuneFiles
+{
+    /// <summary>The folder exports go to.</summary>
+    public string Folder { get; } = folder;
+
+    /// <summary><c>%LOCALAPPDATA%\sm-reimpl\tuning-configs\</c>.</summary>
+    public static string DefaultFolder() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sm-reimpl", "tuning-configs");
+
+    public IReadOnlyList<string> List() =>
+        Directory.Exists(Folder) ? Directory.EnumerateFiles(Folder, "*.json").Select(Path.GetFileName).OfType<string>().OrderByDescending(n => n, StringComparer.Ordinal).ToArray() : [];
+
+    public string Export(TuningSet set, SimConfig baseline)
+    {
+        Directory.CreateDirectory(Folder);
+        string name = TuningFile.ExportName(DateTime.Now);
+        for (int n = 2; File.Exists(Path.Combine(Folder, name)); n++) name = Path.GetFileNameWithoutExtension(TuningFile.ExportName(DateTime.Now)) + "-" + n + ".json";
+        using (var f = new FileStream(Path.Combine(Folder, name), FileMode.CreateNew, FileAccess.Write))   // never overwrites
+        using (var w = new StreamWriter(f)) w.Write(TuningFile.Write(set, baseline, Path.GetFileNameWithoutExtension(name), profile, build));
+        return name;
+    }
+
+    public TuningSet? Import(string name, SimConfig baseline, out string note)
+    {
+        string path = Path.IsPathRooted(name) ? name : Path.Combine(Folder, name);
+        TuningDoc doc;
+        try { doc = TuningFile.Parse(File.ReadAllText(path)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { note = e.Message; return null; }
+        var set = TuningFile.Resolve(doc, baseline, out var problems);
+        note = problems.Count == 0 ? "" : $"dropped {problems.Count}: {string.Join("; ", problems.Take(4))}{(problems.Count > 4 ? "; ..." : "")}";
+        return set;
+    }
 }
 
 /// <summary>
