@@ -337,14 +337,15 @@ public sealed record DcmBlock(
     ushort[] Indices, Vector3[] Positions, Vector3[] Normals, Vector4[] Tangents, Vector2[] Uv0, Vector2[] Uv1, uint[] Colors,
     DcmSkin? Skin)
 {
-    /// <summary>Type-2 blocks only: the trailing body range (its content is not decoded). Null on other blocks.</summary>
+    /// <summary>Type-2 blocks only: the trailing body range (a Havok Cloth packfile: <see cref="DcmCloth"/>). Null on other blocks.</summary>
     public DcmSimulationData? Simulation { get; init; }
 }
 
 /// <summary>
 /// The trailer of a type-2 block: a body range after the block's static streams. Every block with this variant (21 in the
-/// install) is a heavy weapon's cable or ammunition belt whose object-tree node has a "_sim" sibling (e.g. GEO_belt and GEO_belt_sim), so the range is
-/// **interpreted** as cloth or rope simulation data; its layout is not decoded.
+/// install) is a heavy weapon's cable or ammunition belt whose object-tree node has a "_sim" sibling (e.g. GEO_belt and GEO_belt_sim). The range is a Havok
+/// packfile holding the cloth simulation (melee-overhaul M0 spike 2): read it with <see cref="DcmCloth.Read(System.ReadOnlySpan{byte})"/> on
+/// <see cref="DcmCloth.RangeOf"/>; this reader leaves it undecoded.
 /// </summary>
 /// <param name="Unknown">First u32; 0 in every sample.</param>
 /// <param name="Count">Second u32; 1 in every sample.</param>
