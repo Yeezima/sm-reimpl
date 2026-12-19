@@ -100,15 +100,62 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     /// <param name="oldBolterPerks">The Extended bolter's restore switch (<c>--old-bolter-perks</c>, b4 2026-12-05; <see cref="SimConfig.OldBolterPerks"/>): the data's standard bolters and bolter perks in Extended. Both sides need it (the weapons are in the config hash).</param>
     /// <param name="oldStimLifetime">The Classic Extended stims' restore switch (<see cref="OldStimLifetimeSwitch"/>, stims-1213; <see cref="SimConfig.OldStimLifetime"/>): the data's 5 s / 7 s stims in Extended. Both sides need it (the lifetimes are in the config hash).</param>
     // stims-1213: the server parses --old-stim-lifetime (ServerCommandLine.OldStimLifetime) and passes it here from SmServer/Program.cs; it is not passed on to bots or a Host-panel server.
-    public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false, bool oldBolterPerks = false, bool oldStimLifetime = false)
+    /// <param name="oldTuning">tuning-panel restore switch (<c>--old-tuning</c> on the server, <see cref="OldTuning"/> everywhere): no promoted default (<see cref="WithTuningDefault"/>).</param>
+    public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false, bool oldBolterPerks = false, bool oldStimLifetime = false, bool oldTuning = false)
     {
         // sim/sword-ff-stab is Classic PvP's: Musou's sword keeps its stomp blast (MeleeTuning.WithoutSwordStab).
         using var stab = extras.HasFlag(ContentExtras.Musou) ? MeleeTuning.WithoutSwordStab() : null;
         var tuning = Load(gameDir, extras.HasFlag(ContentExtras.Orks) ? MatchOrk(orkData) : null);
-        if (extras == ContentExtras.None) return tuning;
+        if (extras == ContentExtras.None) return WithTuningDefault(tuning, oldTuning);   // tuning-panel: the promoted default (none while config/tuning-default.json is empty)
         var config = tuning.Config with { Extras = extras, OldBolterPerks = oldBolterPerks, OldStimLifetime = oldStimLifetime };
         var notes = tuning.Notes.ToList();
         ExtrasLoad(ref config, gameDir, notes);   // EXTRAS-HOOK
+        return WithTuningDefault(tuning with { Config = config, Notes = notes }, oldTuning);   // tuning-panel: after the added content, so its rows find their targets
+    }
+
+    /// <summary>
+    /// tuning-panel restore switch: <c>SM_OLD_TUNING=1</c> in the environment (server, client and bots alike) loads no promoted default (<see cref="WithTuningDefault"/>): the values and the
+    /// config hash without it. The server's <c>--old-tuning</c> does the same for its own process.
+    /// </summary>
+    public static readonly bool OldTuning = Environment.GetEnvironmentVariable("SM_OLD_TUNING") == "1";
+
+    /// <summary>The name of the promoted default embedded in SmSim (<c>config/tuning-default.json</c>; written by <c>smtool tuning apply</c>, shipped empty).</summary>
+    public const string TuningDefaultResource = "tuning-default.json";
+
+    static readonly Lazy<(TuningDoc? Doc, string? Error)> TuningDefaultLazy = new(() =>
+    {
+        try
+        {
+            using var stream = typeof(SimConfig).Assembly.GetManifestResourceStream(TuningDefaultResource);
+            if (stream is null) return (null, "the embedded tuning default is missing");
+            using var reader = new StreamReader(stream);
+            return (TuningFile.Parse(reader.ReadToEnd()), null);
+        }
+        catch (FormatException e) { return (null, "the embedded tuning default is unusable: " + e.Message); }
+    });
+
+    /// <summary>The promoted default as read (null when it is missing or unreadable: <see cref="TuningDefaultError"/> says why, and no default is applied).</summary>
+    public static TuningDoc? TuningDefault => TuningDefaultLazy.Value.Doc;
+
+    /// <summary>Why the embedded default could not be used (null: it was read; an empty file is fine).</summary>
+    public static string? TuningDefaultError => TuningDefaultLazy.Value.Error;
+
+    /// <summary>
+    /// tuning-panel (brief tuning-panel v1; architect notes sections 3.3 and 3.7): the promoted default applied to a match's tuning on server, client and bots alike
+    /// (<see cref="TuningApply.ApplyDefault"/>: the set is recorded in <see cref="SimConfig.TuningDefault"/>, which the config hash covers, so all three agree). Entries whose target this profile
+    /// does not load are skipped with a note. Never in Musou Mode or Warfront; nothing with <paramref name="oldTuning"/> or <see cref="OldTuning"/>; an empty default returns
+    /// <paramref name="tuning"/> itself (every existing config hash unchanged).
+    /// </summary>
+    public static GameplayTuning WithTuningDefault(GameplayTuning tuning, bool oldTuning = false, TuningDoc? doc = null)
+    {
+        doc ??= TuningDefault;
+        if (oldTuning || OldTuning || doc is null || doc.Changes.Count == 0 || !TuningApply.Allowed(tuning.Config)) return tuning;
+        var set = TuningFile.Resolve(doc, tuning.Config, out var problems);
+        var config = TuningApply.ApplyDefault(tuning.Config, set);
+        if (ReferenceEquals(config, tuning.Config) && problems.Count == 0) return tuning;
+        var notes = tuning.Notes.ToList();
+        foreach (var p in problems) notes.Add("tuning default: skipped " + p);
+        if (!config.TuningDefault.IsEmpty) notes.Add($"tuning default: {config.TuningDefault.Count} value(s) differ from the data (config/tuning-default.json, {doc.Name})");
         return tuning with { Config = config, Notes = notes };
     }
 

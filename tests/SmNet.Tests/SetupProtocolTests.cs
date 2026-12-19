@@ -37,7 +37,7 @@ public class SetupProtocolTests(ITestOutputHelper output)
     [Fact]
     public void Protocol_22_bumps_the_version_and_keeps_snapshots_as_they_were()
     {
-        Assert.Equal(100, Protocol.Version);
+        Assert.Equal(101, Protocol.Version);
         Assert.Equal(1196, Protocol.MaxSnapshotBytes);   // protocol 21's worst case: no snapshot change; protocol 100: + the sprint ramp byte (1195 before)
         Assert.Equal((48, 181), (Protocol.SlimRecordBytes, Protocol.FullRecordBytes));   // protocol 62: + the holstered cooldowns; protocol 53: + the melee lock; protocol 52: + the flinch byte; protocol 44: + 14 (the third weapon), 45: + 8 (the holstered reloads)   // protocol 23: + the perk word; protocol 100: + the sprint ramp byte
         Assert.Equal((203, 141, 14, 68, 22, 25), (Protocol.HelloBytes, Protocol.SetupBytes, Protocol.SetupAckBytes, Protocol.AppearanceBytes,   // protocol 28: + the Ork look; protocol 98: the chunk header + the session; protocol 99: the Hello + the nickname block (25)
