@@ -23,12 +23,12 @@ public partial class TuningPanel : CanvasLayer
     public const string PanelArg = "--tuning-panel";
 
     // the columns (px); the Advanced box uses the same, so its rows line up with the rows above (mockup v2 fix)
-    const int ColDot = 22, ColLabel = 300, ColValue = 132, ColUnit = 150, ColOriginal = 120, ColApplies = 150, ColReset = 80, ItemsWidth = 270;
+    const int ColDot = 22, ColLabel = 290, ColValue = 132, ColUnit = 150, ColOriginal = 170, ColApplies = 150, ColReset = 80, ItemsWidth = 260;
 
     readonly Func<ITuneLink?> _link;
     readonly ITuneFiles? _files;
     readonly Action _close;
-    readonly TuningPanelModel _model = new(TuneCatalog.Default);
+    readonly TuningPanelModel _model = new(TuneCatalog.Default);   // replaced in the constructor when the view passes its labels
     PanelContainer? _panel;
     LineEdit? _search;
     CheckBox? _changedOnly, _advanced;
@@ -38,7 +38,7 @@ public partial class TuningPanel : CanvasLayer
     HBoxContainer? _tabs;
     VBoxContainer? _items, _rows;
     Control? _itemsFrame;
-    ScrollContainer? _scroll;
+    ScrollContainer? _scroll, _itemScroll;
     string _drawn = "";
     int _linkVersion;
     bool _building;
@@ -46,8 +46,9 @@ public partial class TuningPanel : CanvasLayer
     readonly List<(TunePanelRow Row, SpinBox? Spin, PanelContainer Box)> _padRows = [];
     int _padAt = -1;
 
-    public TuningPanel(Func<ITuneLink?> link, ITuneFiles? files, Action close)
+    public TuningPanel(Func<ITuneLink?> link, ITuneFiles? files, Action close, Func<string, string>? label = null)
     {
+        if (label is not null) _model = new TuningPanelModel(TuneCatalog.Default) { Label = label };
         _link = link;
         _files = files;
         _close = close;
@@ -69,7 +70,7 @@ public partial class TuningPanel : CanvasLayer
 
     public override void _Ready()
     {
-        var panel = new PanelContainer { Name = "Panel", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, Position = new Vector2(8, 8), CustomMinimumSize = new Vector2(1300, 0) };
+        var panel = new PanelContainer { Name = "Panel", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, Position = new Vector2(8, 8), CustomMinimumSize = new Vector2(1340, 0) };
         panel.AddThemeStyleboxOverride("panel", ToolsMenu.WindowStyle(1f));   // opaque (mockup v2): no match text through it
         AddChild(panel);
         _panel = panel;
@@ -110,7 +111,9 @@ public partial class TuningPanel : CanvasLayer
         var itemsFrame = new VBoxContainer { CustomMinimumSize = new Vector2(ItemsWidth, 0) };
         itemsFrame.AddChild(new Label { Text = "ITEM", Modulate = ToolsMenu.Blue });
         _items = new VBoxContainer();
-        itemsFrame.AddChild(_items);
+        _itemScroll = new ScrollContainer { CustomMinimumSize = new Vector2(ItemsWidth, 640), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };   // M2: a long weapon list scrolls
+        _itemScroll.AddChild(_items);
+        itemsFrame.AddChild(_itemScroll);
         body.AddChild(itemsFrame);
         _itemsFrame = itemsFrame;
         var right = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -132,7 +135,7 @@ public partial class TuningPanel : CanvasLayer
 
         outer.AddChild(new HSeparator());
         var foot = new HBoxContainer(); outer.AddChild(foot);
-        _status = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _status = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, MouseFilter = Control.MouseFilterEnum.Pass };   // M2: a long refusal does not widen the panel (the tooltip has it all)
         foot.AddChild(_status);
         Btn(foot, "CLOSE", () => _close(), "Closes the panel (Esc).");
         _message = new Label { Modulate = ToolsMenu.Grey };
@@ -185,6 +188,7 @@ public partial class TuningPanel : CanvasLayer
         float want = Math.Clamp(view - 410f, 180f, 640f);
         if (Math.Abs(_scroll.CustomMinimumSize.Y - want) <= 0.5f) return;
         _scroll.CustomMinimumSize = new Vector2(_scroll.CustomMinimumSize.X, want);
+        if (_itemScroll is not null) _itemScroll.CustomMinimumSize = new Vector2(ItemsWidth, want + 50);
         if (_panel is not null) _panel.Size = Vector2.Zero;   // shrink back to the content after a taller fit
     }
 
@@ -220,20 +224,23 @@ public partial class TuningPanel : CanvasLayer
             // the item list of a list tab
             foreach (var c in _items!.GetChildren()) { _items.RemoveChild(c); c.QueueFree(); }
             bool searching = _model.Search.Trim().Length > 0;
-            var items = searching ? [] : _model.Items(baseline);
+            var items = searching ? [] : _model.ItemList(baseline);
             _itemsFrame!.Visible = items.Count > 0;
-            if (_model.Item >= items.Count) _model.Item = 0;
-            for (int i = 0; i < items.Count; i++)
+            if (items.Count > 0 && !items.Any(i => i.Target == _model.Item)) _model.Item = items[0].Target;   // a twin folded back under its Loyalist entry, or a new tab
+            foreach (var item in items)
             {
-                int at = i;
-                int changed = set.Entries.Count(e => e.Target == at && _model.Catalog.Row(e.Row) is { } r && r.Tab == _model.Tab && r.IsList);
-                var b = new Button { Text = items[i] + (changed > 0 ? $"  ({changed})" : ""), ToggleMode = true, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(ItemsWidth - 6, 0) };
-                b.SetPressedNoSignal(i == _model.Item);
-                b.Pressed += () => { _model.Item = at; _padAt = -1; Redraw(true); };
+                var it = item;
+                // the count covers the family: a linked edit changes the twins too, and they sit under this entry
+                var family = it.Target == TuningPanelModel.GeneralItem ? [] : items.Any(x => it.Twins.Contains(x.Target)) ? new[] { it.Target } : it.Twins.Append(it.Target).ToArray();
+                int changed = set.Entries.Count(e => _model.Catalog.Row(e.Row) is { } r && r.Tab == _model.Tab && (r.IsList ? family.Contains(e.Target) : it.Target == TuningPanelModel.GeneralItem));
+                var b = new Button { Text = it.Label + (changed > 0 ? $"  ({changed})" : ""), ToggleMode = true, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(ItemsWidth - 14, 0), TooltipText = it.Name };
+                b.SetPressedNoSignal(it.Target == _model.Item);
+                b.Pressed += () => { _model.Item = it.Target; _padAt = -1; Redraw(true); };
                 _items.AddChild(b);
             }
 
-            _heading!.Text = searching ? "SEARCH: EVERY TAB" : items.Count > 0 ? items[_model.Item].ToUpperInvariant() : TuningPanelModel.TabName(_model.Tab).ToUpperInvariant();
+            var shown = items.FirstOrDefault(i => i.Target == _model.Item);
+            _heading!.Text = searching ? "SEARCH: EVERY TAB" : shown is not null ? _model.ItemHeading(shown, baseline) : TuningPanelModel.TabName(_model.Tab).ToUpperInvariant();
             _info!.Text = searching ? "Matches in every tab.  Blank Applies = from the next tick." : TabNote(_model.Tab);
 
             foreach (var c in _rows!.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
@@ -271,6 +278,7 @@ public partial class TuningPanel : CanvasLayer
     {
         TuneTab.BodyRegen => "The marine's body: every class without a body of its own.  Blank Applies = from the next tick.",
         TuneTab.Scoring => "Values the host rules set are shown read-only: change them in the host rules.",
+        TuneTab.Weapons or TuneTab.Equipment => "Every class that carries it.  Blank Applies = from the next tick.",
         _ => "Blank Applies = from the next tick.",
     };
 
@@ -283,8 +291,9 @@ public partial class TuningPanel : CanvasLayer
         Cell(line, heading, g.Twins.Count > 0 ? ColDot + ColLabel - 150 : ColDot + ColLabel + ColValue + ColUnit, ToolsMenu.Blue);
         if (g.Twins.Count == 0) return;
         line.AddChild(new LinkIcon { Linked = g.Linked, CustomMinimumSize = new Vector2(40, 20) });
-        string twins = string.Join(", ", g.Twins);
-        Cell(line, g.Linked ? $"linked with {twins}: an edit changes both" : $"unlinked: {twins} keeps its own values", 150 + ColValue + ColUnit + ColOriginal - 40, ToolsMenu.Grey);
+        string twins = string.Join(", ", g.Twins.Select(_model.TwinLabel));
+        string who = g.Twins.Count > 1 ? $"its {g.Twins.Count} twins" : twins;   // the heading above names them all
+        Cell(line, g.Linked ? $"linked with {who}: an edit changes {(g.Twins.Count > 1 ? "all" : "both")}" : $"unlinked: {who} {(g.Twins.Count > 1 ? "keep their" : "keeps its")} own values", 150 + ColValue + ColUnit + ColOriginal - 40, ToolsMenu.Grey).TooltipText = twins;
         var b = Btn(line, g.Linked ? "UNLINK" : "LINK", () =>
         {
             var edits = _model.SetLinked(g, !g.Linked, baseline, set);
@@ -328,7 +337,8 @@ public partial class TuningPanel : CanvasLayer
         }
         else Cell(line, TuningPanelModel.Format(r.Row, r.Value), ColValue, ToolsMenu.Grey).TooltipText = r.Row.Note ?? "";
         Cell(line, r.Row.Unit, ColUnit, ToolsMenu.Grey);
-        Cell(line, TuningPanelModel.Format(r.Row, r.Original), ColOriginal, ToolsMenu.Grey);
+        var original = Cell(line, TuningPanelModel.OriginalText(r), ColOriginal, ToolsMenu.Grey);
+        if (r.DataValue is not null) original.TooltipText = "The build's value, then the SM1 data value (before the owner's balance changes).";
         string tag = TuningPanelModel.TimingTag(r.Row.Timing);
         if (tag.Length > 0)
         {
@@ -362,9 +372,10 @@ public partial class TuningPanel : CanvasLayer
     {
         int n = TuningPanelModel.ChangedCount(set);
         _count!.Text = n == 0 ? "no value differs from the original" : $"{n} value{(n == 1 ? "" : "s")} differ{(n == 1 ? "s" : "")} from the original";
-        bool live = link.TuneLive;
-        _status!.Text = !live ? link.TuneStatus : link.TuneInSync ? $"In sync with the server (tuning hash {set.Hash:x8})" : "NOT in sync with the server (waiting)" + (link.TuneStatus.Length > 0 ? " - " + link.TuneStatus : "");
-        _status.Modulate = live && link.TuneInSync ? ToolsMenu.Green : new Color(1f, 0.6f, 0.3f);
+        var (footer, good) = TuningPanelModel.Footer(link);   // M2: the server's refusal (review N1) and who the set goes to
+        _status!.Text = footer;
+        _status.TooltipText = footer;
+        _status.Modulate = good ? ToolsMenu.Green : new Color(1f, 0.6f, 0.3f);
         _message!.Text = _say;
         bool files = _files is not null;
         _export!.Disabled = !files || set.IsEmpty;
@@ -382,7 +393,7 @@ public partial class TuningPanel : CanvasLayer
         if (why != TuneRefusal.None) { Say($"{row.Row.Label}: {TuningPanelModel.Words(why, row.Row)}"); Redraw(true); return; }
         var edits = _model.EditsFor(row, value, baseline);
         link.SendTuneApply(edits);
-        Say($"{row.Row.Label}{(row.TargetName is { } t ? " (" + t + ")" : "")} -> {TuningPanelModel.Format(row.Row, value)} {row.Row.Unit}{(edits.Count > 1 ? $", {edits.Count - 1} twin(s) too" : "")}");
+        Say($"{row.Row.Label}{(row.TargetName is { } t ? " (" + _model.TwinLabel(t) + ")" : "")} -> {TuningPanelModel.Format(row.Row, value)} {row.Row.Unit}{(edits.Count > 1 ? $", {edits.Count - 1} twin(s) too" : "")}");
     }
 
     void Reset(TunePanelRow row)
@@ -474,8 +485,9 @@ public partial class TuningPanel : CanvasLayer
     // ---- test aids ----
 
     /// <summary>
-    /// A test aid's word (<c>--tools-proof</c>): <c>tab:BodyRegen</c>, <c>search:TEXT</c>, <c>changed:on|off</c>, <c>advanced:on|off</c>, <c>set:KEY=VALUE</c> (a global row's key, through the
-    /// same edit path as the value box), <c>reset:KEY</c>, <c>resetall</c>. False for an unknown word.
+    /// A test aid's word (<c>--tools-proof</c>, <c>--tuning-proof</c>): <c>tab:BodyRegen</c>, <c>search:TEXT</c>, <c>changed:on|off</c>, <c>advanced:on|off</c>, <c>set:KEY=VALUE</c> (a global
+    /// row's key, through the same edit path as the value box), <c>reset:KEY</c>, <c>resetall</c>; M2: <c>item:N</c> (the N-th entry of the item list), <c>setrow:ID=VALUE</c> (the shown item's row
+    /// with that id), <c>unlink:GROUP</c> / <c>link:GROUP</c> (a group heading of the shown item, e.g. FIRE). False for an unknown word.
     /// </summary>
     public bool Press(string word)
     {
@@ -497,6 +509,27 @@ public partial class TuningPanel : CanvasLayer
                 if (verb == "reset") { Reset(row); return true; }
                 if (!float.TryParse(arg[(eq + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) return false;
                 Edit(row, v);
+                return true;
+            case "item" when int.TryParse(arg, out int n):
+                if (_link() is not { } l2) return false;
+                var items = _model.ItemList(l2.TuneBaseline);
+                if (n < 0 || n >= items.Count) return false;
+                _model.Item = items[n].Target; Redraw(true); return true;
+            case "setrow":   // M2 test aid: setrow:ID=VALUE on the shown item's row with that id
+                int eq2 = arg.IndexOf('=');
+                if (eq2 <= 0 || !ushort.TryParse(arg[..eq2], out ushort id) || !float.TryParse(arg[(eq2 + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out float v2)) return false;
+                if (_padRows.FirstOrDefault(r => r.Row.Row.Id == id).Row is not { } shownRow) return false;
+                Edit(shownRow, v2);
+                return true;
+            case "unlink" or "link":   // M2 test aid: unlink:GROUP / link:GROUP on the shown item
+                if (_link() is not { } l3) return false;
+                var g = _model.View(l3.TuneBaseline, l3.TuneSet).FirstOrDefault(x => x.Twins.Count > 0 && x.Rows[0].Group == arg);
+                if (g is null) return false;
+                var edits = _model.SetLinked(g, verb == "link", l3.TuneBaseline, l3.TuneSet);
+                if (edits.Count > 0) l3.SendTuneApply(edits);
+                Say($"{verb}ed {arg}: {edits.Count} value(s) copied");
+                _linkVersion++;
+                Redraw(true);
                 return true;
         }
         return false;
