@@ -47,6 +47,7 @@ public static class TuningApply
         if (row.ReadOnly) return TuneRefusal.ReadOnly;
         if (row.Loaded is { } loaded && !loaded(join)) return TuneRefusal.NotLoaded;
         if (!TuneCatalog.TryNames(row, join, e.Target, e.Variant, out _, out _)) return TuneRefusal.UnknownTarget;
+        if (row.IsList && !row.Applies(join, e.Target)) return TuneRefusal.UnknownTarget;   // tuning-panel M2: the target has no such field (heat on a gun without heat)
         float v = e.Value;
         if (!float.IsFinite(v)) return TuneRefusal.NotFinite;
         if (v < row.Min || v > row.Max) return TuneRefusal.OutOfRange;

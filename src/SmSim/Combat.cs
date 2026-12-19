@@ -1150,7 +1150,7 @@ public static class Combat
                 bool shootsNow = weapon.Recharge is not null && shotWanted && clip > 0 && cooldown <= 1e-6f;
                 if (wantsReload && !shootsNow && clip < weapon.ClipSize && reserve > 0)
                 {
-                    reloadLeft = LascannonTapTuning.Applies(c, weapon) ? LascannonTapTuning.ReloadTime : weapon.Recharge?.RoundTime ?? weapon.ReloadTime;   // sim/lascannon-tap-reload
+                    reloadLeft = LascannonTapTuning.Applies(c, weapon) ? LascannonTapTuning.ReloadTimeOf(c) : weapon.Recharge?.RoundTime ?? weapon.ReloadTime;   // sim/lascannon-tap-reload
                     if (reloadPress && !reloadUsed) used |= InputBuffer.Bit(BufferedAction.Reload);
                 }
                 else if (chargePress && charge is not null && cooldown <= 1e-6f && clip >= Math.Max(1, charge.AmmoToStart))
