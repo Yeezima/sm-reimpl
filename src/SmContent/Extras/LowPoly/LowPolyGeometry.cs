@@ -28,13 +28,16 @@ public sealed class LowPolyJoin
     /// <summary>The joined triangle list over <see cref="Positions"/> (degenerate triangles after the weld are dropped).</summary>
     public int[] Indices { get; }
 
+    /// <summary>The surface (material range) of each triangle of <see cref="Indices"/>: the simplifier keeps the seams between surfaces (lowpoly-shapes-1218).</summary>
+    public int[] TriangleSurfaces { get; }
+
     readonly int _surfaces;
     readonly int[][] _weldOf;                       // [surface][vertex] -> welded id
     readonly List<(int Surface, int Vertex)>[] _at; // welded id -> the source vertices with that position, surfaces ascending, then vertices ascending
 
-    LowPolyJoin(Vector3[] positions, int[] indices, int surfaces, int[][] weldOf, List<(int, int)>[] at)
+    LowPolyJoin(Vector3[] positions, int[] indices, int[] triangleSurfaces, int surfaces, int[][] weldOf, List<(int, int)>[] at)
     {
-        Positions = positions; Indices = indices; _surfaces = surfaces; _weldOf = weldOf; _at = at;
+        Positions = positions; Indices = indices; TriangleSurfaces = triangleSurfaces; _surfaces = surfaces; _weldOf = weldOf; _at = at;
     }
 
     /// <summary>The source triangle count (all surfaces).</summary>
@@ -48,6 +51,7 @@ public sealed class LowPolyJoin
         var at = new List<List<(int, int)>>();
         var weldOf = new int[surfaces.Count][];
         var indices = new List<int>();
+        var triangleSurfaces = new List<int>();
         int source = 0;
         for (int s = 0; s < surfaces.Count; s++)
         {
@@ -72,9 +76,10 @@ public sealed class LowPolyJoin
                 int a = w[ix[i]], b = w[ix[i + 1]], c = w[ix[i + 2]];
                 if (a == b || b == c || a == c) continue;
                 indices.Add(a); indices.Add(b); indices.Add(c);
+                triangleSurfaces.Add(s);
             }
         }
-        return new LowPolyJoin(positions.ToArray(), indices.ToArray(), surfaces.Count, weldOf, at.ToArray()) { SourceTriangles = source };
+        return new LowPolyJoin(positions.ToArray(), indices.ToArray(), triangleSurfaces.ToArray(), surfaces.Count, weldOf, at.ToArray()) { SourceTriangles = source };
     }
 
     /// <summary>

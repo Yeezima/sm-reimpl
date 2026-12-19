@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5370 spec table rows: **4087 tagged**, 831 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1012 rows of the changes document.
+Scanned 5374 spec table rows: **4091 tagged**, 831 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1012 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 668 | 591 | 501 | 174 | 12 |
+| Movement (critical) | 672 | 595 | 501 | 178 | 12 |
 | Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,20 +53,20 @@ Scanned 5370 spec table rows: **4087 tagged**, 831 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4087** | 3749 | 2698 | 1216 | 37 |
+| **All areas** | **4091** | 3753 | 2698 | 1220 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2801 |
+| kind: ours | 2805 |
 | confidence: medium | 1373 |
 | confidence: low | 1205 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
 | kind: estimate | 286 |
-| notes: provisional | 122 |
+| notes: provisional | 126 |
 | confidence: none (low) | 120 |
 | kind: provisional | 116 |
 | kind: user's knowledge | 58 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (668)
+### Movement (gameplay-critical) (672)
 
 *Spec section: Extracted parameters*
 
@@ -688,9 +688,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-F85A8313` | Low-poly setting | off until changed; key `LowPoly` (true or false) in `visual-settings.json` (the data root; a file without the key reads as off); `--low-poly on\|off` replaces it for the run (not saved); applies at the next map load; any content profile (`--content faithful`… (switch) | kind: ours | owner 2026-12-13 ("a setting for everyone", "faithful allowed") | Low-poly setting: compare with SM1 by feel or video. Ours: off until changed; key LowPoly (true or false) in… | ☐ |
-| `R-3EE78901` | Mesh target, map pieces | the coarsest meshoptimizer level (`ImporterMesh.GenerateLods`, normal merge and split angle 60 degrees) at or under 0.20 of the source triangles of the whole mesh (all its material ranges welded by position into one soup, then split back) (fraction) | kind: ours; notes: provisional | ours (B0 spike: 17.5 % on Manufactorum, 22 % on Prison Yard) | Mesh target, map pieces: compare with SM1 by feel or video. Ours: the coarsest meshoptimizer level (ImporterMesh.GenerateLods, normal… | ☐ |
+| `R-3EE78901` | Mesh target, map pieces | 0.20 of the source triangles of the whole mesh (all its material ranges welded by position into one soup, then split back), reached by the protected simplifier where its rules allow (lowpoly-shapes-1218; B1 used Godot's meshoptimizer levels) (fraction) | kind: ours; notes: provisional | ours (B0 spike: 17.5 % on Manufactorum, 22 % on Prison Yard) | Mesh target, map pieces: compare with SM1 by feel or video. Ours: 0.20 of the source triangles of the whole mesh (all its material… | ☐ |
 | `R-450789C9` | Mesh target, skinned | 0.35 of the source triangles (characters, armour pieces, weapons on the rig: silhouettes and class shapes stay) (fraction) | kind: ours; notes: provisional | ours (B0 spike) | Mesh target, skinned: compare with SM1 by feel or video. Ours: 0.35 of the source triangles (characters, armour pieces, weapons on… | ☐ |
-| `R-F21337E2` | Mesh error cap | a simplifier level is taken only while its error (meshoptimizer's own measure mixing position and normal error, scaled to the mesh by Godot: the `ImporterMesh` LOD size) is at most 0.5 (map) or 0.25 (skinned) of the mesh's largest box side; when no level… (fraction) | kind: ours; notes: provisional | ours | Mesh error cap: compare with SM1 by feel or video. Ours: a simplifier level is taken only while its error (meshoptimizer's own… | ☐ |
+| `R-30197523` | Mesh simplifier (lowpoly-shapes-1218) | our own vertex-subset simplifier: quadric error metrics (Garland and Heckbert 1997) ordering half-edge collapses (each kept vertex is a source vertex: skin weights, colours and UVs stay its own), cheapest first, until the target; it keeps the topology (link… (rule) | kind: ours; notes: provisional | ours (method published; code ours) | Mesh simplifier (lowpoly-shapes-1218): compare with SM1 by feel or video. Ours: our own vertex-subset simplifier: quadric error metrics (Garland and… | ☐ |
+| `R-B1EAD5F4` | Shape protection | feature edges: the open boundary (one triangle), seams between material ranges and long creases (the two triangles' normals more than 40 degrees apart and the edge at least 4 shape tolerances long: 0.6 m on map pieces, 0.16 m on characters; the structural… (degrees) | kind: ours; notes: provisional | ours (owner 2026-12-18: "ensure all examples of this are removed"; card "Protect shapes") | Shape protection: compare with SM1 with an overlaid screenshot taken from the same position. Ours: feature edges: the open boundary (one triangle), seams between… | ☐ |
+| `R-F21337E2` | Mesh error cap | a collapse is taken only while its bound on the surface's movement stays at most 0.01 of the mesh's largest box side and at most 0.06 m (map) / 0.02 m (skinned) in mesh units (metres): the removed vertex's distance from the new triangles and the largest… (fraction, m) | kind: ours; notes: provisional | ours | Mesh error cap: compare with SM1 by feel or video. Ours: a collapse is taken only while its bound on the surface's movement… | ☐ |
+| `R-68C7C3E9` | Shape check | every simplified mesh against its source, both ways: samples (every vertex, each triangle's centre and a barycentric grid of 1.5 tolerances inside larger triangles; at most 250,000 a direction, the grid coarser past that) of the simplified surface must lie… (fraction, m) | kind: ours; notes: provisional | ours (brief lowpoly-shapes-1218 v1: tolerance an "ours" value) | Shape check: compare with SM1 by feel or video. Ours: every simplified mesh against its source, both ways: samples (every… | ☐ |
+| `R-920A75D6` | Per-mesh fallback | a mesh that fails the shape check is simplified again at the next target, map pieces 0.20, 0.35, 0.55, 0.80, skinned 0.35, 0.55, 0.80 of their triangles (a step whose target the last result never got down to is skipped: it would make the same mesh), and after… (fraction) | kind: ours; notes: provisional | ours (owner card "Shapes win, report cost") | Per-mesh fallback: compare with SM1 by feel or video. Ours: a mesh that fails the shape check is simplified again at the next… | ☐ |
 | `R-96981C99` | Meshes kept exact | under 12 triangles, any alpha cut-out surface (grates, fences: their see-through pattern follows the UVs), blend shapes; meshes with no lit material the look knows (effects, beams, the laser sight, vista cards, the sky) are not touched at all (triangles) | kind: ours; notes: provisional | ours (B0 defect: grates drew opaque) | Meshes kept exact: compare with SM1 by feel or video. Ours: under 12 triangles, any alpha cut-out surface (grates, fences: their… | ☐ |
 | `R-98675862` | Flat colours | one colour per material: the diffuse texture's mean over its smallest mip of at least 4 x 4 texels, times the vertex tint where the source multiplies by it; a map material's second layer by the vertex alpha; faceted Lambert shading (normals from screen… (colour) | kind: ours; notes: provisional | ours | Flat colours: compare with SM1 by feel or video. Ours: one colour per material: the diffuse texture's mean over its smallest… | ☐ |
 | `R-D308EEFA` | Brighter flat colours | each flat colour (after the vertex tint) x 1.6 + 0.04, clamped to 1; paint colours x 1.15 (factor) | kind: ours; notes: provisional | owner card 2026-12-14 ("Brighter flat colours"); values ours | Brighter flat colours: compare with SM1 by feel or video. Ours: each flat colour (after the vertex tint) x 1.6 + 0.04, clamped to 1… | ☐ |

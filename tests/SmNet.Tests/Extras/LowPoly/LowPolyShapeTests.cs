@@ -1,0 +1,396 @@
+using System.Numerics;
+using SmContent.Extras.LowPoly;
+
+namespace SmNet.Tests.Extras.LowPoly;
+
+/// <summary>
+/// lowpoly-shapes-1218 T1: the protected simplifier (<see cref="LowPolySimplifier"/>), the two-way shape check (<see cref="LowPolyShapeCheck"/>) and the per-mesh
+/// fallback (<see cref="LowPolyReduce"/>). Synthetic fixtures only (no original bytes): a wall with a tunnel through it, a single-sided wall with a doorway, a gate
+/// (two pillars and a lintel: the arch's corners) and a thin pillar. The owner's defects (2026-12-18): a tunnel entrance drawn as a solid wall, an arch with wrong
+/// corners. Before T1 the map meshes were simplified with no protection of open edges or corners and an error cap of half the box side; the "unprotected" runs
+/// here reproduce that setting (no locks, that cap, the 0.20 target) and the shape check fails them.
+/// </summary>
+public sealed class LowPolyShapeTests
+{
+    // ---- fixtures ----
+
+    /// <summary>
+    /// A closed voxel solid: every face between a solid cell and an empty one (or the outside) as two triangles, wound outward. Cell sizes per axis; corners at
+    /// exact multiples, so shared corners are bit-equal and weld.
+    /// </summary>
+    static LowPolySurfaceIn Voxels(int nx, int ny, int nz, Vector3 cell, Func<int, int, int, bool> solid)
+    {
+        var p = new List<Vector3>();
+        var ix = new List<int>();
+        bool S(int x, int y, int z) => x >= 0 && y >= 0 && z >= 0 && x < nx && y < ny && z < nz && solid(x, y, z);
+        Vector3 V(int x, int y, int z) => new(x * cell.X, y * cell.Y, z * cell.Z);
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)   // a b c d counter-clockwise seen from outside
+        {
+            int i = p.Count;
+            p.AddRange([a, b, c, d]);
+            ix.AddRange([i, i + 1, i + 2, i, i + 2, i + 3]);
+        }
+        for (int x = 0; x < nx; x++)
+            for (int y = 0; y < ny; y++)
+                for (int z = 0; z < nz; z++)
+                {
+                    if (!S(x, y, z)) continue;
+                    if (!S(x + 1, y, z)) Quad(V(x + 1, y, z), V(x + 1, y + 1, z), V(x + 1, y + 1, z + 1), V(x + 1, y, z + 1));
+                    if (!S(x - 1, y, z)) Quad(V(x, y, z), V(x, y, z + 1), V(x, y + 1, z + 1), V(x, y + 1, z));
+                    if (!S(x, y + 1, z)) Quad(V(x, y + 1, z), V(x, y + 1, z + 1), V(x + 1, y + 1, z + 1), V(x + 1, y + 1, z));
+                    if (!S(x, y - 1, z)) Quad(V(x, y, z), V(x + 1, y, z), V(x + 1, y, z + 1), V(x, y, z + 1));
+                    if (!S(x, y, z + 1)) Quad(V(x, y, z + 1), V(x + 1, y, z + 1), V(x + 1, y + 1, z + 1), V(x, y + 1, z + 1));
+                    if (!S(x, y, z - 1)) Quad(V(x, y, z), V(x, y + 1, z), V(x + 1, y + 1, z), V(x + 1, y, z));
+                }
+        return new LowPolySurfaceIn(p.ToArray(), ix.ToArray());
+    }
+
+    /// <summary>A wall 5 m wide, 0.5 m thick, 3 m high with a tunnel 1 m wide and 1.25 m high through it (x 2..3 m, z 0.75..2 m): the tunnel entrance.</summary>
+    static LowPolySurfaceIn TunnelWall() => Voxels(20, 2, 12, new Vector3(0.25f), (x, _, z) => !(x >= 8 && x < 12 && z >= 3 && z < 8));
+
+    /// <summary>A gate 4 m wide and 3 m high: two pillars 1 m wide, a lintel 1 m deep, the opening 2 m by 2 m from the ground (inner corners at x 1 and 3 m, z 2 m).</summary>
+    static LowPolySurfaceIn Gate() => Voxels(16, 2, 12, new Vector3(0.25f), (x, _, z) => x < 4 || x >= 12 || z >= 8);
+
+    /// <summary>
+    /// A tunnel entrance as a real map piece is built: few, large faces (1 m cells), so the 0.20 target cannot be met by dropping flat in-between vertices alone and
+    /// something of the shape has to give (a wall 5 m wide, 0.5 m thick, 3 m high, the tunnel 1 m square at x 2..3 m, z 1..2 m).
+    /// </summary>
+    static LowPolySurfaceIn CoarseTunnelWall() => Voxels(5, 1, 3, new Vector3(1f, 0.5f, 1f), (x, _, z) => !(x == 2 && z == 1));
+
+    /// <summary>A coarse gate (1 m cells): pillars 1 m wide, a 1 m lintel, the opening 1 m wide and 2 m high.</summary>
+    static LowPolySurfaceIn CoarseGate() => Voxels(3, 1, 3, new Vector3(1f, 0.5f, 1f), (x, _, z) => x != 1 || z == 2);
+
+    /// <summary>A thin pillar 0.1 m square and 2.4 m tall, in 24 storeys.</summary>
+    static LowPolySurfaceIn Pillar() => Voxels(1, 1, 24, new Vector3(0.1f), (_, _, _) => true);
+
+    /// <summary>A single-sided wall (one quad grid, open edges) 6 m by 4 m in 0.25 m quads with a doorway 1.5 m wide and 2.5 m high from its bottom edge.</summary>
+    static LowPolySurfaceIn DoorwaySheet()
+    {
+        const int nx = 24, nz = 16;
+        var p = new List<Vector3>();
+        var ix = new List<int>();
+        for (int z = 0; z <= nz; z++) for (int x = 0; x <= nx; x++) p.Add(new Vector3(x * 0.25f, 0f, z * 0.25f));
+        for (int z = 0; z < nz; z++)
+            for (int x = 0; x < nx; x++)
+            {
+                if (x >= 9 && x < 15 && z < 10) continue;   // the doorway
+                int a = z * (nx + 1) + x;
+                ix.AddRange([a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2]);
+            }
+        return new LowPolySurfaceIn(p.ToArray(), ix.ToArray());
+    }
+
+    static LowPolyJoin Join(LowPolySurfaceIn s) => LowPolyJoin.Build([s]);
+
+    static float Extent(Vector3[] p)
+    {
+        var lo = new Vector3(float.MaxValue); var hi = new Vector3(float.MinValue);
+        foreach (var v in p) { lo = Vector3.Min(lo, v); hi = Vector3.Max(hi, v); }
+        var d = hi - lo;
+        return MathF.Max(d.X, MathF.Max(d.Y, d.Z));
+    }
+
+    /// <summary>The setting before T1: no protection, the error cap of half the box side (B1's MapMaxRelativeError 0.5), the 0.20 target.</summary>
+    static int[] Unprotected(LowPolyJoin j) =>
+        LowPolySimplifier.Simplify(j.Positions, j.Indices, j.TriangleSurfaces, new LowPolySimplifyOptions(LowPolyRules.TargetIndices(j.Indices.Length, skinned: false), 0.5f * Extent(j.Positions), Protect: false));
+
+    static LowPolyShapeResult Check(LowPolyJoin j, int[] simplified) =>
+        LowPolyShapeCheck.Compare(j.Positions, j.Indices, simplified, LowPolyRules.ShapeTolerance(Extent(j.Positions), skinned: false));
+
+    /// <summary>Whether the segment from <paramref name="from"/> to <paramref name="to"/> crosses any triangle (Moller-Trumbore).</summary>
+    static bool Blocked(Vector3[] p, int[] ix, Vector3 from, Vector3 to)
+    {
+        var dir = to - from;
+        for (int i = 0; i + 2 < ix.Length; i += 3)
+        {
+            Vector3 a = p[ix[i]], b = p[ix[i + 1]], c = p[ix[i + 2]];
+            var e1 = b - a; var e2 = c - a;
+            var h = Vector3.Cross(dir, e2);
+            float det = Vector3.Dot(e1, h);
+            if (MathF.Abs(det) < 1e-12f) continue;
+            float f = 1f / det;
+            var s = from - a;
+            float u = f * Vector3.Dot(s, h);
+            if (u < 0f || u > 1f) continue;
+            var q = Vector3.Cross(s, e1);
+            float v = f * Vector3.Dot(dir, q);
+            if (v < 0f || u + v > 1f) continue;
+            float t = f * Vector3.Dot(e2, q);
+            if (t > 0f && t < 1f) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Every source position kept is a source position (vertex subset): the output indexes the welded positions only.</summary>
+    static void AssertSubset(LowPolyJoin j, int[] simplified)
+    {
+        Assert.Equal(0, simplified.Length % 3);
+        Assert.All(simplified, i => Assert.InRange(i, 0, j.Positions.Length - 1));
+    }
+
+    // ---- the defects, and the check catching them (FAIL-T1) ----
+
+    [Fact]
+    public void Unprotected_simplification_fails_the_shape_check_on_the_tunnel_and_the_gate()
+    {
+        var passed = new List<string>();
+        foreach (var (name, fixture) in new[] { ("tunnel", CoarseTunnelWall()), ("gate", CoarseGate()) })
+        {
+            var j = Join(fixture);
+            var r = Check(j, Unprotected(j));
+            if (r.Pass) passed.Add($"{name} ({r})");
+        }
+        Assert.True(passed.Count == 0, "the unprotected simplification passed: " + string.Join("; ", passed));
+    }
+
+    [Fact]
+    public void A_thin_pillar_broken_into_detached_pieces_fails_the_check_in_the_source_to_simplified_direction()
+    {
+        // B1's defect on Prison Yard's walkway rail: thin parts broke into detached triangles. Here the pillar's side faces between 0.6 m and 1.8 m are gone
+        // (two caps and stubs left), as a vertex-subset result can draw it
+        var j = Join(Pillar());
+        var broken = new List<int>();
+        for (int t = 0; t < j.Indices.Length / 3; t++)
+        {
+            var c = (j.Positions[j.Indices[3 * t]] + j.Positions[j.Indices[3 * t + 1]] + j.Positions[j.Indices[3 * t + 2]]) / 3f;
+            if (c.Z < 0.6f || c.Z > 1.8f) broken.AddRange(j.Indices.AsSpan(3 * t, 3).ToArray());
+        }
+        var r = Check(j, broken.ToArray());
+        Assert.False(r.Pass);
+        Assert.True(r.FarSource > 0 && r.FarSimplified == 0, r.ToString());
+        Assert.True(r.WorstSource > 0.3f, r.ToString());
+    }
+
+    [Fact]
+    public void The_protected_path_keeps_the_coarse_tunnel_and_gate_exactly_and_passes()
+    {
+        foreach (var (fixture, through) in new[] { (CoarseTunnelWall(), (new Vector3(2.5f, -1f, 1.5f), new Vector3(2.5f, 1.5f, 1.5f))), (CoarseGate(), (new Vector3(1.5f, -1f, 1f), new Vector3(1.5f, 1.5f, 1f))) })
+        {
+            var j = Join(fixture);
+            var red = LowPolyReduce.Run(j, skinned: false);
+            Assert.True(red.Check is null || red.Check.Value.Pass, red.Check?.ToString());
+            Assert.False(Blocked(j.Positions, red.Indices, through.Item1, through.Item2));
+            Assert.True(Check(j, red.Indices).Pass);
+        }
+    }
+
+    [Fact]
+    public void A_sheet_across_the_doorway_fails_the_check_in_the_simplified_to_source_direction()
+    {
+        var j = Join(DoorwaySheet());
+        // a vertex-subset "simplification" drawn as two triangles over the whole wall: the doorway closed by a sheet (the owner's tunnel screenshot)
+        int Corner(float x, float z) => Array.FindIndex(j.Positions, v => v.X == x && v.Z == z);
+        int a = Corner(0f, 0f), b = Corner(6f, 0f), c = Corner(6f, 4f), d = Corner(0f, 4f);
+        var sheet = new[] { a, d, b, b, d, c };
+        var r = Check(j, sheet);
+        Assert.False(r.Pass);
+        Assert.True(r.FarSimplified > 0, r.ToString());
+        Assert.True(r.WorstSimplified > 0.5f, r.ToString());   // the doorway's middle lies 0.75 m from the nearest wall
+    }
+
+    [Fact]
+    public void A_moved_corner_fails_the_check_in_the_source_to_simplified_direction()
+    {
+        var j = Join(Gate());
+        var moved = (int[])j.Indices.Clone();
+        // the gate's inner corner at x 1 m, z 2 m (front face) pulled 0.75 m down to a vertex on the pillar's edge: the arch's wrong corner
+        int corner = Array.FindIndex(j.Positions, v => v.X == 1f && v.Y == 0f && v.Z == 2f);
+        int above = Array.FindIndex(j.Positions, v => v.X == 1f && v.Y == 0f && v.Z == 0.25f * 5f);
+        Assert.True(corner >= 0 && above >= 0);
+        for (int i = 0; i < moved.Length; i++) if (moved[i] == corner) moved[i] = above;
+        var r = Check(j, Degenerate(moved));
+        Assert.False(r.Pass);
+        Assert.True(r.FarSource > 0, r.ToString());
+    }
+
+    static int[] Degenerate(int[] ix)
+    {
+        var o = new List<int>();
+        for (int i = 0; i + 2 < ix.Length; i += 3) if (ix[i] != ix[i + 1] && ix[i + 1] != ix[i + 2] && ix[i] != ix[i + 2]) o.AddRange([ix[i], ix[i + 1], ix[i + 2]]);
+        return o.ToArray();
+    }
+
+    [Fact]
+    public void The_source_itself_passes_the_check()
+    {
+        foreach (var f in new[] { TunnelWall(), Gate(), Pillar(), DoorwaySheet() })
+        {
+            var j = Join(f);
+            var r = Check(j, j.Indices);
+            Assert.True(r.Pass, r.ToString());
+            Assert.Equal(0, r.FarSimplified + r.FarSource);
+        }
+    }
+
+    // ---- the protected path ----
+
+    [Fact]
+    public void The_protected_simplifier_keeps_the_tunnel_open_and_passes_the_check_with_fewer_triangles()
+    {
+        var j = Join(TunnelWall());
+        var red = LowPolyReduce.Run(j, skinned: false);
+        AssertSubset(j, red.Indices);
+        Assert.False(red.Exact);
+        Assert.Equal(0, red.Step);
+        Assert.True(red.Indices.Length < j.Indices.Length / 2, $"{red.Indices.Length / 3} of {j.Indices.Length / 3} triangles");
+        Assert.True(Check(j, red.Indices).Pass);
+        // a line through the tunnel's middle crosses nothing, as in the source
+        var from = new Vector3(2.5f, -1f, 1.375f); var to = new Vector3(2.5f, 1.5f, 1.375f);
+        Assert.False(Blocked(j.Positions, j.Indices, from, to));
+        Assert.False(Blocked(j.Positions, red.Indices, from, to));
+        // and the wall beside it is still a wall
+        Assert.True(Blocked(j.Positions, red.Indices, new Vector3(0.6f, -1f, 1.375f), new Vector3(0.6f, 1.5f, 1.375f)));
+    }
+
+    [Fact]
+    public void The_protected_simplifier_keeps_the_doorway_open_on_a_single_sided_wall()
+    {
+        var j = Join(DoorwaySheet());
+        var simplified = LowPolySimplifier.Simplify(j.Positions, j.Indices, j.TriangleSurfaces, new LowPolySimplifyOptions(LowPolyRules.TargetIndices(j.Indices.Length, false), LowPolyRules.SimplifyMaxError(6f, false)));
+        AssertSubset(j, simplified);
+        Assert.True(simplified.Length < j.Indices.Length / 2);
+        Assert.True(Check(j, simplified).Pass);
+        Assert.False(Blocked(j.Positions, simplified, new Vector3(3f, -1f, 1.2f), new Vector3(3f, 1f, 1.2f)));
+        // every open edge of the source is still drawn (the doorway's frame and the wall's outline): the open boundary is protected
+        var keptPositions = new HashSet<int>(simplified);
+        foreach (int v in BoundaryCorners(j)) Assert.Contains(v, keptPositions);
+    }
+
+    /// <summary>The source's open-boundary corners (where the boundary turns): they must stay.</summary>
+    static IEnumerable<int> BoundaryCorners(LowPolyJoin j)
+    {
+        var p = j.Positions;
+        foreach (var (x, z) in new[] { (0f, 0f), (6f, 0f), (6f, 4f), (0f, 4f), (2.25f, 0f), (2.25f, 2.5f), (3.75f, 2.5f), (3.75f, 0f) })
+            yield return Array.FindIndex(p, v => v.X == x && v.Z == z);
+    }
+
+    [Fact]
+    public void The_protected_simplifier_keeps_the_gate_corners_where_they_stand()
+    {
+        var j = Join(Gate());
+        var red = LowPolyReduce.Run(j, skinned: false);
+        Assert.Equal(0, red.Step);
+        Assert.True(red.Indices.Length < j.Indices.Length / 2);
+        var kept = new HashSet<Vector3>(red.Indices.Select(i => j.Positions[i]));
+        foreach (float y in new[] { 0f, 0.5f })
+            foreach (var corner in new[] { new Vector3(1f, y, 2f), new Vector3(3f, y, 2f), new Vector3(1f, y, 0f), new Vector3(3f, y, 0f), new Vector3(0f, y, 3f), new Vector3(4f, y, 3f) })
+                Assert.Contains(corner, kept);
+        Assert.False(Blocked(j.Positions, red.Indices, new Vector3(2f, -1f, 1f), new Vector3(2f, 1.5f, 1f)));   // the opening stays open
+        Assert.True(Check(j, red.Indices).Pass);
+    }
+
+    [Fact]
+    public void The_protected_simplifier_keeps_the_thin_pillar_whole()
+    {
+        var j = Join(Pillar());
+        var red = LowPolyReduce.Run(j, skinned: false);
+        Assert.Equal(0, red.Step);
+        Assert.True(Check(j, red.Indices).Pass);
+        Assert.True(red.Indices.Length <= LowPolyRules.TargetIndices(j.Indices.Length, false));
+        // asked for everything it can give, it ends as a box: the storeys' vertices lie on its straight corner edges, so only they go
+        var box = LowPolySimplifier.Simplify(j.Positions, j.Indices, j.TriangleSurfaces, new LowPolySimplifyOptions(3, LowPolyRules.SimplifyMaxError(2.4f, false)));
+        Assert.Equal(12, box.Length / 3);
+        Assert.True(Check(j, box).Pass);
+        var kept = new HashSet<Vector3>(box.Select(i => j.Positions[i]));
+        Assert.Contains(new Vector3(0f, 0f, 2.4f), kept);
+        Assert.Contains(new Vector3(0.1f, 0.1f, 0f), kept);
+    }
+
+    [Fact]
+    public void A_seam_between_two_material_ranges_stays_where_it_is()
+    {
+        // one flat 4 m x 2 m grid split into two surfaces along a zig-zag line: the seam is not straight, so it must keep every vertex
+        var p = new List<Vector3>(); var a = new List<int>(); var b = new List<int>();
+        const int nx = 16, nz = 8;
+        for (int z = 0; z <= nz; z++) for (int x = 0; x <= nx; x++) p.Add(new Vector3(x * 0.25f, 0f, z * 0.25f));
+        for (int z = 0; z < nz; z++)
+            for (int x = 0; x < nx; x++)
+            {
+                int i = z * (nx + 1) + x;
+                (x < 8 + (z % 2) ? a : b).AddRange([i, i + nx + 1, i + 1, i + 1, i + nx + 1, i + nx + 2]);
+            }
+        var surfaces = new[] { Own(p, a), Own(p, b) };   // each surface with its own vertices only, as a material range has
+        var j = LowPolyJoin.Build(surfaces);
+        var simplified = LowPolySimplifier.Simplify(j.Positions, j.Indices, j.TriangleSurfaces, new LowPolySimplifyOptions(3, LowPolyRules.SimplifyMaxError(4f, false)));
+        var kept = new HashSet<Vector3>(simplified.Select(i => j.Positions[i]));
+        for (int z = 1; z < nz; z++) Assert.Contains(new Vector3((8 + (z % 2)) * 0.25f, 0f, z * 0.25f), kept);   // the seam's zig-zag corners
+        // every triangle stays on its own side of the seam: split back, each surface's triangles lie inside its own half
+        var outs = j.Split(simplified);
+        Assert.True(outs[0].Indices.Length > 0 && outs[1].Indices.Length > 0);
+        foreach (int i in outs[0].Indices) Assert.True(Position(surfaces, outs, 0, i).X <= 2.25f + 1e-4f);
+        foreach (int i in outs[1].Indices) Assert.True(Position(surfaces, outs, 1, i).X >= 2f - 1e-4f);
+        Assert.True(simplified.Length < j.Indices.Length);
+    }
+
+    /// <summary>A surface of the triangles <paramref name="ix"/> over <paramref name="p"/> with only the vertices it uses.</summary>
+    static LowPolySurfaceIn Own(List<Vector3> p, List<int> ix)
+    {
+        var map = new Dictionary<int, int>(); var own = new List<Vector3>();
+        var o = ix.Select(i => map.TryGetValue(i, out int k) ? k : map[i] = AddTo(own, p[i])).ToArray();
+        return new LowPolySurfaceIn(own.ToArray(), o);
+        static int AddTo(List<Vector3> l, Vector3 v) { l.Add(v); return l.Count - 1; }
+    }
+
+    static Vector3 Position(LowPolySurfaceIn[] src, LowPolySurfaceOut[] outs, int s, int i) =>
+        i < src[s].Positions.Length ? src[s].Positions[i] : src[outs[s].Extra[i - src[s].Positions.Length].Surface].Positions[outs[s].Extra[i - src[s].Positions.Length].Vertex];
+
+    [Fact]
+    public void A_curved_surface_is_still_simplified()
+    {
+        // a smooth low dome over a 4 m square grid (no creases, no seams, open outline): the interior reduces, the outline stays
+        var p = new List<Vector3>(); var ix = new List<int>();
+        const int n = 24;
+        for (int y = 0; y <= n; y++) for (int x = 0; x <= n; x++) { float fx = x / (float)n - 0.5f, fy = y / (float)n - 0.5f; p.Add(new Vector3(x * 4f / n, y * 4f / n, 0.3f * (1f - 2f * (fx * fx + fy * fy)))); }
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { int a = y * (n + 1) + x; ix.AddRange([a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1]); }
+        var j = Join(new LowPolySurfaceIn(p.ToArray(), ix.ToArray()));
+        var red = LowPolyReduce.Run(j, skinned: false);
+        Assert.False(red.Exact);
+        Assert.True(red.Indices.Length < j.Indices.Length * 0.6, $"{red.Indices.Length / 3} of {j.Indices.Length / 3}");
+        Assert.True(Check(j, red.Indices).Pass);
+    }
+
+    // ---- the per-mesh fallback ----
+
+    [Fact]
+    public void A_mesh_failing_the_check_falls_back_step_by_step_and_finally_to_its_exact_triangles()
+    {
+        var j = Join(DoorwaySheet());
+        int Corner(float x, float z) => Array.FindIndex(j.Positions, v => v.X == x && v.Z == z);
+        var sheet = new[] { Corner(0f, 0f), Corner(0f, 4f), Corner(6f, 0f), Corner(6f, 0f), Corner(0f, 4f), Corner(6f, 4f) };
+        var asked = new List<int>();
+        // a simplifier that always lays the sheet: every step fails, the exact source is drawn
+        var r = LowPolyReduce.Run(j, skinned: false, target => { asked.Add(target); return sheet; });
+        Assert.True(r.Exact);
+        Assert.Equal(LowPolyRules.StepRatios(false).Length, r.Step);
+        Assert.Equal(j.Indices, r.Indices);
+        Assert.Equal(LowPolyRules.StepRatios(false).Length, asked.Count);
+        Assert.True(asked.SequenceEqual(asked.Order()), "targets rise step by step");
+        // one that lays the sheet only at the first target: the second step is taken
+        var second = LowPolyReduce.Run(j, skinned: false, target => target == asked[0] ? sheet : j.Indices);
+        Assert.False(second.Exact);
+        Assert.Equal(1, second.Step);
+    }
+
+    [Fact]
+    public void Step_ratios_rise_and_start_at_the_targets()
+    {
+        foreach (bool skinned in new[] { false, true })
+        {
+            var r = LowPolyRules.StepRatios(skinned);
+            Assert.Equal(skinned ? LowPolyRules.SkinnedTargetRatio : LowPolyRules.MapTargetRatio, r[0]);
+            for (int i = 1; i < r.Length; i++) Assert.True(r[i] > r[i - 1]);
+            Assert.True(r[^1] < 1f);
+        }
+        Assert.True(LowPolyRules.ShapeTolerance(100f, false) <= LowPolyRules.MapShapeToleranceMax);
+        Assert.True(LowPolyRules.SimplifyMaxError(100f, false) < LowPolyRules.ShapeTolerance(100f, false));
+        Assert.True(LowPolyRules.SimplifyMaxError(2f, true) < LowPolyRules.ShapeTolerance(2f, true));
+        Assert.Equal(0f, LowPolyRules.ShapeTolerance(-1f, false));
+    }
+
+    [Fact]
+    public void The_reduction_is_deterministic()
+    {
+        var j = Join(TunnelWall());
+        Assert.Equal(LowPolyReduce.Run(j, false).Indices, LowPolyReduce.Run(j, false).Indices);
+    }
+}

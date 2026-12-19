@@ -71,6 +71,20 @@ public sealed class LowPolyCacheTests : IDisposable
     }
 
     [Fact]
+    public void The_fallback_step_is_stored_with_the_result()
+    {
+        // lowpoly-shapes-1218: a cached map still counts its fallback steps (the log and the audit)
+        var outs = new[] { new LowPolySurfaceOut([0, 1, 2], []) };
+        Assert.True(LowPolyCache.TryWrite(_dir, "stepped", outs, step: 3));
+        Assert.NotNull(LowPolyCache.TryRead(_dir, "stepped", [3], out int step));
+        Assert.Equal(3, step);
+        Assert.NotNull(LowPolyCache.Decode(LowPolyCache.Encode(outs), [3], out int none));
+        Assert.Equal(0, none);
+        var bad = LowPolyCache.Encode(outs, 2); bad[8] = 0xFF;   // a step past any real one: a miss
+        Assert.Null(LowPolyCache.Decode(bad, [3]));
+    }
+
+    [Fact]
     public void The_folder_is_the_data_root_s_cache_and_is_refused_inside_a_git_tree_or_the_install()
     {
         Assert.Equal(Path.Combine("root", "cache", "lowpoly"), LowPolyCache.FolderIn("root"));

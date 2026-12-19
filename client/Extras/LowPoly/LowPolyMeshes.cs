@@ -9,10 +9,11 @@ namespace SmClient.Extras.LowPoly;
 
 /// <summary>
 /// The low-poly look's meshes (lowpoly-mode-1213 B1): nodes share a twin per source <see cref="ArrayMesh"/> and effective surface treatment.
-/// The surfaces are welded into one soup (<see cref="LowPolyJoin"/>: no cracks where material ranges meet), simplified by Godot's
-/// meshoptimizer (<see cref="ImporterMesh.GenerateLods"/>, the coarsest level at or under the target; vertex subset, so skin weights stay each vertex's own),
+/// The surfaces are welded into one soup (<see cref="LowPolyJoin"/>: no cracks where material ranges meet), reduced by the protected simplifier with the
+/// two-way shape check and its per-mesh fallback (<see cref="LowPolyReduce"/>, lowpoly-shapes-1218: open edges, corners and seams kept; a mesh whose result
+/// strays from its source takes the next, higher target and in the end its exact triangles; vertex subset, so skin weights stay each vertex's own),
 /// split back per surface and cached by a hash of the source (<see cref="LowPolyCache"/>, the private cache only). A mesh with blend shapes, an alpha cut-out
-/// surface or too few triangles keeps its triangles and only gets flat materials.
+/// surface or too few triangles keeps its triangles and only gets flat materials. <see cref="Audit"/> runs the same decisions without the cache (<c>--low-poly-audit</c>).
 /// </summary>
 public static class LowPolyMeshes
 {
@@ -24,6 +25,12 @@ public static class LowPolyMeshes
     // the log's numbers since the last report
     public static long TrianglesBefore, TrianglesAfter;
     public static int Simplified, CacheHits, CacheWrites, KeptExact, Skipped, LimitedByError, Missed;
+
+    /// <summary>lowpoly-shapes-1218: meshes that failed the shape check at the first target and took a later step (<see cref="Fallbacks"/>) or their exact triangles (<see cref="ExactFallbacks"/>).</summary>
+    public static int Fallbacks, ExactFallbacks;
+
+    const int FallbackLines = 30;
+    static int _fallbackLines;
     public static double SimplifyMs, BuildMs;
 
     /// <summary>The game install (the cache may not lie inside it); set by the view before the first mesh.</summary>
@@ -33,8 +40,11 @@ public static class LowPolyMeshes
     static readonly bool Debug = Array.IndexOf(OS.GetCmdlineUserArgs(), "--low-poly-debug") >= 0;
     static int _debugLines;
 
+    /// <summary>What <see cref="Audit"/> found for one mesh.</summary>
+    public readonly record struct AuditMesh(string Outcome, int Before, int After, int Step, bool Exact, string? Failure, LowPolyShapeResult? Check);
+
     /// <summary>Forgets the twins (a new map).</summary>
-    public static void Clear() => Twins.Clear();
+    public static void Clear() { Twins.Clear(); _fallbackLines = 0; }
 
     /// <summary>The cache folder, checked once (null when refused or unknown; the refusal is logged once).</summary>
     static string? Folder()
@@ -72,7 +82,8 @@ public static class LowPolyMeshes
         return twin;
     }
 
-    static ArrayMesh? Make(ArrayMesh src, bool skinned, bool simplify, bool flat, bool cutOut)
+    /// <summary>The source's surfaces as the simplifier sees them (null: not a triangle mesh).</summary>
+    static (Godot.Collections.Array[] Arrays, List<LowPolySurfaceIn> Inputs, List<int> Counts, int Triangles)? Read(ArrayMesh src)
     {
         int sc = src.GetSurfaceCount();
         if (sc == 0) return null;
@@ -93,6 +104,37 @@ public static class LowPolyMeshes
             counts.Add(verts.Length);
             triangles += idx.Length / 3;
         }
+        return (arrays, inputs, counts, triangles);
+    }
+
+    /// <summary>The welded soup reduced (<see cref="LowPolyReduce"/>), split back per surface; counts the steps and logs each fallback (the first ones).</summary>
+    static (LowPolySurfaceOut[] Outs, LowPolyReduction Reduction) Reduce(string name, List<LowPolySurfaceIn> inputs, bool skinned)
+    {
+        var join = LowPolyJoin.Build(inputs);
+        var red = LowPolyReduce.Run(join, skinned);
+        int target = LowPolyRules.TargetIndices(join.Indices.Length, skinned);
+        if (red.Step == 0 && red.Indices.Length > target) LimitedByError++;   // held above the target by its corners, edges and seams or the error cap
+        if (Debug && _debugLines < 40 && join.Indices.Length > 3000)
+        {
+            _debugLines++;
+            GD.Print($"low poly debug: '{name}' {join.Indices.Length / 3} triangles, target {target / 3}: step {red.Step}{(red.Exact ? " (exact)" : "")}, {red.Indices.Length / 3} triangles, {red.Tried} tried; check {red.Check?.ToString() ?? "none needed"}");
+        }
+        return (join.Split(red.Indices), red);
+    }
+
+    static void CountFallback(string name, LowPolyReduction red, bool skinned)
+    {
+        if (red.Step == 0) return;
+        if (red.Exact) ExactFallbacks++; else Fallbacks++;
+        if (_fallbackLines++ < FallbackLines)
+            GD.Print($"low poly: mesh '{name}' {(skinned ? "(skinned) " : "")}failed the shape check at {red.Step} target{(red.Step == 1 ? "" : "s")}: {(red.Exact ? "exact triangles" : $"step {red.Step} ({LowPolyRules.StepRatios(skinned)[red.Step]:0.##} of its triangles)")} ({red.Check})");
+    }
+
+    static ArrayMesh? Make(ArrayMesh src, bool skinned, bool simplify, bool flat, bool cutOut)
+    {
+        if (Read(src) is not { } read) return null;
+        var (arrays, inputs, counts, triangles) = read;
+        int sc = arrays.Length;
         bool reduce = simplify && LowPolyRules.Simplifies(triangles, cutOut, src.GetBlendShapeCount() > 0);
         if (!reduce && !flat) { Skipped++; return null; }
         if (!reduce && src.GetBlendShapeCount() > 0) { Skipped++; return null; }   // a blend-shape mesh cannot be rebuilt here: left as it is
@@ -103,15 +145,20 @@ public static class LowPolyMeshes
             float ratio = skinned ? LowPolyRules.SkinnedTargetRatio : LowPolyRules.MapTargetRatio;
             string hash = LowPolyCache.Key(inputs, ratio, skinned);
             var folder = Folder();
-            var cached = folder is null ? null : LowPolyCache.TryRead(folder, hash, counts);
-            if (cached is not null) { outs = cached; CacheHits++; }
+            int cachedStep = 0;
+            var cached = folder is null ? null : LowPolyCache.TryRead(folder, hash, counts, out cachedStep);
+            if (cached is not null)
+            {
+                outs = cached; CacheHits++;
+                if (cachedStep > 0) { if (cachedStep >= LowPolyRules.StepRatios(skinned).Length) ExactFallbacks++; else Fallbacks++; }
+            }
             else
             {
                 Missed++;
-                var join = LowPolyJoin.Build(inputs);
-                var simplified = Importer(join, LowPolyRules.TargetIndices(join.Indices.Length, skinned), skinned);
-                outs = join.Split(simplified);
-                if (folder is not null && LowPolyCache.TryWrite(folder, hash, outs)) CacheWrites++;
+                var (fresh, red) = Reduce(src.ResourceName, inputs, skinned);
+                outs = fresh;
+                CountFallback(src.ResourceName, red, skinned);
+                if (folder is not null && LowPolyCache.TryWrite(folder, hash, outs, red.Step)) CacheWrites++;
             }
             SimplifyMs += watch.Elapsed.TotalMilliseconds;
             Simplified++;
@@ -213,48 +260,40 @@ public static class LowPolyMeshes
     static T At<T>(T[] array, int i) where T : struct => i < array.Length ? array[i] : default;
 
     /// <summary>
-    /// Godot's meshoptimizer through <see cref="ImporterMesh.GenerateLods"/> on the welded soup (smooth normals averaged per welded vertex); the coarsest level
-    /// at or under <paramref name="target"/> indices, else the coarsest. Falls back to the soup itself when the importer changed the vertex array (its indices
-    /// would not be ours).
+    /// The audit (<c>--low-poly-audit</c>, lowpoly-shapes-1218): what <see cref="TwinOf"/> would make of <paramref name="source"/>, worked out afresh (no cache
+    /// read or written, no twin built): skipped, kept exact (flat only) or simplified with its fallback step; the split result is checked for valid indices. A
+    /// thrown exception is a failure.
     /// </summary>
-    static int[] Importer(LowPolyJoin join, int target, bool skinned)
+    public static AuditMesh Audit(ArrayMesh source, bool skinned, bool simplify, Material?[]? overrides = null)
     {
-        var p = join.Positions;
-        var ix = join.Indices;
-        var verts = new Vector3[p.Length];
-        var normals = new Vector3[p.Length];
-        for (int v = 0; v < p.Length; v++) verts[v] = new Vector3(p[v].X, p[v].Y, p[v].Z);
-        for (int i = 0; i + 2 < ix.Length; i += 3)
+        try
         {
-            var n = (verts[ix[i + 1]] - verts[ix[i]]).Cross(verts[ix[i + 2]] - verts[ix[i]]);
-            normals[ix[i]] += n; normals[ix[i + 1]] += n; normals[ix[i + 2]] += n;
+            if (source.HasMeta(LowPolyMaterials.OursMeta)) return new("ours", 0, 0, 0, false, null, null);
+            bool anyLit = false, cutOut = false;
+            for (int s = 0; s < source.GetSurfaceCount(); s++)
+            {
+                var material = overrides is not null && s < overrides.Length ? overrides[s] ?? source.SurfaceGetMaterial(s) : source.SurfaceGetMaterial(s);
+                anyLit |= LowPolyMaterials.Recognised(material);
+                cutOut |= LowPolyMaterials.IsCutOut(material);
+            }
+            if (!anyLit) return new("left", 0, 0, 0, false, null, null);
+            if (Read(source) is not { } read) return new("left", 0, 0, 0, false, null, null);
+            bool reduce = simplify && LowPolyRules.Simplifies(read.Triangles, cutOut, source.GetBlendShapeCount() > 0);
+            if (!reduce) return new(source.GetBlendShapeCount() > 0 ? "left" : "exact", read.Triangles, read.Triangles, 0, false, null, null);
+            var (outs, red) = Reduce(source.ResourceName, read.Inputs, skinned);
+            int after = 0;
+            for (int s = 0; s < outs.Length; s++)
+            {
+                int limit = read.Counts[s] + outs[s].Extra.Length;
+                foreach (int i in outs[s].Indices) if ((uint)i >= (uint)limit) return new("simplified", read.Triangles, 0, red.Step, red.Exact, $"surface {s}: index {i} past its {limit} vertices", red.Check);
+                after += outs[s].Indices.Length / 3;
+            }
+            string? failure = red.Check is { Pass: false } check && !red.Exact ? $"kept a result that failed the check ({check})" : null;
+            return new("simplified", read.Triangles, after, red.Step, red.Exact, failure, red.Check);
         }
-        for (int v = 0; v < normals.Length; v++) normals[v] = normals[v].LengthSquared() > 1e-20f ? normals[v].Normalized() : Vector3.Up;
-        var im = new ImporterMesh();
-        var a = new Godot.Collections.Array();
-        a.Resize((int)Mesh.ArrayType.Max);
-        a[(int)Mesh.ArrayType.Vertex] = verts;
-        a[(int)Mesh.ArrayType.Normal] = normals;
-        a[(int)Mesh.ArrayType.Index] = ix;
-        im.AddSurface(Mesh.PrimitiveType.Triangles, a);
-        im.GenerateLods(60f, 60f, new Godot.Collections.Array());
-        if (im.GetSurfaceArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length != verts.Length) return ix;
-        int lods = im.GetSurfaceLodCount(0);
-        var levels = new List<(int, float)>(lods);
-        var indices = new int[lods][];
-        for (int l = 0; l < lods; l++) { indices[l] = im.GetSurfaceLodIndices(0, l); levels.Add((indices[l].Length, im.GetSurfaceLodSize(0, l))); }   // the level's size: the simplifier's error in mesh units
-        var bounds = new Aabb(verts.Length > 0 ? verts[0] : Vector3.Zero, Vector3.Zero);
-        foreach (var v in verts) bounds = bounds.Expand(v);
-        float maxError = LowPolyRules.MaxError(Mathf.Max(bounds.Size.X, Mathf.Max(bounds.Size.Y, bounds.Size.Z)), skinned);
-        int pick = LowPolyRules.PickLevel(levels, target, maxError);
-        if (Debug && _debugLines < 40 && ix.Length > 3000)
+        catch (Exception ex)
         {
-            _debugLines++;
-            var box = bounds;
-            GD.Print($"low poly debug: {ix.Length / 3} triangles, box {box.Size.X:F1} x {box.Size.Y:F1} x {box.Size.Z:F1}, target {target / 3}; levels {string.Join(" ", levels.ConvertAll(l => $"{l.Item1 / 3}@{l.Item2:G3}"))}; pick {pick}");
+            return new("error", 0, 0, 0, false, $"{ex.GetType().Name}: {ex.Message}", null);
         }
-        if (pick < 0) { LimitedByError++; return ix; }
-        if (indices[pick].Length > target) LimitedByError++;
-        return indices[pick];
     }
 }
