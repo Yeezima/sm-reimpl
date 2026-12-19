@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5403 spec table rows: **4115 tagged**, 833 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1014 rows of the changes document.
+Scanned 5408 spec table rows: **4120 tagged**, 833 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1014 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 668 | 591 | 501 | 174 | 12 |
+| Movement (critical) | 673 | 596 | 501 | 179 | 12 |
 | Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,20 +53,20 @@ Scanned 5403 spec table rows: **4115 tagged**, 833 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4115** | 3777 | 2701 | 1216 | 37 |
+| **All areas** | **4120** | 3782 | 2701 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2829 |
+| kind: ours | 2834 |
 | confidence: medium | 1376 |
 | confidence: low | 1205 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
 | kind: estimate | 286 |
-| notes: provisional | 122 |
+| notes: provisional | 127 |
 | confidence: none (low) | 120 |
 | kind: provisional | 116 |
 | kind: user's knowledge | 58 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (668)
+### Movement (gameplay-critical) (673)
 
 *Spec section: Extracted parameters*
 
@@ -688,14 +688,19 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-F85A8313` | Low-poly setting | off until changed; key `LowPoly` (true or false) in `visual-settings.json` (the data root; a file without the key reads as off); `--low-poly on\|off` replaces it for the run (not saved); applies at the next map load; any content profile (`--content faithful`… (switch) | kind: ours | owner 2026-12-13 ("a setting for everyone", "faithful allowed") | Low-poly setting: compare with SM1 by feel or video. Ours: off until changed; key LowPoly (true or false) in… | ☐ |
-| `R-3EE78901` | Mesh target, map pieces | the coarsest meshoptimizer level (`ImporterMesh.GenerateLods`, normal merge and split angle 60 degrees) at or under 0.20 of the source triangles of the whole mesh (all its material ranges welded by position into one soup, then split back) (fraction) | kind: ours; notes: provisional | ours (B0 spike: 17.5 % on Manufactorum, 22 % on Prison Yard) | Mesh target, map pieces: compare with SM1 by feel or video. Ours: the coarsest meshoptimizer level (ImporterMesh.GenerateLods, normal… | ☐ |
+| `R-3EE78901` | Mesh target, map pieces | 0.20 of the source triangles of the whole mesh (all its material ranges welded by position into one soup, then split back), reached by the protected simplifier where its rules allow (lowpoly-shapes-1218; B1 used Godot's meshoptimizer levels) (fraction) | kind: ours; notes: provisional | ours (B0 spike: 17.5 % on Manufactorum, 22 % on Prison Yard) | Mesh target, map pieces: compare with SM1 by feel or video. Ours: 0.20 of the source triangles of the whole mesh (all its material… | ☐ |
 | `R-450789C9` | Mesh target, skinned | 0.35 of the source triangles (characters, armour pieces, weapons on the rig: silhouettes and class shapes stay) (fraction) | kind: ours; notes: provisional | ours (B0 spike) | Mesh target, skinned: compare with SM1 by feel or video. Ours: 0.35 of the source triangles (characters, armour pieces, weapons on… | ☐ |
-| `R-F21337E2` | Mesh error cap | a simplifier level is taken only while its error (meshoptimizer's own measure mixing position and normal error, scaled to the mesh by Godot: the `ImporterMesh` LOD size) is at most 0.5 (map) or 0.25 (skinned) of the mesh's largest box side; when no level… (fraction) | kind: ours; notes: provisional | ours | Mesh error cap: compare with SM1 by feel or video. Ours: a simplifier level is taken only while its error (meshoptimizer's own… | ☐ |
+| `R-30197523` | Mesh simplifier (lowpoly-shapes-1218) | our own vertex-subset simplifier: quadric error metrics (Garland and Heckbert 1997) ordering half-edge collapses (each kept vertex is a source vertex: skin weights, colours and UVs stay its own), cheapest first, until the target; it keeps the topology (link… (rule) | kind: ours; notes: provisional | ours (method published; code ours) | Mesh simplifier (lowpoly-shapes-1218): compare with SM1 by feel or video. Ours: our own vertex-subset simplifier: quadric error metrics (Garland and… | ☐ |
+| `R-B1EAD5F4` | Shape protection | feature edges: the open boundary (one triangle), seams between material ranges and long creases (the two triangles' normals more than 40 degrees apart and the edge at least 4 shape tolerances long: at most 0.6 m on map pieces and at most 0.16 m on characters… (degrees) | kind: ours; notes: provisional | ours (owner 2026-12-18: "ensure all examples of this are removed"; card "Protect shapes") | Shape protection: compare with SM1 with an overlaid screenshot taken from the same position. Ours: feature edges: the open boundary (one triangle), seams between… | ☐ |
+| `R-F21337E2` | Mesh error cap | a collapse is taken only while its bound on the surface's movement stays at most 0.01 of the mesh's largest box side and at most 0.06 m (map) / 0.02 m (skinned) in mesh units (metres): the removed vertex's distance from the new triangles and the largest… (fraction, m) | kind: ours; notes: provisional | ours | Mesh error cap: compare with SM1 by feel or video. Ours: a collapse is taken only while its bound on the surface's movement… | ☐ |
+| `R-68C7C3E9` | Shape check | every simplified mesh against its source, both ways (nearest point on any triangle of the other side); tolerance 0.02 of the largest box side, at most 0.15 m (map) / 0.04 m (skinned). Sampled each way: every vertex; no sample in a triangle both sides have… (fraction, m) | kind: ours; notes: provisional | ours (brief lowpoly-shapes-1218 v1: tolerance an "ours" value) | Shape check: compare with SM1 by feel or video. Ours: every simplified mesh against its source, both ways (nearest point on… | ☐ |
+| `R-920A75D6` | Per-mesh fallback | a mesh that fails the shape check is simplified again at the next target, map pieces 0.20, 0.35, 0.55, 0.80, skinned 0.35, 0.55, 0.80 of their triangles (a step whose target the last result never got down to is skipped: it would make the same mesh), and after… (fraction) | kind: ours; notes: provisional | ours (owner card "Shapes win, report cost") | Per-mesh fallback: compare with SM1 by feel or video. Ours: a mesh that fails the shape check is simplified again at the next… | ☐ |
 | `R-96981C99` | Meshes kept exact | under 12 triangles, any alpha cut-out surface (grates, fences: their see-through pattern follows the UVs), blend shapes; meshes with no lit material the look knows (effects, beams, the laser sight, vista cards, the sky) are not touched at all (triangles) | kind: ours; notes: provisional | ours (B0 defect: grates drew opaque) | Meshes kept exact: compare with SM1 by feel or video. Ours: under 12 triangles, any alpha cut-out surface (grates, fences: their… | ☐ |
 | `R-98675862` | Flat colours | one colour per material: the diffuse texture's mean over its smallest mip of at least 4 x 4 texels, times the vertex tint where the source multiplies by it; a map material's second layer by the vertex alpha; faceted Lambert shading (normals from screen… (colour) | kind: ours; notes: provisional | ours | Flat colours: compare with SM1 by feel or video. Ours: one colour per material: the diffuse texture's mean over its smallest… | ☐ |
 | `R-D308EEFA` | Brighter flat colours | each flat colour (after the vertex tint) x 1.6 + 0.04, clamped to 1; paint colours x 1.15 (factor) | kind: ours; notes: provisional | owner card 2026-12-14 ("Brighter flat colours"); values ours | Brighter flat colours: compare with SM1 by feel or video. Ours: each flat colour (after the vertex tint) x 1.6 + 0.04, clamped to 1… | ☐ |
 | `R-999F9347` | Ambient fill | every flat face emits 0.22 of its own colour, so no wall or player in shade reads near-black; still flat, no lighting effect (share) | kind: ours; notes: provisional | owner card 2026-12-14 (lead reading: "brighter flat colours plus a cheap ambient fill"); value ours | Ambient fill: compare with SM1 by feel or video. Ours: every flat face emits 0.22 of its own colour, so no wall or player in… | ☐ |
-| `R-CF077CAE` | Players' colours | each painted piece in the player's own primary, secondary and tertiary colours, weighted by its paint mask read at mip 3 (zones as flat patches; emblems, dirt, lenses and fine detail gone) (mip level) | kind: ours; notes: provisional | owner card 2026-12-13 ("Own paint flat"); mip ours | Players' colours: compare with SM1 by feel or video. Ours: each painted piece in the player's own primary, secondary and… | ☐ |
+| `R-CF077CAE` | Players' colours | under the look each painted character piece reads in the player's own primary only (no secondary or tertiary trim): each vertex of the (simplified) piece votes painted when its paint mask R + G + B at the vertex's own UV, read at mip 4, is at least 0.5; the… (mip level, mask sum) | kind: ours; notes: provisional | owner card 2026-12-13 (`Own paint flat`); owner card 2026-12-19 (`Primary only, no trim`); mip and threshold ours | Players' colours: compare with SM1 by feel or video. Ours: under the look each painted character piece reads in the player's own… | ☐ |
+| `R-EDFFEA14` | Players' unpainted colour | a painted piece's unpainted parts (metal, gold, cloth, skin) in one flat colour: the diffuse's mean over the texels its paint mask leaves unpainted and its mesh's UVs use, diffuse and mask each read from their smallest mip of at least 16 x 16 and box-averaged… (colour) | kind: ours; notes: provisional | owner card 2026-12-19 (`unpainted parts keep their own texture colour`); method ours | Players' unpainted colour: compare with SM1 by feel or video. Ours: a painted piece's unpainted parts (metal, gold, cloth, skin) in one… | ☐ |
 | `R-3BD5D880` | Lighting off | shadows (sun, lamps, every mesh), SSAO, SSIL, SSR, glow, SDFGI and volumetric fog off; the volumetric ground smog volume hidden; the effects' pooled lights (muzzle flashes, blasts) off; the data's depth fog kept (switch) | kind: ours; notes: provisional | owner ("drop what costs most even if visibility changes") | Lighting off: compare with SM1 by feel or video. Ours: shadows (sun, lamps, every mesh), SSAO, SSIL, SSR, glow, SDFGI and… | ☐ |
 | `R-9CEDE02A` | Placed lamps | kept, without shadows or volumetric glow, at full strength to 24 m from the camera and faded out over the next 8 m (Godot's light distance fade: a lamp past 32 m costs nothing); interiors lit by lamps are not black (B0 defect) (m) | kind: ours; notes: provisional | ours | Placed lamps: compare with SM1 by measuring on a flat spot of the same map. Ours: kept, without shadows or volumetric glow, at full strength to 24 m… | ☐ |
 | `R-6C8EE467` | Effects kept | every effect whose name holds a whole word of: grenade(s), frag, explosion, explode, blast, detonation, pickup, capture, seize, beam, flamer, flame, melta, krak (the smoke grenade's cloud as part of its grenade); a charging glow (`*innate*` or `*idle*` with… (name words) | kind: ours; notes: provisional | brief (gameplay essentials), owner ("Keep hit sparks") | Effects kept: compare with SM1 by feel or video. Ours: every effect whose name holds a whole word of: grenade(s), frag… | ☐ |

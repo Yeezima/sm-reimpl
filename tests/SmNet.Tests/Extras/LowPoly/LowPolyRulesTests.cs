@@ -166,19 +166,17 @@ public sealed class LowPolyRulesTests
     }
 
     [Fact]
-    public void The_level_pick_takes_the_coarsest_within_the_error_cap_and_stops_at_the_target()
+    public void The_simplifier_cap_lies_inside_the_shape_tolerance_and_both_stop_at_their_metre_caps()
     {
-        (int, float)[] levels = [(6000, 0.01f), (3000, 0.05f), (1500, 0.2f), (700, 0.9f), (300, 4f)];
-        Assert.Equal(2, LowPolyRules.PickLevel(levels, targetIndices: 600, maxError: 0.25f));   // the error cap holds it at 1500
-        Assert.Equal(1, LowPolyRules.PickLevel(levels, targetIndices: 3000, maxError: 0.25f));  // the first at the target
-        Assert.Equal(4, LowPolyRules.PickLevel(levels, targetIndices: 300, maxError: 10f));
-        Assert.Equal(-1, LowPolyRules.PickLevel(levels, targetIndices: 300, maxError: 0.001f)); // none fits: the source stays
-        Assert.Equal(-1, LowPolyRules.PickLevel([], 300, 1f));
-        Assert.Equal(-1, LowPolyRules.PickLevel([(0, 0f), (2, 0f)], 300, 1f));                // empty levels are skipped
-        Assert.Equal(1, LowPolyRules.PickLevel([(900, float.NaN), (600, 0.1f)], 600, 1f));     // a level with no error figure is skipped
-        Assert.True(LowPolyRules.SkinnedMaxRelativeError < LowPolyRules.MapMaxRelativeError);
-        Assert.Equal(75f, LowPolyRules.MaxError(150f, skinned: false), 3);   // a map piece 150 m across may carry an error figure up to 75
-        Assert.Equal(0.5f, LowPolyRules.MaxError(2f, skinned: true), 3);
-        Assert.Equal(0f, LowPolyRules.MaxError(-1f, skinned: false));
+        // lowpoly-shapes-1218: the error cap and the check's tolerance replace B1's level pick (meshoptimizer's levels and half the box side)
+        Assert.Equal(0.06f, LowPolyRules.SimplifyMaxError(150f, skinned: false), 4);   // a map piece 150 m across: the metre cap
+        Assert.Equal(0.15f, LowPolyRules.ShapeTolerance(150f, skinned: false), 4);
+        Assert.Equal(0.02f, LowPolyRules.SimplifyMaxError(2f, skinned: true), 4);      // a character piece 2 m tall: 1 % of it
+        Assert.Equal(0.04f, LowPolyRules.ShapeTolerance(2f, skinned: true), 4);
+        Assert.Equal(0.002f, LowPolyRules.SimplifyMaxError(0.2f, skinned: false), 5);  // a small piece: its share
+        Assert.Equal(0f, LowPolyRules.SimplifyMaxError(-1f, skinned: false));
+        foreach (float e in new[] { 0.1f, 1f, 5f, 20f, 300f })
+            foreach (bool skinned in new[] { false, true })
+                Assert.True(LowPolyRules.SimplifyMaxError(e, skinned) < LowPolyRules.ShapeTolerance(e, skinned));
     }
 }

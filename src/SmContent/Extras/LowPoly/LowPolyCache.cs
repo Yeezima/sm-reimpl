@@ -43,12 +43,15 @@ public static class LowPolyCache
     /// <summary>The file of a key in <paramref name="folder"/>.</summary>
     public static string PathOf(string folder, string key) => Path.Combine(folder, $"{key}-v{LowPolyRules.AlgorithmVersion}.bin");
 
-    /// <summary>The result as bytes (magic, version, surface count, then per surface: extras count, extras as surface and vertex, index count, indices).</summary>
-    public static byte[] Encode(IReadOnlyList<LowPolySurfaceOut> surfaces)
+    /// <summary>
+    /// The result as bytes (magic, version, the fallback step that made it (lowpoly-shapes-1218: <see cref="LowPolyReduction.Step"/>, so a cached map still counts
+    /// its steps), surface count, then per surface: extras count, extras as surface and vertex, index count, indices).
+    /// </summary>
+    public static byte[] Encode(IReadOnlyList<LowPolySurfaceOut> surfaces, int step = 0)
     {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
-        w.Write(Magic); w.Write(LowPolyRules.AlgorithmVersion); w.Write(surfaces.Count);
+        w.Write(Magic); w.Write(LowPolyRules.AlgorithmVersion); w.Write(step); w.Write(surfaces.Count);
         foreach (var s in surfaces)
         {
             w.Write(s.Extra.Length);
@@ -64,12 +67,18 @@ public static class LowPolyCache
     /// Reads <see cref="Encode"/>'s bytes, checked against the source's surfaces (<paramref name="vertexCounts"/>: each surface's own vertex count): every
     /// extra names a real vertex, every index lies inside its surface's vertices and extras, and nothing is left over. Null for anything else.
     /// </summary>
-    public static LowPolySurfaceOut[]? Decode(byte[] bytes, IReadOnlyList<int> vertexCounts)
+    public static LowPolySurfaceOut[]? Decode(byte[] bytes, IReadOnlyList<int> vertexCounts) => Decode(bytes, vertexCounts, out _);
+
+    /// <summary><see cref="Decode(byte[], IReadOnlyList{int})"/>, with the fallback step stored beside the result.</summary>
+    public static LowPolySurfaceOut[]? Decode(byte[] bytes, IReadOnlyList<int> vertexCounts, out int step)
     {
+        step = 0;
         try
         {
             using var r = new BinaryReader(new MemoryStream(bytes));
             if (r.ReadUInt32() != Magic || r.ReadInt32() != LowPolyRules.AlgorithmVersion) return null;
+            step = r.ReadInt32();
+            if (step < 0 || step > 64) return null;
             int n = r.ReadInt32();
             if (n != vertexCounts.Count || n < 0 || n > MaxSurfaces) return null;
             var result = new LowPolySurfaceOut[n];
@@ -123,28 +132,75 @@ public static class LowPolyCache
         return null;
     }
 
-    /// <summary>Reads a cached result (null: a miss, a damaged file or a mismatch).</summary>
-    public static LowPolySurfaceOut[]? TryRead(string folder, string key, IReadOnlyList<int> vertexCounts)
+    /// <summary>Whether <paramref name="path"/> is <paramref name="folder"/> or lies inside it (false when either is blank or not a usable path).</summary>
+    public static bool Inside(string path, string? folder)
     {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder)) return false;
+        try
+        {
+            string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            return full.Equals(root, StringComparison.OrdinalIgnoreCase) || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException) { return false; }
+    }
+
+    /// <summary>
+    /// Deletes the cache files of other algorithm versions in <paramref name="folder"/> (review 1, R12: a version change made them misses for good). Only
+    /// files named as <see cref="PathOf"/> names them (16 hex digits, <c>-v</c>, a number, <c>.bin</c>) are touched. Returns how many went.
+    /// </summary>
+    public static int RemoveOldVersions(string folder)
+    {
+        int removed = 0;
+        try
+        {
+            if (!Directory.Exists(folder)) return 0;
+            foreach (var path in Directory.EnumerateFiles(folder, "*-v*.bin"))
+            {
+                string name = Path.GetFileNameWithoutExtension(path);
+                int dash = name.IndexOf("-v", StringComparison.Ordinal);
+                if (dash != 16 || !IsHex(name.AsSpan(0, 16)) || !int.TryParse(name.AsSpan(dash + 2), System.Globalization.NumberStyles.None, null, out int version)) continue;
+                if (version == LowPolyRules.AlgorithmVersion) continue;
+                try { File.Delete(path); removed++; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        return removed;
+
+        static bool IsHex(ReadOnlySpan<char> s)
+        {
+            foreach (char c in s) if (!char.IsAsciiHexDigitLower(c) && !char.IsDigit(c)) return false;
+            return true;
+        }
+    }
+
+    /// <summary>Reads a cached result (null: a miss, a damaged file or a mismatch).</summary>
+    public static LowPolySurfaceOut[]? TryRead(string folder, string key, IReadOnlyList<int> vertexCounts) => TryRead(folder, key, vertexCounts, out _);
+
+    /// <summary>Reads a cached result and its fallback step.</summary>
+    public static LowPolySurfaceOut[]? TryRead(string folder, string key, IReadOnlyList<int> vertexCounts, out int step)
+    {
+        step = 0;
         try
         {
             string path = PathOf(folder, key);
             if (!File.Exists(path)) return null;
             var info = new FileInfo(path);
             if (info.Length > 256L * 1024 * 1024) return null;
-            return Decode(File.ReadAllBytes(path), vertexCounts);
+            return Decode(File.ReadAllBytes(path), vertexCounts, out step);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }
     }
 
     /// <summary>Writes a result (a temporary file moved into place: a reader never sees half a file); false when it could not be written.</summary>
-    public static bool TryWrite(string folder, string key, IReadOnlyList<LowPolySurfaceOut> surfaces)
+    public static bool TryWrite(string folder, string key, IReadOnlyList<LowPolySurfaceOut> surfaces, int step = 0)
     {
         try
         {
             Directory.CreateDirectory(folder);
             string path = PathOf(folder, key), tmp = path + $".{Environment.ProcessId}.tmp";
-            File.WriteAllBytes(tmp, Encode(surfaces));
+            File.WriteAllBytes(tmp, Encode(surfaces, step));
             File.Move(tmp, path, overwrite: true);
             return true;
         }

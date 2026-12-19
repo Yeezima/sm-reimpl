@@ -8,7 +8,7 @@ namespace SmContent.Extras.LowPoly;
 public enum LowPolyParts
 {
     None = 0,
-    /// <summary>Simplified meshes (Godot's meshoptimizer through <c>ImporterMesh.GenerateLods</c>, cached).</summary>
+    /// <summary>Simplified meshes (the protected simplifier, <see cref="LowPolySimplifier"/>, with the shape check and its fallback; cached).</summary>
     Mesh = 1,
     /// <summary>Flat colours: one colour per material (the texture's mean), players flat in their own paint colours.</summary>
     Flat = 2,
@@ -40,40 +40,58 @@ public static class LowPolyRules
     public const float SkinnedTargetRatio = 0.35f;
 
     /// <summary>
-    /// The largest simplifier error a level may carry, as a fraction of the mesh's largest box side (meshoptimizer's own error measure, which mixes position and
-    /// normal error, scaled to the mesh by Godot): a coarser level is not taken even when the triangle target is not met. It stops only the collapsed levels
-    /// (a wall reduced to a sliver). B1's tries: an absolute cap of 0.25 m held 190 of 197 Waste Management meshes at their source; 0.2 of the box side still held Prison Yard's map at 60 % of its triangles (spike B0, no cap: 22 %).
+    /// lowpoly-shapes-1218 T1: the triangle targets the per-mesh fallback tries in turn (fractions of the source triangles); a mesh whose result fails the shape
+    /// check at every one is drawn with its exact source triangles (flat colours kept). The first is the B1 target.
     /// </summary>
-    public const float MapMaxRelativeError = 0.5f;
-
-    /// <summary>The cap for skinned meshes (characters, weapons on the rig), a fraction of the largest box side.</summary>
-    public const float SkinnedMaxRelativeError = 0.25f;
-
-    /// <summary>The error cap of a mesh whose largest box side is <paramref name="extent"/>.</summary>
-    public static float MaxError(float extent, bool skinned) => Math.Max(0f, extent) * (skinned ? SkinnedMaxRelativeError : MapMaxRelativeError);
+    public static float[] StepRatios(bool skinned) => skinned ? [SkinnedTargetRatio, 0.55f, 0.8f] : [MapTargetRatio, 0.35f, 0.55f, 0.8f];
 
     /// <summary>
-    /// Which of the simplifier's levels to draw: given each level's index count and error (finest first, coarser after), the coarsest level whose error is
-    /// within <paramref name="maxError"/>, stopping at the first one at or under <paramref name="targetIndices"/>; -1 = none fits (keep the source).
+    /// The crease angle (degrees between the normals of an edge's two triangles): a sharper edge is a corner of the shape, and the simplifier keeps it (its vertices
+    /// slide only along the edge where it runs straight). A 16-sided cylinder (22.5 degrees) still reduces; a box's 90 degree edges and an 8-sided one's 45 stay.
     /// </summary>
-    public static int PickLevel(IReadOnlyList<(int Indices, float Error)> levels, int targetIndices, float maxError)
-    {
-        int best = -1;
-        for (int l = 0; l < levels.Count; l++)
-        {
-            var (indices, error) = levels[l];
-            if (indices < 3 || !(error <= maxError)) continue;
-            best = l;
-            if (indices <= targetIndices) break;
-        }
-        return best;
-    }
+    public const float CreaseDegrees = 40f;
+
+    /// <summary>
+    /// A crease is locked as a feature line only when its edge is at least this many shape tolerances long (<see cref="ShapeTolerance"/>, 0.02 of the box
+    /// side up to its metre cap: so at most 0.6 m on map pieces and at most 0.16 m on characters, less on smaller pieces, 0.24 m on a 3 m piece): the shape's structural edges (doorways, arches, pillars, walls) stay exact, while the short creases of bolts, bevels and panel lips
+    /// may go within the error bound. Measured on Station Tertius's pieces (mp_dlc1_map2): locking every crease kept 90 % of the triangles, as most of their
+    /// edges are creases.
+    /// </summary>
+    public const float CreaseMinTolerances = 4f;
+
+    /// <summary>The shortest crease edge locked as a feature line, for a mesh whose largest box side is <paramref name="extent"/>.</summary>
+    public static float CreaseMinLength(float extent, bool skinned) => CreaseMinTolerances * ShapeTolerance(extent, skinned);
+
+    /// <summary>
+    /// The simplifier's error cap, a fraction of the mesh's largest box side: each collapse's bound on how far the surface moves, both ways (the removed vertex
+    /// from the new triangles, the new triangles' centres and edge middles from the old ones), added up over the collapses that made a triangle.
+    /// </summary>
+    public const float SimplifyRelativeError = 0.01f;
+
+    /// <summary>The simplifier's error cap in metres (mesh units), map pieces / skinned pieces: big map pieces stay within this whatever their size.</summary>
+    public const float MapSimplifyErrorMax = 0.06f, SkinnedSimplifyErrorMax = 0.02f;
+
+    /// <summary>
+    /// The shape check's tolerance (lowpoly-shapes-1218 T1, ours): the simplified surface may lie no further than this from the source and the source no further
+    /// than this from the simplified surface (both ways, sampled); a fraction of the largest box side, at most <see cref="MapShapeToleranceMax"/> /
+    /// <see cref="SkinnedShapeToleranceMax"/> metres. A sheet across an opening wider than 5 tolerances, 0.75 m at the map cap (<see cref="LowPolyShapeCheck.SampleSpacing"/>), and a corner moved by more than this fail.
+    /// </summary>
+    public const float ShapeRelativeTolerance = 0.02f;
+
+    /// <summary>The shape check's largest tolerance in metres (mesh units), map pieces / skinned pieces.</summary>
+    public const float MapShapeToleranceMax = 0.15f, SkinnedShapeToleranceMax = 0.04f;
+
+    /// <summary>The simplifier's error cap for a mesh whose largest box side is <paramref name="extent"/>.</summary>
+    public static float SimplifyMaxError(float extent, bool skinned) => MathF.Min(Math.Max(0f, extent) * SimplifyRelativeError, skinned ? SkinnedSimplifyErrorMax : MapSimplifyErrorMax);
+
+    /// <summary>The shape check's tolerance for a mesh whose largest box side is <paramref name="extent"/>.</summary>
+    public static float ShapeTolerance(float extent, bool skinned) => MathF.Min(Math.Max(0f, extent) * ShapeRelativeTolerance, skinned ? SkinnedShapeToleranceMax : MapShapeToleranceMax);
 
     /// <summary>A surface set with fewer triangles than this is not simplified (a few quads gain nothing and lose their shape).</summary>
     public const int MinTriangles = 12;
 
-    /// <summary>The cache format and algorithm version (part of every cache key: a change of the rules makes old entries misses, never wrong meshes).</summary>
-    public const int AlgorithmVersion = 6;
+    /// <summary>The cache format and algorithm version (part of every cache key: a change of the rules makes old entries misses, never wrong meshes). 8 since lowpoly-shapes-1218 review 2 (N1): review 1's R4 changed the shape check's pass rule; `LowPolyShapeTests` pins this version with a fingerprint of the results.</summary>
+    public const int AlgorithmVersion = 8;
 
     /// <summary>Placed lamps under the low-poly look: full strength up to this camera distance (m), then fading out (spike B0 defect: lamp-lit interiors went black with every lamp off).</summary>
     public const float LampFadeBegin = 24f;
@@ -99,13 +117,13 @@ public static class LowPolyRules
     /// <summary>The emissive map's mip level the flat material reads (lamp fixtures, signs and screens keep their glow as coarse patches).</summary>
     public const float EmissionMip = 2f;
 
-    /// <summary>The paint mask's mip level the flat character material reads (a coarse mip: paint zones as flat patches, fine detail and emblems gone).</summary>
-    public const float PaintMaskMip = 3f;
-
     /// <summary>The surfaces of one mesh are simplified only when it has enough triangles, no blend shapes and no alpha cut-out surface (a grate's see-through pattern follows its UVs: kept exact).</summary>
     public static bool Simplifies(int triangles, bool anyCutOut, bool blendShapes) => triangles >= MinTriangles && !anyCutOut && !blendShapes;
 
-    /// <summary>The walkway corner's thin rails break into detached triangles in the simplified mesh. Keep the authored geometry and allow flat materials.</summary>
+    /// <summary>
+    /// The walkway corner's thin rails broke into detached triangles under B1's simplifier: kept at the authored geometry with flat materials. Since lowpoly-shapes-1218
+    /// the shape check covers this case in general; the audit (<c>--low-poly-audit</c>) reports what the protected path makes of the rail, so the special case can go.
+    /// </summary>
     public static bool KeepsAuthoredMapMesh(string sourceMap, string meshName, int block) =>
         block == 0 && string.Equals(sourceMap, "mp_dlc1_map2", StringComparison.OrdinalIgnoreCase)
         && string.Equals(meshName, "mp_TallRail_90corner", StringComparison.OrdinalIgnoreCase);
