@@ -15,8 +15,8 @@ public sealed partial record ServerOptions
 /// <summary>
 /// tuning-panel (protocol 101; brief tuning-panel v1, owner card 2026-12-19; ours, a test aid): the live tuning set, edited from the tuning panel, on the F8 cancel editor's terms. Same gate
 /// (<see cref="DevToolsGate"/>: <c>--dev-tools</c>, a loopback bind, a loopback requester; never a bot or a spectator), its own rate (a burst for an import, then a steady rate). An edit swaps the
-/// world's config for <see cref="TuningApply.Apply"/>(join config, set) between ticks (<see cref="World.DevSetTuning"/>), so the next tick plays it, and goes to every loopback player and bot so their
-/// prediction plays the same; a once-a-second beacon of the set's hash lets a client that missed it (or joined later) ask again. The handshake checks a Hello against the join config, so an edit never
+/// world's config for <see cref="TuningApply.Apply"/>(join config, set) between ticks (<see cref="World.DevSetTuning"/>), so the next tick plays it, and goes to every loopback player, bot and
+/// spectator so their prediction (a spectator's view and TUNED badge) plays the same (M2, review N3: a spectator is sent the set but still never edits it); a once-a-second beacon of the set's hash lets a client that missed it (or joined later) ask again. The handshake checks a Hello against the join config, so an edit never
 /// refuses a joiner. Musou Mode and Warfront refuse every edit and get no beacon. A server without the tools reads nothing and sends nothing here.
 /// </summary>
 public sealed partial class GameServer
@@ -97,11 +97,11 @@ public sealed partial class GameServer
         SendDevStates();
     }
 
-    /// <summary>A client asks for the set (its hash differs from the beacon's). A bot may ask (it plays by the set); a spectator is sent none. Rate-limited with the edits.</summary>
+    /// <summary>A client asks for the set (its hash differs from the beacon's). A bot and a spectator may ask (they play and show the set; M2, review N3). Rate-limited with the edits.</summary>
     void OnTuneSyncRequest(int connection, Peer peer)
     {
         peer.LastHeard = _clock.Now;
-        if (!TuningOn || peer.Spectator || !DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) return;
+        if (!TuningOn || !DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) return;
         if (!TakeTune(peer)) return;
         SendTuneSync(connection);
     }
@@ -113,7 +113,7 @@ public sealed partial class GameServer
         return peer.TuneEdits.TryTake(real);
     }
 
-    /// <summary>After any change of the set: the set to every loopback player and bot, and to the carry-over file.</summary>
+    /// <summary>After any change of the set: the set to every loopback player, bot and spectator, and to the carry-over file.</summary>
     void TuningChanged()
     {
         _devDirty = true;
@@ -122,7 +122,7 @@ public sealed partial class GameServer
         WriteTuningCarry();
     }
 
-    /// <summary>Sends the set (in chunks) to one connection, or to every loopback player and bot (null). Never to a spectator.</summary>
+    /// <summary>Sends the set (in chunks) to one connection, or to every loopback player, bot and spectator (null; a spectator since M2, review N3: read-only, it never edits).</summary>
     void SendTuneSync(int? only)
     {
         if (!TuningOn) return;
@@ -131,19 +131,19 @@ public sealed partial class GameServer
         var packets = chunks.Select(Protocol.Write).ToList();
         foreach (var (connection, peer) in _peers)
         {
-            if (peer.Spectator || (only is { } o && o != connection) || !DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) continue;
+            if ((only is { } o && o != connection) || !DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) continue;
             foreach (var p in packets) _transport.Send(connection, p);
         }
     }
 
-    /// <summary>Once a second to every loopback player and bot: the set's hash, so a client with another one asks for it (<see cref="DevCommandKind.TuneSync"/>). Nothing in Musou Mode or Warfront.</summary>
+    /// <summary>Once a second to every loopback player, bot and spectator: the set's hash, so a client with another one asks for it (<see cref="DevCommandKind.TuneSync"/>). Nothing in Musou Mode or Warfront.</summary>
     void TuneBeaconTick()
     {
         if (_clock.Now < _nextTuneBeacon || !TuningOn) return;
         _nextTuneBeacon = _clock.Now + TimeSpan.FromSeconds(1);
         var packet = Protocol.Write(new DevTuneSync(LiveTuning.Hash, 0, 0, []));
         foreach (var (connection, peer) in _peers)
-            if (!peer.Spectator && DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) _transport.Send(connection, packet);
+            if (DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) _transport.Send(connection, packet);
     }
 
     /// <summary>Writes the set to <see cref="ServerOptions.TuningCarryFile"/> (changes only, by key), so the supervisor's next match starts with it. A failure is logged and play goes on.</summary>

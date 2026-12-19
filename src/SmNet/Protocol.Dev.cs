@@ -99,7 +99,8 @@ public static class DevSpectatorRules
     /// <summary>True for a request a spectator may make (an allow-list: a kind added later stays a player's until it is listed here).</summary>
     public static bool SpectatorMay(DevCommandKind kind) => kind is DevCommandKind.SetFlag or DevCommandKind.AddBot or DevCommandKind.RemoveBot or DevCommandKind.EndMatch
         or DevCommandKind.RestartMatch or DevCommandKind.SkipMatch or DevCommandKind.KillBots or DevCommandKind.SetTimeScale or DevCommandKind.SetBotAccuracy or DevCommandKind.SetBotDamage
-        or DevCommandKind.SetBotRange or DevCommandKind.PickMap or DevCommandKind.PickMapFile or DevCommandKind.PickMode or DevCommandKind.KickBots or DevCommandKind.KickBot;
+        or DevCommandKind.SetBotRange or DevCommandKind.PickMap or DevCommandKind.PickMapFile or DevCommandKind.PickMode or DevCommandKind.KickBots or DevCommandKind.KickBot
+        or DevCommandKind.TuneSync;   // tuning-panel M2 (review N3): a spectator asks for the tuning set it shows (read-only; the server never takes its edits)
 
     /// <summary>True for a request that acts on the requester's own body (god mode, kill me, teleport): never a spectator's.</summary>
     public static bool OwnBody(DevCommandKind kind) => kind is DevCommandKind.SetGod or DevCommandKind.KillMe or DevCommandKind.Teleport;

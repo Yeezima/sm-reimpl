@@ -67,6 +67,7 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
             config = config with { MeleeLungeScale = OwnerLungeScale, WeaponSwitchTime = config.WeaponSwitchTime * OwnerSwitchScale };
         if (ownerFeel)   // sim/lock-reach (owner, 2026-11-06): the lock-on's lunge 30 % shorter (an estimate, owner's request)
             config = config with { MeleeLock = config.MeleeLock with { LungeReach = OwnerLockLungeReach, StepFront = OldInstantStep ? 0f : OwnerInstantStep } };
+        var dataValues = (classes?.OwnerData ?? TuneDataValues.None).WithThrow(ownerFeel ? config.ThrowRelease : null, ownerFeel ? config.ThrowDuration : null);   // tuning-panel M2: the SM1 data marker
         if (ownerFeel)   // feel/grenades-quickdraw (the owner, 2026-11-06): the quickdraw switch and the quicker throw that frees the player at the release (estimates)
             config = config with
             {
@@ -75,6 +76,7 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
             };
         if (ownerFeel && !OldSprintRamp)   // sprint-ramp-1213 (the owner, 2026-12-13): the sprint climbs on to 1.5x over about 2 s (off in Musou Mode alone: SprintRamp.Active)
             config = config with { SprintRamp = SprintRampSpec.Owner };
+        config = config with { DataValues = dataValues };   // not hashed, equal across configs (TuneDataValues)
         return new GameplayTuning(config, $"{BlueprintPackage}: {MarineBlueprint}", placeholders, notes) { Melee = melee, Classes = classes };
     }
 

@@ -4,7 +4,7 @@ namespace SmSim;
 /// tuning-panel (brief tuning-panel v1; architect notes section 3.1): the table of every tunable value, as <see cref="RuleCatalog"/> is for host rules. The panel lists it, the override
 /// layer (<see cref="TuningApply"/>) applies a <see cref="TuningSet"/> by it, the export file (<see cref="TuningFile"/>) names its rows by key and the wire by id.
 /// <para>
-/// M1 rows: Body &amp; regen (the marine's health, armour and their regeneration: the <see cref="SimConfig"/> fields a class without a body of its own plays) and the Scoring tab's read-only
+/// M2 adds the Weapons tab and the Equipment tab's Classic rows (<c>TuneCatalog.Weapons.cs</c>, <c>TuneCatalog.Equipment.cs</c>). M1 rows: Body &amp; regen (the marine's health, armour and their regeneration: the <see cref="SimConfig"/> fields a class without a body of its own plays) and the Scoring tab's read-only
 /// mirrors of the host rules that set the same values (respawn time, score and time limits, Seize capture and neutralise times, countdown, players per side). M2 and M3 add their tabs' rows
 /// with new ids. Added-content rows come only from <c>Extras/Tuning/</c> through <see cref="ExtrasTuneRows"/>, with ids from <see cref="ExtrasFirstId"/>.
 /// </para>
@@ -179,5 +179,8 @@ public sealed partial class TuneCatalog
         Mirror(105, "neutralise_time", RuleId.NeutraliseTime, "Seize neutralise time", "s", c => c.Rules.NeutraliseSeconds),
         Mirror(106, "countdown", RuleId.Countdown, "Match countdown", "s", c => c.Rules.CountdownSeconds),
         Mirror(107, "players_per_side", RuleId.PlayersPerSide, "Players per side", "players", c => c.Rules.PlayersPerSide),
+        // ---- Weapons (ids 200..599; TuneCatalog.Weapons.cs) and Equipment (ids 600..699; TuneCatalog.Equipment.cs), M2 ----
+        .. WeaponRows(),
+        .. EquipmentRows(),
     ];
 }
