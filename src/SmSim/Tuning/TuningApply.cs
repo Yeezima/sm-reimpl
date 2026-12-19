@@ -3,6 +3,9 @@ namespace SmSim;
 /// <summary>An entry that was not applied and why (<see cref="TuneRefusal"/>).</summary>
 public readonly record struct TuneRefused(TuneEntry Entry, TuneRefusal Reason);
 
+/// <summary>What an edit of the set in force gave (<see cref="TuningApply.ResolveEdit"/>): the result and every slot the edit did not get, with why (an entry with a NaN value: a refused reset).</summary>
+public sealed record EditResult(TuningResult Result, IReadOnlyList<TuneRefused> Dropped);
+
 /// <summary>
 /// What applying a set gave: the effective config, the entries in force (refused ones and ones equal to the config's value left out: the set a beacon hashes and an export writes) and the
 /// refused entries with their reasons.
@@ -47,6 +50,7 @@ public static class TuningApply
         if (row.ReadOnly) return TuneRefusal.ReadOnly;
         if (row.Loaded is { } loaded && !loaded(join)) return TuneRefusal.NotLoaded;
         if (!TuneCatalog.TryNames(row, join, e.Target, e.Variant, out _, out _)) return TuneRefusal.UnknownTarget;
+        if (row.IsList && !row.Applies(join, e.Target)) return TuneRefusal.UnknownTarget;   // tuning-panel M2: the target has no such field (heat on a gun without heat)
         float v = e.Value;
         if (!float.IsFinite(v)) return TuneRefusal.NotFinite;
         if (v < row.Min || v > row.Max) return TuneRefusal.OutOfRange;
@@ -89,6 +93,64 @@ public static class TuningApply
         refused.Sort((a, b) => TuneEntry.Compare(a.Entry, b.Entry));
         return new TuningResult(config, TuningSet.FromEntries(candidates.Select(x => x.Entry)), refused);
     }
+
+    /// <summary>
+    /// tuning-panel M2 (review P3): an edit of the set in force. <paramref name="wanted"/> is <paramref name="live"/> with the edit's slots (<paramref name="edited"/>) changed or reset. A refused new
+    /// value never takes an earlier entry with it: a refused edited slot keeps its value in force (its live entry), and an edited slot whose new value (or reset) would make an earlier, valid entry fail
+    /// its relation (fall-off start 210 and end 220 in force, then end 205) is put back to its value in force and reported as <see cref="TuneRefusal.Relational"/>; first the edited slots on the same
+    /// tab and target as the entry that would be lost, then, if that is not enough, every edited slot. <see cref="EditResult.Dropped"/> names every slot the edit did not get, each once.
+    /// </summary>
+    public static EditResult ResolveEdit(SimConfig join, TuningSet live, TuningSet wanted, IReadOnlyCollection<(ushort Row, ushort Target, byte Variant)> edited, TuneCatalog? catalog = null)
+    {
+        catalog ??= TuneCatalog.Default;
+        var editedSet = edited.ToHashSet();
+        var dropped = new Dictionary<(ushort, ushort, byte), TuneRefused>();
+        var current = wanted;
+        TuningSet Revert(TuningSet set, (ushort Row, ushort Target, byte Variant) slot) =>
+            live.TryGet(slot.Row, slot.Target, slot.Variant, out float was) ? set.With(new TuneEntry(slot.Row, slot.Target, slot.Variant, was)) : set.Reset(slot.Row, slot.Target, slot.Variant);
+        TuneEntry WantedEntry((ushort Row, ushort Target, byte Variant) slot) =>
+            wanted.TryGet(slot.Row, slot.Target, slot.Variant, out float v) ? new TuneEntry(slot.Row, slot.Target, slot.Variant, v) : new TuneEntry(slot.Row, slot.Target, slot.Variant, float.NaN);
+        bool InForce(TuningSet set, (ushort Row, ushort Target, byte Variant) slot, out float v) => set.TryGet(slot.Row, slot.Target, slot.Variant, out v);
+        for (int round = 0; ; round++)
+        {
+            var r = Resolve(join, current, catalog);
+            // a refused edited slot: its value in force stays (not the original)
+            var refusedEdited = r.Refused.Where(x => editedSet.Contains(x.Entry.Slot) && !dropped.ContainsKey(x.Entry.Slot)).ToList();
+            foreach (var x in refusedEdited) dropped[x.Entry.Slot] = x;
+            // an earlier entry (not edited) the edit would lose
+            var lost = live.Entries.Where(e => !editedSet.Contains(e.Slot) && !(InForce(r.Applied, e.Slot, out float now) && now == e.Value)).ToList();
+            var toRevert = refusedEdited.Select(x => x.Entry.Slot).Where(slot => InForce(live, slot, out _) && !(InForce(current, slot, out float c) && InForce(live, slot, out float l) && c == l)).ToList();
+            if (lost.Count > 0)
+            {
+                var near = editedSet.Where(slot => !SameAsLive(current, slot) && lost.Any(e => SameItem(catalog, e.Slot, slot))).ToList();
+                if (near.Count == 0) near = editedSet.Where(slot => !SameAsLive(current, slot)).ToList();
+                foreach (var slot in near)
+                {
+                    toRevert.Add(slot);
+                    dropped.TryAdd(slot, new TuneRefused(WantedEntry(slot), TuneRefusal.Relational));
+                }
+            }
+            toRevert = toRevert.Distinct().ToList();
+            if (toRevert.Count == 0 || round > editedSet.Count + 1)
+            {
+                foreach (var e in lost) dropped.TryAdd(e.Slot, new TuneRefused(e, r.Refused.FirstOrDefault(x => x.Entry.Slot == e.Slot).Reason is var why && why != TuneRefusal.None ? why : TuneRefusal.Relational));
+                var list = dropped.Values.ToList();
+                list.Sort((a, b) => TuneEntry.Compare(a.Entry, b.Entry));
+                return new EditResult(r, list);
+            }
+            foreach (var slot in toRevert) current = Revert(current, slot);
+        }
+
+        bool SameAsLive(TuningSet set, (ushort Row, ushort Target, byte Variant) slot)
+        {
+            bool a = set.TryGet(slot.Row, slot.Target, slot.Variant, out float x), b = live.TryGet(slot.Row, slot.Target, slot.Variant, out float y);
+            return a == b && (!a || x == y);
+        }
+    }
+
+    /// <summary>Whether two slots are of one item: rows of the same tab and the same target (a global row: the same tab).</summary>
+    static bool SameItem(TuneCatalog catalog, (ushort Row, ushort Target, byte Variant) a, (ushort Row, ushort Target, byte Variant) b) =>
+        catalog.Row(a.Row) is { } ra && catalog.Row(b.Row) is { } rb && ra.Tab == rb.Tab && a.Target == b.Target;
 
     static SimConfig Build(SimConfig join, List<(TuneEntry Entry, TuneRow Row)> entries)
     {
