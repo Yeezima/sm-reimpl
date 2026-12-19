@@ -21,7 +21,7 @@ public sealed class DevGodModeTests
     [Fact]
     public void Protocol_95_carries_the_own_god_mode_the_file_pick_flag_and_two_short_texts()
     {
-        Assert.Equal(100, Protocol.Version);   // devtools-mode-pick raised it to 96 (DevState unchanged); death screen M4 shares 96 (KillInfo); the Classic bot overhaul M0 rides 96 too (BotStatus, the scoreboard skill step)
+        Assert.Equal(101, Protocol.Version);   // devtools-mode-pick raised it to 96 (DevState unchanged); death screen M4 shares 96 (KillInfo); the Classic bot overhaul M0 rides 96 too (BotStatus, the scoreboard skill step)
         var plain = new DevState(DevToolsFlags.Invincible, 1, 2, 3, 4, DevNote.Applied, 7);
         Assert.Equal(plain, Protocol.Read(Protocol.Write(plain)));
         Assert.Equal(Protocol.DevStateBytes, Protocol.Write(plain).Length);
@@ -39,7 +39,7 @@ public sealed class DevGodModeTests
         Assert.Equal("", Assert.IsType<DevState>(Protocol.Read(Protocol.Write(plain with { NextMapFile = new string('a', 130) + ".smmap" }))).NextMapFile);
         var badSelf = Protocol.Write(plain); badSelf[Protocol.DevStateBytes - 6] = 4;   // protocol 97: the self byte, then the two text lengths, the two queue counts and the bot count
         Assert.Null(Protocol.Read(badSelf));
-        var badKind = Protocol.Write(new DevCommand(5u, DevCommandKind.PickMapFile, 0, true)); badKind[5] = (byte)DevCommandKind.KickBot + 1;   // the first unknown kind (18 is protocol 96's PickMode; 19 and 20 protocol 97's kicks)
+        var badKind = Protocol.Write(new DevCommand(5u, DevCommandKind.PickMapFile, 0, true)); badKind[5] = (byte)DevCommandKind.TuneSync + 1;   // the first unknown kind (18 is protocol 96's PickMode; 19 and 20 protocol 97's kicks; 21 protocol 101's tuning sync)
         Assert.Null(Protocol.Read(badKind));
         // a text one byte over its limit, a file name one byte over its limit: refused (never cut on reading)
         Assert.Null(Protocol.Read(WithTexts(Protocol.Write(plain), new byte[Protocol.MaxDevText + 1], [])));

@@ -76,13 +76,13 @@ public sealed class DevBotControlsTests
     [Fact]
     public void The_new_commands_the_bot_list_and_the_kick_round_trip_and_nonsense_is_refused()
     {
-        Assert.Equal(100, Protocol.Version);
+        Assert.Equal(101, Protocol.Version);
         foreach (var kind in new[] { DevCommandKind.KickBots, DevCommandKind.KickBot })
         {
             var c = Assert.IsType<DevCommand>(Protocol.Read(Protocol.Write(new DevCommand(5u, kind, 2, true, 300))));
             Assert.Equal((kind, (byte)2, 300), (c.Kind, c.Argument, c.Extra));
         }
-        var bad = Protocol.Write(new DevCommand(5u, DevCommandKind.KickBot, 0, true, 1)); bad[5] = (byte)DevCommandKind.KickBot + 1;
+        var bad = Protocol.Write(new DevCommand(5u, DevCommandKind.KickBot, 0, true, 1)); bad[5] = (byte)DevCommandKind.TuneSync + 1;   // protocol 101 added 21 (tuning-panel)
         Assert.Null(Protocol.Read(bad));
         var state = new DevState(DevToolsFlags.None, 1, 2, 3, 4, DevNote.BotStarting, 7, QueuedLoyalists: 2, QueuedChaos: 5,
             Bots: [new DevBotEntry(3, Team.SpaceMarines, true), new DevBotEntry(700, Team.Chaos, false)]);

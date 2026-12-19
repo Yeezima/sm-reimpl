@@ -14,6 +14,8 @@
     <!-- cancel-editor: the shipped default table (replace config/cancel-table.json to change a release's defaults) and the baseline of what the code does. -->
     <EmbeddedResource Include="..\..\config\cancel-table.json" LogicalName="cancel-table.json" />
     <EmbeddedResource Include="Data\cancel-baseline.json" LogicalName="cancel-baseline.json" />
+    <!-- tuning-panel: the promoted tuning default (smtool tuning apply writes it; shipped empty, so no config hash moves). -->
+    <EmbeddedResource Include="..\..\config\tuning-default.json" LogicalName="tuning-default.json" />
   </ItemGroup>
 
 </Project>

@@ -42,6 +42,7 @@ public sealed partial class GameClient
             return false;
         }
         _config = RuleSet.Apply(_baseConfig, rules);
+        ResetTuning();   // tuning-panel (protocol 101): a new Challenge starts with no live tuning set (GameClient.Tune.cs)
         RulesReceived = true;
         if (_options.FollowServerProfile && ProfileDiffers)
         {

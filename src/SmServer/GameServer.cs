@@ -216,6 +216,8 @@ public sealed partial class GameServer
         public TokenBucket? DevRequests;
         /// <summary>cancel-editor: the rate of cancel-table edits taken from this peer (<see cref="OnDevCancelEdit"/>).</summary>
         public TokenBucket? CancelEdits;
+        /// <summary>tuning-panel (protocol 101): the rate of tuning edits and sync requests taken from this peer (<see cref="OnDevTuneEdit"/>).</summary>
+        public TokenBucket? TuneEdits;
         /// <summary>Protocol 96 (GameServer.BotStatus.cs): the rate of bot statuses taken from this peer, and the revision of the last one (null: none yet).</summary>
         public TokenBucket? BotStatusRequests;
         /// <summary>W4b review (M2): the rate of next-map votes taken from this peer (<see cref="OnMapVote"/>; each one answered with an offer).</summary>
@@ -405,6 +407,7 @@ public sealed partial class GameServer
             case SpawnRequest sr when _peers.TryGetValue(connection, out var spawning) && sr.Session == spawning.Session: OnSpawnRequest(spawning, sr); break;   // protocol 58
             case BotStatus bs when _peers.TryGetValue(connection, out var botPeer) && bs.Session == botPeer.Session: OnBotStatus(botPeer, bs); break;   // protocol 96 (GameServer.BotStatus.cs)
             case DevCancelEdit ce when _peers.TryGetValue(connection, out var cancelPeer) && ce.Session == cancelPeer.Session: OnDevCancelEdit(connection, cancelPeer, ce); break;   // cancel-editor (GameServer.DevCancel.cs)
+            case DevTuneEdit te when _peers.TryGetValue(connection, out var tunePeer) && te.Session == tunePeer.Session: OnDevTuneEdit(connection, tunePeer, te); break;   // tuning-panel, protocol 101 (GameServer.DevTune.cs)
             case DevCommand dc when _peers.TryGetValue(connection, out var devPeer) && dc.Session == devPeer.Session: OnDevCommand(connection, devPeer, dc); break;   // protocol 80 (GameServer.DevTools.cs)
             case DevNewMatch nm when _peers.TryGetValue(connection, out var newMatchPeer) && nm.Session == newMatchPeer.Session: OnDevNewMatch(connection, newMatchPeer, nm); break;   // host rules M2 (GameServer.NewMatch.cs)
             case MapVote mv when _peers.TryGetValue(connection, out var votePeer) && mv.Session == votePeer.Session: OnMapVote(connection, votePeer, mv); break;   // W4b, protocol 98 (GameServer.MapVote.cs)
@@ -440,7 +443,7 @@ public sealed partial class GameServer
         RejectReason? reason =
             h.ProtocolVersion != Protocol.Version ? RejectReason.ProtocolMismatch :
             h.ContentFingerprint != _contentFingerprint ? RejectReason.ContentMismatch :
-            h.ConfigHash != World.Config.Hash() ? RejectReason.ConfigMismatch :
+            h.ConfigHash != World.JoinConfig.Hash() ? RejectReason.ConfigMismatch :   // tuning-panel (protocol 101): the join config, so live edits never refuse a joiner
             h.MapHash != (Map?.Hash ?? 0) ? RejectReason.MapMismatch : null;
         if (reason is { } incompatible) { NoteRefusal(connection, incompatible, h); Refuse(connection, incompatible, h.Nonce); return; }
         if (KickedNonce(h.Nonce)) { Refuse(connection, RejectReason.Kicked, h.Nonce); return; }   // protocol 97 round 2: a client the developer tools kicked stays out for the rest of this process

@@ -75,7 +75,7 @@ public class SpectatorDevToolsTests
         {
             bool own = ownBody.Contains(kind);
             Assert.Equal(own, DevSpectatorRules.OwnBody(kind));
-            Assert.Equal(!own && kind != DevCommandKind.CancelSync, DevSpectatorRules.SpectatorMay(kind));
+            Assert.Equal(!own && kind != DevCommandKind.CancelSync && kind != DevCommandKind.TuneSync, DevSpectatorRules.SpectatorMay(kind));   // tuning-panel (protocol 101): a spectator is sent no tuning set either
         }
         Assert.False(DevSpectatorRules.SpectatorMay((DevCommandKind)250));   // an unknown (later) kind stays a player's
     }
