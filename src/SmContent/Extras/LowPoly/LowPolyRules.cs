@@ -90,8 +90,8 @@ public static class LowPolyRules
     /// <summary>A surface set with fewer triangles than this is not simplified (a few quads gain nothing and lose their shape).</summary>
     public const int MinTriangles = 12;
 
-    /// <summary>The cache format and algorithm version (part of every cache key: a change of the rules makes old entries misses, never wrong meshes).</summary>
-    public const int AlgorithmVersion = 7;
+    /// <summary>The cache format and algorithm version (part of every cache key: a change of the rules makes old entries misses, never wrong meshes). 8 since lowpoly-shapes-1218 review 2 (N1): review 1's R4 changed the shape check's pass rule; `LowPolyShapeTests` pins this version with a fingerprint of the results.</summary>
+    public const int AlgorithmVersion = 8;
 
     /// <summary>Placed lamps under the low-poly look: full strength up to this camera distance (m), then fading out (spike B0 defect: lamp-lit interiors went black with every lamp off).</summary>
     public const float LampFadeBegin = 24f;

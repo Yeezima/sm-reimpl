@@ -474,6 +474,47 @@ public sealed class LowPolyShapeTests
         Assert.Equal(0f, LowPolyRules.ShapeTolerance(-1f, false));
     }
 
+    /// <summary>
+    /// The cache's algorithm version and a fingerprint of what the simplifier, the shape check and the fallback give on the fixtures here, pinned together.
+    /// Version 8 (review 2, N1): review 1's R4 changed the check's pass rule (shared and corner-certified triangles skip sampling, a lattice with no
+    /// per-triangle cap, fail-safe past 600,000 samples a direction) with the version left at 7, so caches from f9444b99 or 51c5bae1 read as hits.
+    /// When this fingerprint changes, the cached meshes may differ: raise <see cref="LowPolyRules.AlgorithmVersion"/> and pin both anew.
+    /// </summary>
+    const int PinnedAlgorithmVersion = 8;
+    const ulong PinnedFingerprint = 0x0466750151EF0643UL;
+
+    static ulong Fingerprint()
+    {
+        ulong h = 14695981039346656037UL;
+        void Mix(long v) { for (int i = 0; i < 8; i++) { h ^= (byte)(v >> (8 * i)); h *= 1099511628211UL; } }
+        void MixCheck(LowPolyShapeResult r) { Mix(r.Pass ? 1 : 0); Mix(r.OverBudget ? 1 : 0); Mix(r.FarSimplified); Mix(r.FarSource); Mix(r.Samples); }
+        foreach (var s in new[] { TunnelWall(), Gate(), Pillar(), DoorwaySheet(), CoarseTunnelWall(), CoarseGate() })
+        {
+            var j = Join(s);
+            foreach (bool skinned in new[] { false, true })
+            {
+                var r = LowPolyReduce.Run(j, skinned);
+                Mix(r.Step); Mix(r.Exact ? 1 : 0); Mix(r.Tried); Mix(r.Indices.Length);
+                foreach (int i in r.Indices) Mix(i);
+                if (r.Check is { } c) MixCheck(c);
+            }
+            MixCheck(Check(j, Unprotected(j)));
+        }
+        var (p, ix) = Wall(400, 8, 0.1f, 0.5f, 0f, 0f, (x, _) => x >= 204 && x < 213);
+        int a = At(p, 0f, 0f, 0f), b = At(p, 40f, 0f, 0f), c4 = At(p, 40f, 0f, 4f), d = At(p, 0f, 0f, 4f);
+        var pos = p.ToArray();
+        MixCheck(LowPolyShapeCheck.Compare(pos, ix.ToArray(), [a, b, d, b, c4, d], LowPolyRules.ShapeTolerance(LowPolyReduce.Extent(pos), skinned: false)));
+        return h;
+    }
+
+    [Fact]
+    public void A_change_of_the_simplifier_or_the_check_raises_the_cache_version()
+    {
+        ulong f = Fingerprint();
+        Assert.True(f == PinnedFingerprint, $"the results changed (fingerprint 0x{f:X16}, pinned 0x{PinnedFingerprint:X16}): raise LowPolyRules.AlgorithmVersion and pin both anew");
+        Assert.Equal(PinnedAlgorithmVersion, LowPolyRules.AlgorithmVersion);
+    }
+
     [Fact]
     public void The_reduction_is_deterministic()
     {
