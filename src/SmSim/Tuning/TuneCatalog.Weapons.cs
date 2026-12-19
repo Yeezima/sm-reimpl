@@ -98,8 +98,6 @@ public sealed partial class TuneCatalog
     static Func<SimConfig, int, int, bool> OnWeapon(Func<WeaponSpec, SimConfig, bool> rule) =>
         (c, t, v) => { var w = c.Weapons[t]; return rule(v == TuneEntry.BaseVariant ? w : w.Variants[v].Spec, c); };
 
-    static bool AnyBurst(WeaponSpec w) => w.Bursts || w.Variants.Any(v => v.Spec.Bursts);
-
     // ---- nested records ----
 
     static WeaponSpec WithHeat(WeaponSpec w, Func<HeatSpec, HeatSpec> f) => w with { Heat = f(w.Heat!) };
@@ -218,11 +216,11 @@ public sealed partial class TuneCatalog
         };
         yield return Weapon(202, "fire_ammo", "Rounds per shot", "rounds", 1f, 1000f, TuneTiming.Live, w => w.AmmoPerShot, (w, v) => w with { AmmoPerShot = (int)v }) with { Whole = true };
         yield return Weapon(203, "fire_range", "Range", "m", 0f, 10000f, TuneTiming.Live, w => w.MaxRange, (w, v) => w with { MaxRange = v });
-        yield return Weapon(204, "fire_burst", "Rounds per burst", "rounds", 0f, WeaponSpec.MaxBurstLength, TuneTiming.Live, w => AnyBurst(w) ? w.BurstLength : null, (w, v) => w with { BurstLength = (int)v }) with
+        yield return Weapon(204, "fire_burst", "Rounds per burst", "rounds", 0f, WeaponSpec.MaxBurstLength, TuneTiming.Live, w => w.Delivery == DeliveryKind.Raycast ? w.BurstLength : null, (w, v) => w with { BurstLength = (int)v }) with
         {
-            Whole = true, WireMax = WeaponSpec.MaxBurstLength, WireNote = "the own record carries the rounds left in 2 bits",
+            Whole = true, WireMax = WeaponSpec.MaxBurstLength, WireNote = "the own record carries the rounds left in 2 bits", Note = "0 or 1: one round a pull (hit-scan weapons)",
         };
-        yield return Weapon(205, "fire_burst_interval", "Time between burst rounds", "s", 0f, 10f, TuneTiming.Live, w => AnyBurst(w) ? w.BurstInterval : null, (w, v) => w with { BurstInterval = v });
+        yield return Weapon(205, "fire_burst_interval", "Time between burst rounds", "s", 0f, 10f, TuneTiming.Live, w => w.Delivery == DeliveryKind.Raycast ? w.BurstInterval : null, (w, v) => w with { BurstInterval = v });
         yield return Weapon(206, "fire_raise", "Raise before a hip shot", "s", 0f, 10f, TuneTiming.NextAction, w => w.WaitsToRaise ? w.RaiseDelay : null, (w, v) => w with { RaiseDelay = v }) with
         {
             Relation = OnWeapon((w, c) => MathF.Ceiling(w.RaiseDelay / c.TickSeconds - 1e-3f) <= Combat.MaxRaiseTicks), RelationNote = $"at most {Combat.MaxRaiseTicks} ticks (the own record's raise field)",

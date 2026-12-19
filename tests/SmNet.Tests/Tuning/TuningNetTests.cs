@@ -128,7 +128,29 @@ public class TuningNetTests
         Assert.Equal(321f, h.Server.World.Config.HealthMax);   // a player still can
         Assert.Equal(321f, bot.Config.HealthMax);              // and the bot predicts with it
         Assert.True(bot.TuneInSync);
-        Assert.False(watcher.TuneAnnounced);                   // a spectator predicts nothing and is sent no set
+        Assert.True(watcher.TuneInSync);                       // M2 (review N3): a spectator is sent the set (read-only) ...
+        Assert.Equal(321f, watcher.Config.HealthMax);          // ... and shows it
+    }
+
+    [Fact]
+    public void A_spectator_gets_the_set_and_the_beacon_and_a_late_spectator_asks_for_it_but_neither_edits()
+    {
+        var h = Make();
+        var watcher = h.AddClient(nonce: 811, options: new ClientOptions { Observer = true });
+        Settle(h, 2.0);
+        Assert.True(watcher.TuneAnnounced);                    // the beacon reaches a spectator (review N3)
+        h.Clients[0].SendTuneEdit(DevTuneOp.Apply, [E(Health, 275f), E(ArmourRegenRate, 9f)]);
+        Settle(h, 1.5);
+        Assert.Equal(h.Server.LiveTuning, watcher.LiveTuning);
+        Assert.True(watcher.TuneInSync);
+        Assert.Equal(275f, watcher.Config.HealthMax);
+        var late = h.AddClient(nonce: 812, options: new ClientOptions { Observer = true });
+        Settle(h, 3.5);
+        Assert.Equal(h.Server.LiveTuning, late.LiveTuning);    // a late spectator asks after the beacon and is answered
+        Assert.True(late.TuneInSync);
+        Assert.False(watcher.SendTuneEdit(DevTuneOp.ResetAll, []));   // still never an editor
+        Settle(h, 1.0);
+        Assert.Equal(2, h.Server.LiveTuning.Count);
     }
 
     [Fact]
