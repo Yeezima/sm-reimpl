@@ -5,7 +5,7 @@ using SmContent;
 
 namespace SmClient;
 
-/// <summary>sound/tuning-tool: the owner's mixer panel (<see cref="SoundTunerPanel"/>): F7 or <c>--sound-tuner</c>; the owner's saved overrides load when the match's sound starts.</summary>
+/// <summary>sound/tuning-tool: the owner's mixer panel (<see cref="SoundTunerPanel"/>): the F7 tools menu's Sound mix (tuning-panel M1-T3; F7 alone before) or <c>--sound-tuner</c>; the owner's saved overrides load when the match's sound starts.</summary>
 public partial class NetworkView
 {
     static readonly bool SoundTunerArg = OS.GetCmdlineUserArgs().Contains(SoundTunerPanel.ArgName);
@@ -133,22 +133,20 @@ public partial class NetworkView
         GetTree().CreateTimer(4.0).Timeout += () => { if (IsInstanceValid(this)) _sound?.StopEmitter(emitter); };
     }
 
-    /// <summary>The panel is up: the game takes no input (<see cref="PickerBusy"/> includes it) and the mouse is free.</summary>
-    bool TunerOpen => _tuner?.IsOpen == true;
+    /// <summary>
+    /// The panel is up, or the F7 tools menu or any of its windows is (tuning-panel M1-T3: <see cref="ToolsMenuModel.TakesInput"/>): the game takes no input (<see cref="PickerBusy"/> includes
+    /// it, so every input path PickerBusy guards also stops for the tools) and the mouse is free.
+    /// </summary>
+    bool TunerOpen => _tuner?.IsOpen == true || _tools.TakesInput;
 
     /// <summary>
-    /// F7 shows or hides the panel; Esc closes it. It does not open over the Esc menu, the customizer, the spawn choice or a Musou modal (<see cref="PickerBusy"/>), or while dead.
-    /// While it is open every key and click that no slider took is swallowed here, so a click beside the panel cannot recapture the mouse.
+    /// F7 is the tools menu's (tuning-panel M1-T3, <see cref="ToolsMenuInput"/>, asked first): the menu's Sound mix shows the panel (not over the Esc menu, the customizer, the spawn choice or a
+    /// Musou modal, nor while dead, as before). Esc closes it. While it is open every key and click that no slider took is swallowed here, so a click beside the panel cannot recapture the mouse.
     /// </summary>
     bool SoundTunerInput(InputEvent e)
     {
+        if (ToolsMenuInput(e)) return true;   // tuning-panel M1-T3: the F7 tools menu and the tuning panel (NetworkView.ToolsMenu.cs)
         if (_tuner is null) return false;
-        if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.F7 })
-        {
-            if (!_tuner.IsOpen && (PickerBusy || OwnDead)) return true;
-            _tuner.Toggle();
-            return true;
-        }
         if (!_tuner.IsOpen) return false;
         if (e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Escape }) _tuner.SetOpen(false);
         return e is InputEventKey or InputEventMouse or InputEventJoypadButton or InputEventJoypadMotion;

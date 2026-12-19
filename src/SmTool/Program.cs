@@ -20,6 +20,7 @@ return args switch
     ["nav-stats", var gameDir, .. var rest] => SmTool.NavCommands.Stats(gameDir, Opt(rest, "--map") ?? "mp_tdm_09", (Opt(rest, "--class") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries), Opt(rest, "--cache"), int.TryParse(Opt(rest, "--top"), out var top) ? top : 0),
     ["maps-audit", var gameDir, .. var rest] => SmTool.MapsAuditCommand.Run(gameDir, rest),
     ["cancel-config", .. var rest] => SmTool.CancelConfigCommand.Run(rest),
+    ["tuning", .. var rest] => SmTool.TuningConfigCommand.Run(rest),   // tuning-panel: list, check and apply the tuning panel's exports
     ["sound-config", .. var rest] => SmTool.SoundConfigCommand.Run(rest),
     ["refine-register", .. var rest] => SmTool.RefineRegister.Run(rest),
     ["playtest-results", .. var rest] => SmTool.PlaytestResults.Run(rest),

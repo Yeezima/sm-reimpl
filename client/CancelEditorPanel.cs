@@ -66,7 +66,7 @@ public partial class CancelEditorPanel : CanvasLayer
         outer.AddThemeConstantOverride("separation", 4);
         panel.AddChild(outer);
 
-        outer.AddChild(new Label { Text = "CANCEL MATRIX   (F8 or Esc closes)  -  Classic PvP, local test server only, edits apply to the next tick", Modulate = new Color(0.95f, 0.8f, 0.3f) });
+        outer.AddChild(new Label { Text = "CANCEL MATRIX   (F7 menu, Esc closes)  -  Classic PvP, local test server only, edits apply to the next tick", Modulate = new Color(0.95f, 0.8f, 0.3f) });
         var bar = new HBoxContainer(); bar.AddThemeConstantOverride("separation", 8); outer.AddChild(bar);
         bar.AddChild(new Label { Text = "Class" });
         _classBox = new OptionButton { CustomMinimumSize = new Vector2(150, 0) }; bar.AddChild(_classBox);
