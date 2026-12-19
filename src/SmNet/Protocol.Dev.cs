@@ -62,6 +62,8 @@ public enum DevCommandKind : byte
     KickBots = 19,
     /// <summary>Protocol 97: kicks one bot, as <see cref="KickBots"/> does; the extra is its player id (one of <see cref="DevState.Bots"/>). A human is never kicked this way.</summary>
     KickBot = 20,
+    /// <summary>tuning-panel (protocol 101): asks the server to send the live tuning set again (the client's set hash differs from the server's beacon). A bot may ask too (it plays by the set); a spectator is sent none.</summary>
+    TuneSync = 21,
 }
 
 /// <summary>The server's answer to the last request, shown under the panel (protocol 80).</summary>
@@ -250,7 +252,7 @@ public static partial class Protocol
     {
         uint session = r.U32();
         int kind = r.U8(), argument = r.U8(), value = r.U8(), extra = r.U16();
-        if (kind is < (int)DevCommandKind.SetFlag or > (int)DevCommandKind.KickBot || value > 1) return null;
+        if (kind is < (int)DevCommandKind.SetFlag or > (int)DevCommandKind.TuneSync || value > 1) return null;
         return new DevCommand(session, (DevCommandKind)kind, (byte)argument, value == 1, extra);
     }
 

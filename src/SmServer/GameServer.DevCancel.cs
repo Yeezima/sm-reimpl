@@ -68,6 +68,21 @@ public sealed partial class GameServer
         SendDevStates();
     }
 
+    /// <summary>
+    /// tuning-panel M1 F8 fix (owner 2026-12-19, "Fix them in M1"): a loopback bot whose table differs from the beacon's asks for it again (<see cref="DevCommandKind.CancelSync"/>) and is answered,
+    /// as a player is: its prediction plays by the table too. The shared gate refuses bots every other request, so this one is checked here: the tools on, a loopback requester, the per-peer rate.
+    /// A bot still never edits the table; a spectator (a bot spectator too) is sent none.
+    /// </summary>
+    void OnBotCancelSyncRequest(int connection, Peer peer)
+    {
+        peer.LastHeard = _clock.Now;
+        if (!DevToolsOn || !DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) return;
+        var real = _options.DevTools?.Clock?.Real.Now ?? _clock.Now;
+        peer.DevRequests ??= new TokenBucket(DevRequestRate, DevRequestRate);
+        if (!peer.DevRequests.TryTake(real)) return;
+        SendCancelSync(connection);
+    }
+
     /// <summary>Sends the table (its changes against the shipped default, in chunks) to one connection, or to every loopback player and bot (null).</summary>
     void SendCancelSync(int? only)
     {

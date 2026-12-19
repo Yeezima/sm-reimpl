@@ -639,7 +639,12 @@ public static partial class Protocol
     //     (PlayerState.SprintRampTicks, 0..255; SmSim.SprintRamp): full record 181 bytes (was 180), worst-case snapshot 1196 (was 1195; the budget is 1200). The forward sprint speed climbs from
     //     SprintSpeed to 1.5 x over 2 s of unbroken sprinting (every profile but Musou Mode alone) and the client's prediction replays it from the record. Slim and lean records unchanged. The config
     //     hash moves with the rule ("sprint-ramp", only while active); --old-sprint-ramp / SM_OLD_SPRINT_RAMP=1 on both sides hashes as before (the counter then stays 0).
-    public const ushort Version = 100;
+    // 101 (tuning-panel M1, claude/tuning-panel-m1-net; brief tuning-panel v1, owner card 2026-12-19): DevTuneEdit (30, client to server: session u32, op u8 Apply/ResetEntries/ResetAll, count u8,
+    //     entries of 9 bytes: row u16, target u16, variant u8, value f32; at most 100) and DevTuneSync (31, server to client: hash u32, chunk u8, chunks u8, count u8, entries; chunks 0 is the
+    //     once-a-second beacon) and DevCommandKind.TuneSync (21: the client asks for the set after a beacon whose hash differs from its own). Only a loopback --dev-tools server sends or obeys them;
+    //     Musou Mode and Warfront refuse them. Live edits never change the handshake hash (the server checks a Hello against its join config); a promoted default (config/tuning-default.json,
+    //     shipped empty) adds to it only when not empty, so every existing config hash is unchanged. No other layout change; no sim change without an edit.
+    public const ushort Version = 101;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
     /// <summary>Most spectators a server admits and a Scoreboard lists (protocol 46), so the Scoreboard stays within one packet.</summary>
@@ -790,6 +795,10 @@ public static partial class Protocol
         MapVoteOffer = 28,
         /// <summary>W4b (protocol 98): client to server, a player's next-map vote (Protocol.MapVote.cs).</summary>
         MapVote = 29,
+        /// <summary>tuning-panel (protocol 101): client to server, an edit of the live tuning set (Protocol.DevTune.cs); obeyed only through the developer-tools gate.</summary>
+        DevTuneEdit = 30,
+        /// <summary>tuning-panel (protocol 101): server to client, the live tuning set's hash (a beacon) or the set itself in chunks (Protocol.DevTune.cs).</summary>
+        DevTuneSync = 31,
     }
 
     /// <summary>Host rules review F1: the nonce of a packet of the Challenge kind (any protocol's layout: kind, nonce u32 first), or null for another kind or a shorter packet.</summary>
@@ -1079,6 +1088,8 @@ public static partial class Protocol
             case DevState ds: WriteDevState(w, ds); break;   // protocol 80 (Protocol.Dev.cs)
             case DevCancelEdit ce: WriteDevCancelEdit(w, ce); break;   // protocol 80 (Protocol.DevCancel.cs)
             case DevCancelSync cs: WriteDevCancelSync(w, cs); break;
+            case DevTuneEdit te: WriteDevTuneEdit(w, te); break;   // tuning-panel, protocol 101 (Protocol.DevTune.cs)
+            case DevTuneSync ts: WriteDevTuneSync(w, ts); break;
             case PickupUpdate p: WritePickups(w, p); break;   // protocol 26 (Protocol.Pickups.cs)
             case ExtrasUpdate x: WriteExtras(w, x); break;   // added content's envelope (Protocol.Envelope.cs; extras wire 2)
             case ExtrasCommandMessage c: WriteExtrasCommand(w, c); break;   // added content's commands, client to server (Protocol.Envelope.cs)
@@ -1139,6 +1150,8 @@ public static partial class Protocol
                 Kind.DevState => ReadDevState(ref r),
                 Kind.DevCancelEdit => ReadDevCancelEdit(ref r),   // protocol 80 (Protocol.DevCancel.cs)
                 Kind.DevCancelSync => ReadDevCancelSync(ref r),
+                Kind.DevTuneEdit => ReadDevTuneEdit(ref r),   // tuning-panel, protocol 101 (Protocol.DevTune.cs)
+                Kind.DevTuneSync => ReadDevTuneSync(ref r),
                 Kind.SetupAck => ReadSetupAck(ref r),
                 Kind.AppearanceQuery => ReadAppearanceQuery(ref r),
                 Kind.Appearance => ReadAppearance(ref r),

@@ -367,6 +367,7 @@ public sealed partial class UiSelfTest : Node
         await ScoreBoxChecks();   // ui/score-box-center: the HUD score box holds its block (UiSelfTest.ScoreBox.cs)
         await DeathScreenChecks();   // death screen redesign: the layout with the real face at this window (UiSelfTest.DeathScreen.cs)
         await ClassicDeathScreenChecks();   // death screen M3b: the original's layout with the real face at this window (UiSelfTest.ClassicDeathScreen.cs)
+        await ToolsMenuChecks();   // tuning-panel M1-T3: the F7 tools menu and the tuning panel (UiSelfTest.ToolsMenu.cs)
         ScreenBlinkChecks();   // ui/loading-blink: the blink's timing and the loading picture's file (UiSelfTest.ScreenBlink.cs)
         var extraChecks = new System.Collections.Generic.List<Func<Task>>();
         ExtrasSelfTestChecks(extraChecks);   // EXTRAS-HOOK (release-aids-61): added content's own UI checks (Low Poly's row: client/Extras/LowPoly/UiSelfTest.LowPoly.cs)

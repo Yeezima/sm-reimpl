@@ -31,6 +31,8 @@
     <Compile Include="..\..\src\SmTool\GuardIndex.cs" Link="SmToolRelease\GuardIndex.cs" />
     <Compile Include="..\..\src\SmTool\TarPackage.cs" Link="SmToolRelease\TarPackage.cs" />
     <Compile Include="..\..\src\SmTool\WhatsNew.cs" Link="SmToolRelease\WhatsNew.cs" />
+    <!-- tuning-panel: smtool tuning (check and apply an export as the build default). -->
+    <Compile Include="..\..\src\SmTool\TuningConfigCommand.cs" Link="SmToolTuning\TuningConfigCommand.cs" />
     <!-- The customizer's engine-free model (the client's Godot code cannot be referenced from a test project). -->
     <Compile Include="..\..\client\Customizer\Model\*.cs" Link="CustomizerModel\%(Filename)%(Extension)" />
   </ItemGroup>

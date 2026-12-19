@@ -329,19 +329,80 @@ static class RotationSupervisor
     {
         var (exe, host) = Self();
         Process? running = null;
-        Console.CancelKeyPress += (_, e) => { try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } };
+        string carry = TuningCarryPath();   // tuning-panel: the live tuning set travels from child to child (map pick, NEW MATCH)
+        Console.CancelKeyPress += (_, e) =>
+        {
+            try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            DeleteQuietly(carry);   // tuning-panel review R2: Ctrl+C ends the process without unwinding the finally below
+        };
         var plan = new DevPlan();
         try { SweepStaleStartedFiles(Path.GetTempPath()); } catch (Exception e) { Console.WriteLine($"dev tools: the leftover marker sweep was skipped ({e.GetType().Name})"); }   // housekeeping must never stop the supervisor
+        try { SweepStaleTuningCarry(Path.GetDirectoryName(carry)!); } catch (Exception e) { Console.WriteLine($"dev tools: the leftover tuning carry-over sweep was skipped ({e.GetType().Name})"); }   // tuning-panel review R2
         args = WithWeatherSeed(args, (uint)Random.Shared.NextInt64(0, uint.MaxValue));   // weather W3: one Random seed for every child of this supervisor
-        for (int turn = 0; ; turn++)
+        try
         {
-            if (turn > 0) Console.WriteLine($"dev tools: starting the match on {MapLabel(plan.Map) ?? "the first map"}{(plan.Mode is not null ? $" in {plan.Mode} (the map cannot run the server's mode)" : "")}{DescribeSettings(plan.Settings, "the server's")}");
-            var turnArgs = WithMatch(args, plan.Settings);   // a picked mode, rules and profile are the server's own from then on
-            var (code, pick, started, bots) = RunChild(exe, host, WithDevBots(DevChildArguments(turnArgs, plan.Map, turn, plan.Mode), plan.Bots), p => running = p, ModeOf(turnArgs), watchStarted: true);
-            string? failed = plan.Map;
-            if (!plan.Next(code, pick, started, bots)) return code;
-            if (code != ServerCommandLine.RotationExit) Console.WriteLine($"dev tools: the match on {MapLabel(failed)} could not run (exit code {code}); back to {MapLabel(plan.Map) ?? "the first map"}");
+            for (int turn = 0; ; turn++)
+            {
+                if (turn > 0) Console.WriteLine($"dev tools: starting the match on {MapLabel(plan.Map) ?? "the first map"}{(plan.Mode is not null ? $" in {plan.Mode} (the map cannot run the server's mode)" : "")}{DescribeSettings(plan.Settings, "the server's")}");
+                var turnArgs = WithMatch(args, plan.Settings);   // a picked mode, rules and profile are the server's own from then on
+                var child = WithTuningCarry(WithDevBots(DevChildArguments(turnArgs, plan.Map, turn, plan.Mode), plan.Bots), carry, File.Exists(carry));
+                var (code, pick, started, bots) = RunChild(exe, host, child, p => running = p, ModeOf(turnArgs), watchStarted: true);
+                string? failed = plan.Map;
+                if (!plan.Next(code, pick, started, bots)) return code;
+                if (code != ServerCommandLine.RotationExit) Console.WriteLine($"dev tools: the match on {MapLabel(failed)} could not run (exit code {code}); back to {MapLabel(plan.Map) ?? "the first map"}");
+            }
         }
+        finally
+        {
+            DeleteQuietly(carry);   // the edits live as long as the server (an export keeps them)
+        }
+    }
+
+    static void DeleteQuietly(string file)
+    {
+        foreach (var f in new[] { file, file + ".tmp" })
+            try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// tuning-panel review R2: removes the carry-over files (<c>sm-tuning-&lt;supervisor id&gt;-&lt;guid&gt;.json</c> and a half-written <c>.tmp</c>) of supervisors that no longer run (a hard kill, a
+    /// crash) from <paramref name="dir"/>; a live supervisor's file and any file not of that shape are left alone. Returns the number removed (0 when the folder does not exist).
+    /// </summary>
+    public static int SweepStaleTuningCarry(string dir, Func<int, bool>? isRunning = null)
+    {
+        isRunning ??= ProcessRuns;
+        if (!Directory.Exists(dir)) return 0;
+        int removed = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "sm-tuning-*"))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"^sm-tuning-(\d{1,10})-[0-9a-f]{32}\.json(?:\.tmp)?$");
+                if (!m.Success || !int.TryParse(m.Groups[1].Value, out int owner) || isRunning(owner)) continue;
+                try { File.Delete(file); removed++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return removed;
+    }
+
+    /// <summary>tuning-panel: this supervisor's carry-over file, <c>%LOCALAPPDATA%\sm-reimpl\tmp\tuning-carry\sm-tuning-&lt;pid&gt;-&lt;guid&gt;.json</c> (not created here: the first child writes it).</summary>
+    static string TuningCarryPath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sm-reimpl", "tmp", "tuning-carry",
+        $"sm-tuning-{Environment.ProcessId}-{Guid.NewGuid():N}.json");
+
+    /// <summary>
+    /// tuning-panel (protocol 101): a developer-tools child's arguments with the live tuning set's carry-over: <c>--tuning-carry FILE</c> (the child writes its set there on every change) and, once the
+    /// file exists (a child before it wrote one), <c>--tuning FILE</c> in place of any given one, so the next match after a map pick or NEW MATCH starts with the edits. Only with <c>--dev-tools</c> (the
+    /// child obeys both only on a loopback bind); without it the arguments are returned as they are. Inherited carry arguments are always replaced.
+    /// </summary>
+    public static List<string> WithTuningCarry(List<string> child, string carryFile, bool carryExists)
+    {
+        if (!child.Contains("--dev-tools")) return child;
+        for (int i = child.Count - 2; i >= 0; i--)
+            if (child[i] == "--tuning-carry" || (carryExists && child[i] == "--tuning")) child.RemoveRange(i, 2);
+        child.Add("--tuning-carry"); child.Add(carryFile);
+        if (carryExists) { child.Add("--tuning"); child.Add(carryFile); }
+        return child;
     }
 
     /// <summary>The sticky choices for server.log ("; the server's mode is seize, its host rules 3 changed (SMR1-...), its content profile faithful (picked with the developer tools)"), or "".</summary>
