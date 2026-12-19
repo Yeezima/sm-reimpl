@@ -205,7 +205,7 @@ public class ExtrasBoundaryTests
         ("client/VisualOverhaul.cs", "ExtrasOverhaulPart"),        // VisualOverhaul.ExtrasOverhaulPart(Part, ref bool), in PartOn: the enhanced look turns on the V1-V9 parts whose toggles are on
         ("client/MapLightingView.cs", "ExtrasLookOverrides"),      // MapLightingView.ExtrasLookOverrides(Dictionary), in MergeOverrides: the enhanced look's constants over V1-V9, under --look-set
         ("client/NetworkView.MapLoad.cs", "ExtrasMapLooking"),     // NetworkView.ExtrasMapLooking(string), in Stage2Visuals before the map is drawn and lit: the style resolved for this match
-        ("client/NetworkView.MapLoad.cs", "ExtrasMapLooked"),      // NetworkView.ExtrasMapLooked(string, MapContent, CollisionWorld, MapScene?), after V1-V9: the far haze, grain, vignette and rim light
+        ("client/NetworkView.MapLoad.cs", "ExtrasMapLooked"),      // NetworkView.ExtrasMapLooked(string, MapContent, CollisionWorld, MapScene?), after V1-V9: the far haze, grain and vignette
         ("client/PerfProbe.cs", "ExtrasPerfAb"),                   // PerfProbe.ExtrasPerfAb(string, bool, ref bool), in AbSet: --perf-ab visuals and haze (test aid)
         // lowpoly-mode-1213 B1 (docs/added-content.md section 21): the low-poly look's effect rules, each implemented once in client/Extras/LowPoly/FxPlayer.LowPoly.cs.
         ("client/FxPlayer.cs", "ExtrasEffectAllowed"),             // FxPlayer.ExtrasEffectAllowed(string, bool, ref bool), in Play after --fx-skip: the allow-list (decorative and ambient effects off)
