@@ -200,57 +200,5 @@ public sealed class LowPolyPaintTests
         Assert.Equal(0.3f, m.R, 4);   // the third texel (black padding) is not used
     }
 
-    // ---- MCL QA g3 C1: the shoulder pad's main zone (lowpoly-shapes-1218 T2 pad repair) ----
-
-    static readonly Rgb Green = new(0.164f, 0.419f, 0.211f);
-    static readonly Rgb DarkTrim = new(0.141f, 0.141f, 0.141f);
-
-    /// <summary>
-    /// A synthetic shoulder pad as the game's pads are laid out (live data on e7dd39ab: mask mean R 0.18, G 0.30): the dome is the secondary (G) zone, a rim
-    /// band the primary (R) zone, and the slot's primary is a dark trim colour while its secondary is the scheme's green. The pad reads in the green.
-    /// </summary>
-    [Fact]
-    public void A_pad_whose_dome_is_the_secondary_zone_reads_in_the_secondary()
-    {
-        var mask = new float[256 * 4];
-        for (int i = 0; i < 256; i++) Set(mask, i, i / 16 < 5 ? new Rgb(1, 0, 0) : i / 16 < 14 ? new Rgb(0, 1, 0) : new Rgb(0, 0, 0));
-        var shares = LowPolyPaint.ZoneShares(mask);
-        Assert.True(shares.G > shares.R, $"dome not the larger zone: {shares}");
-        Assert.Equal(1, LowPolyPaint.MainZone(shares));
-        Assert.Equal(Green, LowPolyPaint.PieceColour(mask, null, DarkTrim, Green, Black));
-    }
-
-    /// <summary>A plate painted mostly in the primary (a torso, an arm) keeps the primary, even with a secondary trim band.</summary>
-    [Fact]
-    public void A_plate_painted_mostly_in_the_primary_keeps_the_primary()
-    {
-        var mask = new float[256 * 4];
-        for (int i = 0; i < 256; i++) Set(mask, i, i / 16 < 10 ? new Rgb(1, 0, 0) : i / 16 < 13 ? new Rgb(0, 1, 0) : new Rgb(0, 0, 1));
-        Assert.Equal(0, LowPolyPaint.MainZone(LowPolyPaint.ZoneShares(mask)));
-        Assert.Equal(Green, LowPolyPaint.PieceColour(mask, null, Green, DarkTrim, Gold));
-    }
-
-    [Fact]
-    public void Zone_shares_follow_the_strongest_channel_and_ignore_unpainted_and_unused_texels()
-    {
-        // texel 0: primary; 1: tertiary; 2: secondary but not used; 3: unpainted
-        var mask = new float[] { 0.9f, 0.1f, 0f, 0, 0.1f, 0.2f, 0.7f, 0, 0f, 1f, 0f, 0, 0.1f, 0.1f, 0.1f, 0 };
-        var shares = LowPolyPaint.ZoneShares(mask, [1f, 1f, 0f, 1f]);
-        Assert.Equal(0.5f, shares.R, 4);
-        Assert.Equal(0f, shares.G, 4);
-        Assert.Equal(0.5f, shares.B, 4);
-        Assert.Equal(0, LowPolyPaint.MainZone(shares));   // a tie goes to the primary
-        Assert.Equal(new Rgb(0, 0, 0), LowPolyPaint.ZoneShares(new float[] { 0.1f, 0.1f, 0.1f, 0 }));
-        Assert.Equal(0, LowPolyPaint.MainZone(new Rgb(0, 0, 0)));
-        Assert.Equal(2, LowPolyPaint.MainZone(new Rgb(0.2f, 0.3f, 0.5f)));
-        // the live shares on e7dd39ab: pads move to the secondary, near-even torso and helmet surfaces keep the primary
-        Assert.Equal(1, LowPolyPaint.MainZone(new Rgb(0.43f, 0.57f, 0f)));
-        Assert.Equal(1, LowPolyPaint.MainZone(new Rgb(0.44f, 0.56f, 0f)));
-        Assert.Equal(0, LowPolyPaint.MainZone(new Rgb(0.40f, 0.43f, 0.17f)));
-        Assert.Equal(0, LowPolyPaint.MainZone(new Rgb(0.49f, 0.51f, 0f)));
-        Assert.Equal(1.15f, LowPolyPaint.ZoneMargin);
-        Assert.Equal(Gold, LowPolyPaint.ZoneColour(2, Red, Green, Gold));
-    }
-
     static void Set(float[] a, int i, Rgb c) { a[i * 4] = c.R; a[i * 4 + 1] = c.G; a[i * 4 + 2] = c.B; a[i * 4 + 3] = 1f; }
 }

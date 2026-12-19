@@ -219,7 +219,6 @@ public sealed partial class LowPolyRig : Node
             for (int s = 0; s < n; s++)
                 if (mi.GetSurfaceOverrideMaterial(s) is { } o && !o.HasMeta(LowPolyMaterials.OursMeta) && LowPolyMaterials.FlatFor(o) is { } f) mi.SetSurfaceOverrideMaterial(s, f);
             if (mi.MaterialOverride is { } mo && !mo.HasMeta(LowPolyMaterials.OursMeta) && LowPolyMaterials.FlatFor(mo) is { } fo) mi.MaterialOverride = fo;
-            LowPolyPaintProbe.Log(mi);
         }
         if (LowPolyState.Has(LowPolyParts.Light) && mi.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;   // setters only on a change: each one is a rendering server call
     }
@@ -249,7 +248,7 @@ public sealed partial class LowPolyRig : Node
             }
             catch (Exception ex) { GD.Print($"low poly: UV coverage failed: {ex.Message}"); }
             LowPolyMaterials.FlatFor(pm, coverage);
-            if (LowPolyMaterials.DebugLog) GD.Print($"low poly debug: painted {mi.Name} #{s} primary {pm.GetShaderParameter("primary")} secondary {pm.GetShaderParameter("secondary")} tertiary {pm.GetShaderParameter("tertiary")}");
+            if (LowPolyMaterials.DebugLog) GD.Print($"low poly debug: painted {mi.Name} #{s} primary {pm.GetShaderParameter("primary")}");
         }
     }
 
