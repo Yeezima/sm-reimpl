@@ -894,6 +894,7 @@ public sealed partial record SimConfig
             if (!Rules.IsDefault) { w.Write("rules"); w.Write(RuleSetCodec.Encode(Rules)); }   // host rules M1: the whole set, only when not the default (older hashes unchanged)
             if (SmSim.BarrelShots.Active(this)) { w.Write("barrel-shots"); w.Write(SmSim.BarrelShots.Version); w.Write(SmSim.BarrelShots.NearAimMetres); w.Write(SmSim.BarrelShots.BlockedLaunchBack); w.Write(SmSim.BarrelShots.WallHugMargin); w.Write(SmSim.BarrelShots.MaxAimOriginOffset); w.Write(SmSim.BarrelShots.AbreastMargin); MuzzleTable.Write(w, Muzzles); }   // barrel-shots-1213: only while active (the restore switch and Musou Mode alone hash as before)
             if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); w.Write(SmSim.SpawnTimes.RapidHomeFactor); w.Write(SmSim.SpawnTimes.RapidPointFactor); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
+            WriteTuningHash(w);   // tuning-panel: a promoted default or a config-backed constant, only when not empty / not the default (older hashes unchanged)
             // Added content (ContentExtras.cs): only when any is on, so a faithful config hashes byte for byte as before the switch.
             // Weather (W3, owner 2026-11-21) is presentation only and never decides who can join: its bit is left out, so a weather-only config hashes as the faithful one and extended as before weather existed.
             var hashed = Extras & ~ContentExtras.Weather;
@@ -1095,7 +1096,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
     readonly SpawnPoint[] _spawns = spawns?.ToArray() ?? [];
     int _spawnCursor;
 
-    public SimConfig Config { get; } = config;
+    public SimConfig Config { get; private set; } = config;   // tuning-panel: swapped by DevSetTuning (World.Tuning.cs) between ticks
     public CollisionWorld? Collision { get; } = collision;
     public IReadOnlyList<SpawnPoint> Spawns => _spawns;
     public uint Tick { get; private set; }
