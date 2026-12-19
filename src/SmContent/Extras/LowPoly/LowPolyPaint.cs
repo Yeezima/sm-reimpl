@@ -62,55 +62,6 @@ public static class LowPolyPaint
         return new Rgb((float)(ar / n), (float)(ag / n), (float)(ab / n));
     }
 
-    /// <summary>
-    /// The coverage-weighted share of a piece's painted texels in each paint zone (T2 pad repair, MCL QA g3 C1): each painted texel of the mask sample (RGBA, 4
-    /// floats a texel; <see cref="IsPainted"/>) counts for the zone of its strongest channel (a tie goes to the earlier zone), weighted by
-    /// <paramref name="coverage"/> as in <see cref="UnpaintedMean"/>. The shares sum to 1, or are all 0 when no used texel is painted.
-    /// </summary>
-    public static Rgb ZoneShares(ReadOnlySpan<float> mask, float[]? coverage = null)
-    {
-        int n = mask.Length / 4;
-        bool useCover = coverage is not null && coverage.Length == n;
-        double r = 0, g = 0, b = 0;
-        for (int i = 0; i < n; i++)
-        {
-            float mr = mask[i * 4], mg = mask[i * 4 + 1], mb = mask[i * 4 + 2];
-            double cw = useCover ? coverage![i] : 1.0;
-            if (cw <= 0 || !IsPainted(new Rgb(mr, mg, mb))) continue;
-            if (mr >= mg && mr >= mb) r += cw; else if (mg >= mb) g += cw; else b += cw;
-        }
-        double t = r + g + b;
-        return t > 1e-9 ? new Rgb((float)(r / t), (float)(g / t), (float)(b / t)) : new Rgb(0f, 0f, 0f);
-    }
-
-    /// <summary>
-    /// How much larger than the primary's share another zone's must be (a factor) before a piece reads in that zone (<see cref="MainZone"/>). Ours, from the
-    /// live shares on e7dd39ab: the pads' secondary dome is 1.27 to 1.33 times their primary rim; torso and helmet surfaces are near even (at most 1.075), so
-    /// a piece whose zones are about equal keeps the primary and its surfaces do not split between two colours.
-    /// </summary>
-    public const float ZoneMargin = 1.15f;
-
-    /// <summary>
-    /// The paint zone a piece reads in under the look: 0 primary, 1 secondary, 2 tertiary. The primary, unless the larger of the other two zones'
-    /// <see cref="ZoneShares"/> is more than <see cref="ZoneMargin"/> times the primary's. One colour a piece, no trim (owner card 2026-12-19); the piece's own
-    /// main zone, because the game's shoulder pads and backpacks paint their large dome in the secondary zone and carry a dark trim colour as their primary
-    /// (Salamanders, Relictors, Scythes of the Emperor: live data on e7dd39ab, MCL QA g3 C1), so "the primary" drew those pads near-black while the normal
-    /// look draws them in the scheme's colour.
-    /// </summary>
-    public static int MainZone(Rgb shares)
-    {
-        int other = shares.B > shares.G ? 2 : 1;
-        float share = other == 2 ? shares.B : shares.G;
-        return share > shares.R * ZoneMargin ? other : 0;
-    }
-
-    /// <summary>The colour of <paramref name="zone"/> (<see cref="MainZone"/>) among the piece's three paint colours.</summary>
-    public static Rgb ZoneColour(int zone, Rgb primary, Rgb secondary, Rgb tertiary) => zone switch { 1 => secondary, 2 => tertiary, _ => primary };
-
-    /// <summary>A piece's flat paint colour before <see cref="PaintColour"/>: the colour of its <see cref="MainZone"/> (mask sample and coverage as <see cref="ZoneShares"/>).</summary>
-    public static Rgb PieceColour(ReadOnlySpan<float> mask, float[]? coverage, Rgb primary, Rgb secondary, Rgb tertiary) =>
-        ZoneColour(MainZone(ZoneShares(mask, coverage)), primary, secondary, tertiary);
-
     /// <summary>The side of the square sample the unpainted colour is taken from (texels).</summary>
     public const int SampleSide = 16;
 
