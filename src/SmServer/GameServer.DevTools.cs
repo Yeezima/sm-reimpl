@@ -131,6 +131,8 @@ public sealed partial class GameServer
 
     void OnDevCommand(int connection, Peer peer, DevCommand cmd)
     {
+        if (cmd.Kind == DevCommandKind.TuneSync) { OnTuneSyncRequest(connection, peer); return; }   // tuning-panel: its own gate, which lets a bot ask (GameServer.DevTune.cs)
+        if (cmd.Kind == DevCommandKind.CancelSync && peer.Bot && !peer.Spectator) { OnBotCancelSyncRequest(connection, peer); return; }   // tuning-panel M1 F8 fix: a bot plays by the table too (GameServer.DevCancel.cs)
         if (!DevRequestAllowed(connection, peer, limited: cmd.Kind != DevCommandKind.SetTimeScale, cmd.Kind)) return;
         switch (cmd.Kind)
         {
@@ -516,6 +518,7 @@ public sealed partial class GameServer
             ApplyBotDamage();   // a bot that joined after the tools set the damage gets it
         }
         CancelBeaconTick();
+        TuneBeaconTick();   // tuning-panel (protocol 101; GameServer.DevTune.cs)
         var flags = World.DevFlags;
         if (flags != _lastDevFlags)
         {

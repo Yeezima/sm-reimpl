@@ -374,7 +374,7 @@ public class JumpPackDashTests(ITestOutputHelper output)
         Assert.True(back.Players[1].EvadeLanded);   // slim
         Assert.True(Protocol.Slim(p).EvadeLanded);
         Assert.False(Protocol.Slim(p with { EvadeTicks = 0 }).EvadeLanded);
-        Assert.Equal(100, Protocol.Version);
+        Assert.Equal(101, Protocol.Version);
         Assert.Equal(1196, Protocol.MaxSnapshotBytes);   // the bit uses a spare one of the slot byte; protocol 100: + the sprint ramp byte (1195 before)
         // The dash's data are in the config hash.
         Assert.NotEqual(Config.Hash(), (Config with { Evades = [Dash with { ToJumpAt = 0.2f }] }).Hash());

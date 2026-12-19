@@ -113,7 +113,7 @@ public partial class SoundTunerPanel : CanvasLayer
         outer.AddThemeConstantOverride("separation", 6);
         panel.AddChild(outer);
 
-        outer.AddChild(new Label { Text = "SOUND MIX   (F7 or Esc closes)  -  changes are live", Modulate = new Color(0.95f, 0.8f, 0.3f) });
+        outer.AddChild(new Label { Text = "SOUND MIX   (F7 menu, Esc closes)  -  changes are live", Modulate = new Color(0.95f, 0.8f, 0.3f) });
         var tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         outer.AddChild(tabs);
         var soundsTab = new VBoxContainer { Name = "Sounds" };

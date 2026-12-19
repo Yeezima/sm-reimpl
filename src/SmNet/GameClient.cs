@@ -442,6 +442,7 @@ public sealed partial class GameClient
                 case RewardEvents re when Status == ClientStatus.Connected: OnRewards(re); break;   // W4b, protocol 98 (GameClient.Rewards.cs)
                 case MapVoteOffer vo when Status == ClientStatus.Connected: OnMapVoteOffer(vo); break;   // W4b, protocol 98 (GameClient.MapVote.cs)
                 case DevCancelSync sync when Status == ClientStatus.Connected: OnDevCancelSync(sync); break;   // cancel-editor (GameClient.Dev.cs)
+                case DevTuneSync tune when Status == ClientStatus.Connected: OnDevTuneSync(tune); break;   // tuning-panel, protocol 101 (GameClient.Tune.cs)
                 case DevState dev when Status == ClientStatus.Connected: OnDevState(dev); break;   // protocol 80 (GameClient.Dev.cs)
                 case PickupUpdate p when Status == ClientStatus.Connected: OnPickups(p); break;   // protocol 26 (GameClient.Pickups.cs)
                 case ExtrasUpdate x when Status == ClientStatus.Connected: OnExtras(x); break;   // added content's envelope (GameClient.Envelope.cs)
