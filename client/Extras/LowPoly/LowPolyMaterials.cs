@@ -146,7 +146,7 @@ public static class LowPolyMaterials
         }
         f.SetMeta(OursMeta, true);
         Made++;
-        if (DebugLog && Made <= 60)
+        if (DebugLog && (Made <= 60 || mask))   // every painted piece too (they come after the map's materials)
             GD.Print($"low poly debug: material {m.GetType().Name} {(m is ShaderMaterial dm && dm.Shader is { } dsh ? dsh.ResourceName : "")} base {baseColour.R:F2},{baseColour.G:F2},{baseColour.B:F2} second {(layer2 ? $"{secondColour.R:F2},{secondColour.G:F2},{secondColour.B:F2}" : "-")} vcol {vcol} mask {mask} cut {cutOut} two {twoSided} emission {emission.R:F2},{emission.G:F2},{emission.B:F2}{(emissionTex is not null ? " tex" : "")}");
         return f;
     }
@@ -268,6 +268,7 @@ public static class LowPolyMaterials
         uniform vec3 emission_colour = vec3(0.0);
         uniform float emission_mip = 2.0;
         {{(cutOut ? "uniform sampler2D alpha_tex : filter_linear_mipmap, repeat_enable;\nuniform float alpha_cut = 0.5;" : "")}}
+        {{LowPolyPaint.VertexLines}}
         void fragment() {
             vec3 c = use_layer2 ? mix(base_colour, second_colour, 1.0 - COLOR.a) : base_colour;   // as MapMaterials' layered shader: vertex alpha 1 selects layer 1
             if (use_vcol) c *= COLOR.rgb;

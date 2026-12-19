@@ -18,8 +18,11 @@ public static class LowPolyPaint
     /// <summary>A mask texel is painted when its R + G + B is at least this (the mask's zones are near 0 or 1; this splits a blurred edge in the middle).</summary>
     public const float PaintedThreshold = 0.5f;
 
-    /// <summary>The paint mask's mip level the flat character material reads (finer than B1's mip 3: plates keep their outline, emblems and dirt still go).</summary>
-    public const float MaskMip = 2f;
+    /// <summary>
+    /// The paint mask's mip level each vertex reads its vote at: coarse, so a vertex on a plate's rim (the simplified mesh keeps mostly rim vertices) still
+    /// sees the plate's paint around it; thin trim and emblems go (worker smoke 2026-12-19: at mip 2 a shoulder pad read unpainted).
+    /// </summary>
+    public const float MaskMip = 4f;
 
     /// <summary>Whether a mask texel is painted.</summary>
     public static bool IsPainted(Rgb mask) => mask.R + mask.G + mask.B >= PaintedThreshold;
@@ -53,10 +56,28 @@ public static class LowPolyPaint
     }
 
     /// <summary>
-    /// The rule in the flat shader: <c>c</c> holds the unpainted colour (after the flat gain and lift); <c>paint_mask</c>, <c>mask_mip</c>, <c>primary</c> and
+    /// The shader varying that carries each vertex's vote: 1 when the mask at the vertex's own UV is painted (<see cref="IsPainted"/>), else 0, read in the
+    /// vertex function and interpolated over the face; a fragment is painted where the vote is at least 0.5. A simplified face's UVs can span several UV
+    /// islands, so a per-fragment read of the mask drew stripes there (worker smoke 2026-12-19); each vertex is a source vertex, so its own UV is right.
+    /// </summary>
+    public const string Vote = "paint_vote";
+
+    /// <summary>The vote's declaration and the vertex function (after the uniforms <c>use_mask</c>, <c>paint_mask</c> and <c>mask_mip</c>).</summary>
+    public static string VertexLines =>
+        $"varying float {Vote};\n"
+        + "void vertex() {\n"
+        + $"    {Vote} = 0.0;\n"
+        + "    if (use_mask) {\n"
+        + "        vec4 vm = textureLod(paint_mask, UV, mask_mip);\n"
+        + $"        {Vote} = step({Inv(PaintedThreshold)}, vm.r + vm.g + vm.b);\n"
+        + "    }\n"
+        + "}";
+
+    /// <summary>
+    /// The rule in the flat shader's fragment function: <c>c</c> holds the unpainted colour (after the flat gain and lift); <c>primary</c> and
     /// <c>paint_gain</c> are its uniforms.
     /// </summary>
-    public static string ShaderLines =>
-        "vec4 m = textureLod(paint_mask, UV, mask_mip);\n"
-        + $"if (m.r + m.g + m.b >= {PaintedThreshold.ToString("0.0###", CultureInfo.InvariantCulture)}) c = clamp(primary * paint_gain, 0.0, 1.0);";
+    public static string ShaderLines => $"if ({Vote} >= 0.5) c = clamp(primary * paint_gain, 0.0, 1.0);";
+
+    static string Inv(float v) => v.ToString("0.0###", CultureInfo.InvariantCulture);
 }
