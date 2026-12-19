@@ -28,7 +28,7 @@ public partial class TuningPanel : CanvasLayer
     readonly Func<ITuneLink?> _link;
     readonly ITuneFiles? _files;
     readonly Action _close;
-    readonly TuningPanelModel _model = new(TuneCatalog.Default);
+    readonly TuningPanelModel _model = new(TuneCatalog.Default);   // replaced in the constructor when the view passes its labels
     PanelContainer? _panel;
     LineEdit? _search;
     CheckBox? _changedOnly, _advanced;
@@ -46,8 +46,9 @@ public partial class TuningPanel : CanvasLayer
     readonly List<(TunePanelRow Row, SpinBox? Spin, PanelContainer Box)> _padRows = [];
     int _padAt = -1;
 
-    public TuningPanel(Func<ITuneLink?> link, ITuneFiles? files, Action close)
+    public TuningPanel(Func<ITuneLink?> link, ITuneFiles? files, Action close, Func<string, string>? label = null)
     {
+        if (label is not null) _model = new TuningPanelModel(TuneCatalog.Default) { Label = label };
         _link = link;
         _files = files;
         _close = close;
@@ -134,7 +135,7 @@ public partial class TuningPanel : CanvasLayer
 
         outer.AddChild(new HSeparator());
         var foot = new HBoxContainer(); outer.AddChild(foot);
-        _status = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _status = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, MouseFilter = Control.MouseFilterEnum.Pass };   // M2: a long refusal does not widen the panel (the tooltip has it all)
         foot.AddChild(_status);
         Btn(foot, "CLOSE", () => _close(), "Closes the panel (Esc).");
         _message = new Label { Modulate = ToolsMenu.Grey };
@@ -291,8 +292,8 @@ public partial class TuningPanel : CanvasLayer
         if (g.Twins.Count == 0) return;
         line.AddChild(new LinkIcon { Linked = g.Linked, CustomMinimumSize = new Vector2(40, 20) });
         string twins = string.Join(", ", g.Twins.Select(_model.TwinLabel));
-        string both = g.Twins.Count > 1 ? "all" : "both";
-        Cell(line, g.Linked ? $"linked with {twins}: an edit changes {both}" : $"unlinked: {twins} {(g.Twins.Count > 1 ? "keep their" : "keeps its")} own values", 150 + ColValue + ColUnit + ColOriginal - 40, ToolsMenu.Grey).TooltipText = twins;
+        string who = g.Twins.Count > 1 ? $"its {g.Twins.Count} twins" : twins;   // the heading above names them all
+        Cell(line, g.Linked ? $"linked with {who}: an edit changes {(g.Twins.Count > 1 ? "all" : "both")}" : $"unlinked: {who} {(g.Twins.Count > 1 ? "keep their" : "keeps its")} own values", 150 + ColValue + ColUnit + ColOriginal - 40, ToolsMenu.Grey).TooltipText = twins;
         var b = Btn(line, g.Linked ? "UNLINK" : "LINK", () =>
         {
             var edits = _model.SetLinked(g, !g.Linked, baseline, set);
@@ -373,6 +374,7 @@ public partial class TuningPanel : CanvasLayer
         _count!.Text = n == 0 ? "no value differs from the original" : $"{n} value{(n == 1 ? "" : "s")} differ{(n == 1 ? "s" : "")} from the original";
         var (footer, good) = TuningPanelModel.Footer(link);   // M2: the server's refusal (review N1) and who the set goes to
         _status!.Text = footer;
+        _status.TooltipText = footer;
         _status.Modulate = good ? ToolsMenu.Green : new Color(1f, 0.6f, 0.3f);
         _message!.Text = _say;
         bool files = _files is not null;
@@ -391,7 +393,7 @@ public partial class TuningPanel : CanvasLayer
         if (why != TuneRefusal.None) { Say($"{row.Row.Label}: {TuningPanelModel.Words(why, row.Row)}"); Redraw(true); return; }
         var edits = _model.EditsFor(row, value, baseline);
         link.SendTuneApply(edits);
-        Say($"{row.Row.Label}{(row.TargetName is { } t ? " (" + t + ")" : "")} -> {TuningPanelModel.Format(row.Row, value)} {row.Row.Unit}{(edits.Count > 1 ? $", {edits.Count - 1} twin(s) too" : "")}");
+        Say($"{row.Row.Label}{(row.TargetName is { } t ? " (" + _model.TwinLabel(t) + ")" : "")} -> {TuningPanelModel.Format(row.Row, value)} {row.Row.Unit}{(edits.Count > 1 ? $", {edits.Count - 1} twin(s) too" : "")}");
     }
 
     void Reset(TunePanelRow row)

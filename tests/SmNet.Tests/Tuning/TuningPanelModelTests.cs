@@ -399,6 +399,14 @@ public class TuningPanelModelTests
     }
 
     [Theory]
+    [InlineData("sm_mp_ranged_bolter", "Bolter")]
+    [InlineData("sm_mp_pistol_bolter", "Bolter (pistol)")]
+    [InlineData("sm_mp_pistol_bolt_pistol", "Bolt pistol")]
+    [InlineData("csm_mp_ranged_bolter_gold", "Bolter")]
+    [InlineData("sm_mp_eq_frag_grenade", "Frag grenade")]
+    public void Default_labels_are_readable_and_tell_the_pistol_bolter_apart(string name, string label) => Assert.Equal(label, TuningPanelModel.DefaultLabel(name));
+
+    [Theory]
     [InlineData(3, 2, "1 client and 2 bots")]
     [InlineData(1, 0, "1 client")]
     [InlineData(4, 0, "4 clients")]
