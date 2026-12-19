@@ -54,6 +54,8 @@ public static class LowPolyMeshes
         string folder = LowPolyCache.FolderIn(SmContent.GameInstall.DataRoot);
         _refusal = LowPolyCache.Refusal(folder, GameDir);
         if (_refusal is not null) { GD.Print($"low poly: cache off ({_refusal})"); return null; }
+        int old = LowPolyCache.RemoveOldVersions(folder);   // review 1, R12: earlier algorithm versions are misses for good
+        if (old > 0) GD.Print($"low poly: removed {old} cache files of earlier versions");
         return _folder = folder;
     }
 

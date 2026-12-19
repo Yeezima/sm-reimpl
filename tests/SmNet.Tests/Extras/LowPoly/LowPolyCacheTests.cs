@@ -71,6 +71,39 @@ public sealed class LowPolyCacheTests : IDisposable
     }
 
     [Fact]
+    public void Files_of_earlier_algorithm_versions_are_removed_and_nothing_else()
+    {
+        // review 1, R12: a version change leaves the old files as misses for good; only files named as the cache names them go
+        Directory.CreateDirectory(_dir);
+        string current = LowPolyCache.PathOf(_dir, "0123456789abcdef");
+        string old = Path.Combine(_dir, $"0123456789abcdef-v{LowPolyRules.AlgorithmVersion - 1}.bin");
+        string newer = Path.Combine(_dir, $"fedcba9876543210-v{LowPolyRules.AlgorithmVersion + 1}.bin");
+        string foreign = Path.Combine(_dir, "notes-v1.bin");
+        string upper = Path.Combine(_dir, "0123456789ABCDEF-v1.bin");
+        foreach (var f in new[] { current, old, newer, foreign, upper }) File.WriteAllBytes(f, [1]);
+        Assert.Equal(2, LowPolyCache.RemoveOldVersions(_dir));
+        Assert.True(File.Exists(current));
+        Assert.False(File.Exists(old));
+        Assert.False(File.Exists(newer));
+        Assert.True(File.Exists(foreign));
+        Assert.True(File.Exists(upper));
+        Assert.Equal(0, LowPolyCache.RemoveOldVersions(Path.Combine(_dir, "absent")));
+    }
+
+    [Fact]
+    public void A_path_inside_a_folder_is_told_apart_from_one_beside_it()
+    {
+        // review 1, R12: the audit's --out is refused inside the install
+        string root = Path.Combine(_dir, "install");
+        Assert.True(LowPolyCache.Inside(root, root));
+        Assert.True(LowPolyCache.Inside(Path.Combine(root, "data", "report.json"), root + Path.DirectorySeparatorChar));
+        Assert.False(LowPolyCache.Inside(root + "-other" + Path.DirectorySeparatorChar + "report.json", root));
+        Assert.False(LowPolyCache.Inside(Path.Combine(_dir, "report.json"), root));
+        Assert.False(LowPolyCache.Inside("report.json", null));
+        Assert.False(LowPolyCache.Inside("", root));
+    }
+
+    [Fact]
     public void The_fallback_step_is_stored_with_the_result()
     {
         // lowpoly-shapes-1218: a cached map still counts its fallback steps (the log and the audit)

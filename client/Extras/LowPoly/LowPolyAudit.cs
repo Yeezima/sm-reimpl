@@ -16,7 +16,8 @@ namespace SmClient.Extras.LowPoly;
 /// (<see cref="MapView.Build"/>, never added to a scene) and works out each piece's low-poly mesh afresh with <see cref="LowPolyMeshes.Audit"/> (no cache read or
 /// written, nothing drawn, nothing written in the install). Per map it prints the meshes (simplified, kept exact, left), the triangle share per mesh and over every
 /// placement, the fallback steps taken and the failures (a thrown exception, an invalid split or a kept result that failed the shape check: must be 0); pieces the
-/// map keeps at their authored geometry (<see cref="LowPolyRules.KeepsAuthoredMapMesh"/>) are reported with what the protected path would make of them. The exit
+/// map keeps at their authored geometry (<see cref="LowPolyRules.KeepsAuthoredMapMesh"/>) are reported with what the protected path would make of them. An
+/// <c>--out</c> path inside the game install is refused (the report is not written). The exit
 /// code is 0 when no map has a failure, 1 otherwise, 2 when the install is missing.
 /// </summary>
 public sealed partial class LowPolyAudit : Node
@@ -67,7 +68,8 @@ public sealed partial class LowPolyAudit : Node
         GD.Print($"LOWPOLYAUDIT RESULT {(_failures == 0 ? "pass" : "FAIL")}");
         if (_args.GetValueOrDefault("out") is { Length: > 0 } outPath)
         {
-            try { File.WriteAllText(outPath, "[\n" + string.Join(",\n", _json) + "\n]\n"); }
+            if (LowPolyCache.Inside(outPath, _gameDir)) GD.PrintErr("low poly audit: --out lies inside the game install (read-only): the report is not written");
+            else try { File.WriteAllText(outPath, "[\n" + string.Join(",\n", _json) + "\n]\n"); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { GD.PrintErr($"low poly audit: could not write the report ({ex.Message})"); }
         }
         GetTree().Quit(_failures == 0 ? 0 : 1);

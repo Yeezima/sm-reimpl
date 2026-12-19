@@ -52,8 +52,8 @@ public static class LowPolyRules
     public const float CreaseDegrees = 40f;
 
     /// <summary>
-    /// A crease is locked as a feature line only when its edge is at least this many shape tolerances long (<see cref="ShapeTolerance"/>: 0.6 m on map pieces,
-    /// 0.16 m on characters): the shape's structural edges (doorways, arches, pillars, walls) stay exact, while the short creases of bolts, bevels and panel lips
+    /// A crease is locked as a feature line only when its edge is at least this many shape tolerances long (<see cref="ShapeTolerance"/>, 0.02 of the box
+    /// side up to its metre cap: so at most 0.6 m on map pieces and at most 0.16 m on characters, less on smaller pieces, 0.24 m on a 3 m piece): the shape's structural edges (doorways, arches, pillars, walls) stay exact, while the short creases of bolts, bevels and panel lips
     /// may go within the error bound. Measured on Station Tertius's pieces (mp_dlc1_map2): locking every crease kept 90 % of the triangles, as most of their
     /// edges are creases.
     /// </summary>
@@ -74,7 +74,7 @@ public static class LowPolyRules
     /// <summary>
     /// The shape check's tolerance (lowpoly-shapes-1218 T1, ours): the simplified surface may lie no further than this from the source and the source no further
     /// than this from the simplified surface (both ways, sampled); a fraction of the largest box side, at most <see cref="MapShapeToleranceMax"/> /
-    /// <see cref="SkinnedShapeToleranceMax"/> metres. A sheet across an opening about 0.6 m wide or wider (<see cref="LowPolyShapeCheck.SampleSpacing"/>) and a corner moved by more than this fail.
+    /// <see cref="SkinnedShapeToleranceMax"/> metres. A sheet across an opening wider than 5 tolerances, 0.75 m at the map cap (<see cref="LowPolyShapeCheck.SampleSpacing"/>), and a corner moved by more than this fail.
     /// </summary>
     public const float ShapeRelativeTolerance = 0.02f;
 
@@ -116,9 +116,6 @@ public static class LowPolyRules
 
     /// <summary>The emissive map's mip level the flat material reads (lamp fixtures, signs and screens keep their glow as coarse patches).</summary>
     public const float EmissionMip = 2f;
-
-    /// <summary>The paint mask's mip level the flat character material reads (a coarse mip: paint zones as flat patches, fine detail and emblems gone).</summary>
-    public const float PaintMaskMip = 3f;
 
     /// <summary>The surfaces of one mesh are simplified only when it has enough triangles, no blend shapes and no alpha cut-out surface (a grate's see-through pattern follows its UVs: kept exact).</summary>
     public static bool Simplifies(int triangles, bool anyCutOut, bool blendShapes) => triangles >= MinTriangles && !anyCutOut && !blendShapes;
