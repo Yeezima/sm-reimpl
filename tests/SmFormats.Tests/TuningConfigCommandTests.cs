@@ -67,6 +67,45 @@ public class TuningConfigCommandTests
     }
 
     [Fact]
+    public void Apply_onto_an_existing_default_keeps_its_entries_and_replace_writes_the_file_alone()
+    {
+        string folder = Folder();
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var join = new SimConfig();
+            string Inv(float f) => f.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string output = Path.Combine(folder, "config", "tuning-default.json");
+            string first = Path.Combine(folder, "first.json"), second = Path.Combine(folder, "second.json");
+            File.WriteAllText(first, """{ "format": 1, "name": "first", "changes": [ { "key": "body/marine/health_max", "value": 260 }, { "key": "body/marine/armour_max", "value": 80 } ] }""");
+            Assert.True(TuningConfigCommand.Apply(first, output, join, out string r1), r1);
+            // a second promotion (an export taken on a build that already has the first: it lists only its new edit, plus armour set back to the data's value)
+            File.WriteAllText(second, $$"""{ "format": 1, "name": "second", "changes": [ { "key": "body/marine/armour_regen_rate", "value": 11 }, { "key": "body/marine/armour_max", "value": {{Inv(join.ShieldMax)}} } ] }""");
+            Assert.True(TuningConfigCommand.Apply(second, output, join, out string r2), r2);
+            var merged = TuningFile.Parse(File.ReadAllText(output)).Changes.ToDictionary(c => c.Key, c => c.Value);
+            Assert.Equal(2, merged.Count);
+            Assert.Equal(260f, merged["body/marine/health_max"]);          // the first promotion's entry is kept (review R1)
+            Assert.Equal(11f, merged["body/marine/armour_regen_rate"]);    // the new one is added
+            Assert.False(merged.ContainsKey("body/marine/armour_max"));    // set back to the data's value: the default's change of it is gone
+            Assert.Contains("merged with the default", r2);
+            // --replace: the file's changes alone
+            Assert.True(TuningConfigCommand.Apply(second, output, join, out string r3, replace: true), r3);
+            var replaced = TuningFile.Parse(File.ReadAllText(output)).Changes;
+            Assert.Equal(("body/marine/armour_regen_rate", 11f), (Assert.Single(replaced).Key, replaced[0].Value));
+            // an existing default that is not a tuning file: refused, nothing written
+            File.WriteAllText(output, "not json");
+            Assert.False(TuningConfigCommand.Apply(second, output, join, out string r4));
+            Assert.Equal("not json", File.ReadAllText(output));
+            Assert.Contains("--replace", r4);
+            // an empty default (the repository's) is simply replaced
+            File.WriteAllText(output, """{ "format": 1, "catalog": 1, "name": "", "profile": "default", "build": "", "changes": [] }""");
+            Assert.True(TuningConfigCommand.Apply(first, output, join, out string r5), r5);
+            Assert.Equal(2, TuningFile.Parse(File.ReadAllText(output)).Changes.Count);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public void The_repositorys_default_file_is_empty_and_reads()
     {
         string root = AppContext.BaseDirectory;

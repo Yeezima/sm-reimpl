@@ -166,7 +166,7 @@ public class LascannonTapReloadTests(ITestOutputHelper output)
         var shots = Enumerable.Range(0, 4).Select(_ => new SmContent.ReloadInference.Shot(0, 1, 40)).ToList();   // old enough to be past the shot's cooldown
         var got = r.Update(weapons, _ => true, shots, true, false, 0, 10.0, 1f / 60, 1f / 30, w => LascannonTapTuning.Time(Config, w));
         Assert.NotNull(got);
-        Assert.Equal(LascannonTapTuning.ReloadTime, got!.Value.Total);
+        Assert.Equal(LascannonTapTuning.DefaultReloadTime, got!.Value.Total);
         Assert.Equal(4, r.Used(0));
         r.Update(weapons, _ => true, [], true, false, 0, 10.5, 0.5f, 1f / 30, w => LascannonTapTuning.Time(Config, w));
         Assert.Equal(3, r.Used(0));   // one round loaded, not the clip
