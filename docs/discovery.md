@@ -239,6 +239,37 @@ rigid on `RIG_Pelvis` (`CharacterModel.ClothBone`, interpretation; spec "Free-ha
 and the singleplayer-style `sm_armour_basic_upres_belt` / `_shldrl` / `_shldrr`, whose static strides read as 19 to 109: another layout; none is an
 armour piece the customizer offers).
 
+**Type 2: Havok Cloth (melee-overhaul M0 spike 2, 2026-12-20; supported by evidence for the container, interpretation for field roles).** Every type-2
+range of the install (25 distinct blocks in 22 meshes, all read by `DcmCloth`) is a Havok packfile (`hk_2010.2.0-r1`, 32-bit, the layout of "Havok
+packfiles" below) whose root object is an `hclClothData`: Havok Cloth, the name of every class coming from the file's own class table. The objects:
+`hclClothData` (name @8, then pointer arrays: sim cloth datas @12, buffer definitions @24, transform set definitions @36, operators @48, cloth states @60);
+`hclSimClothData` (gravity xyz @16, a float @32 read as the global damping per second, name @48, particle datas @52 of 16 bytes: mass, inverse mass,
+radius, friction; u16 triangle indices @64; u32 collidable transform indices @96; collidables @120 and constraint sets @132 as pointer arrays; poses
+@156); `hclSimClothPose` (name @8, one 16-byte position per particle @12); `hclStandardLinkConstraintSet` and `hclStretchLinkConstraintSet` (name @8,
+12-byte links @16: u16 particle A, u16 particle B, rest length, stiffness); `hclBendStiffnessConstraintSet` (32-byte entries @16: four weights, stiffness,
+rest curvature, four u16 particles); `hclLocalRangeConstraintSet` (16-byte entries @16: u16 particle, u16 reference vertex, maximum distance, two
+normal limits of +-3.4e38); `hclCollidable` (name @8, rest transform @16 as three rotation columns and a translation @64, shape @120) with
+`hclCapsuleShape` (start @16, end @32, radius @64) or plane, convex-geometry and height-field shapes; `hclTransformSetDefinition` (name @8, count @16:
+`RIG_Root` with 50 transforms on the armour and the heavy weapons, the multiplayer rig's bone count, so transform i is read as rig bone i; the two
+objective banners `sm_banner` / `csm_banner` have their own 2-transform set); `hclObjectSpaceSkinPOperator` (vertex range u16 first, last @96; blend
+blocks of 16 vertices: four @36 (224 bytes), three @48 (176), two @60 (128), one @72 (64), each 16 u16 vertices, 16 x n u16 transforms, then n > 1:
+16 x n u8 weights /255); `hclMoveParticlesOperator` (u16 vertex, u16 particle pairs @16: it moves every fixed particle to its skinned vertex);
+`hclSimulateOperator` (constraint solve order @32, s32, -1 last); `hclClothState` (name @8, operator indices @12). Checks that hold on every block: a
+particle with inverse mass 0 is fixed (a hang point); every stretch link runs from a fixed particle to a free one, and each free particle has exactly
+one, so the stretch links give every free particle its hang point and its order below it (rest length growing down the cloth; `smtool cloth-dump`
+calls the free particles of one hang point a chain, a single column on the Veteran belt, a fan of up to 24 particles on others); the stored standard-link stiffness times the pair's summed inverse mass is 1.0 on every link (read as the stiffness premultiplied by
+the reduced mass); pose and particle counts agree; every index is in range. Findings (`smtool cloth-dump`): the Space Marine armour simulates six
+pieces, all torso attachments hung from `RIG_Pelvis` with five capsules on the pelvis, thighs and calves (`sm_armour_mp_veteran_belt`, `_relic_belt`
+front and back, `_damage_belt`, `sm_armour_blacktemp_belt` front and back, `sm_armour_mp_spacewolves_cloth`, the Salamanders Veteran torso's
+`GEO_cloth`), damping 0.001, 4 to 7 hang points with 1 to 24 free particles each; the Spacewolves and Salamanders pieces name transform 21 (`RIG_L_Hand`) for their
+pelvis capsule. No Chaos armour piece and no Chaos heavy weapon has a type-2 block. The marine heavy bolter's belt and the lascannon's and plasma
+cannon's cables hang between `RIG_SpineD` and `RIG_Prop_M_Chest` (two-bone blends on some hang points), damping 0.9, local ranges of up to 5 to 10 cm
+run in the default state; their meshes lie in the character's model space. The banners, Mechanicus hangings and Ork flags have no skin operator (they
+hang from the object). In the armour with a "pause" state, the zero-distance local range runs only there. Not decoded: the remaining
+`hclSimClothData` fields (@40, @76, @88, @144, @168, the per-particle u32 @180 that holds 31 on the free particles of the belts, the u8 @192, the
+8-byte per-collidable entries @204, the counts @216 and @220, the float @224 equal to the particle radius), the deform and skin-PN/PNT operators'
+local blocks, the mesh-mesh deform operator (how the drawn mesh follows the simulated particles), `hclVolumeConstraintMx`, and the buffer definitions.
+
 Skinned block (61 bytes, then records):
 
 | Offset | Field | Evidence |
@@ -1541,7 +1572,7 @@ on the install.
 
 | Type | What we know | Status | Source |
 |---|---|---|---|
-| `.dcm` | Static and skinned block layouts decoded (sections above); one type-2 variant (M24); other type-2 layouts and some field roles open | Supported by evidence (types 0 and 1, type 2 with the 16-byte trailer) | [Steam thread "Model Ripping"](https://steamcommunity.com/app/55150/discussions/0/405693392914771644/) |
+| `.dcm` | Static and skinned block layouts decoded (sections above); type-2 trailers read (M24, fix/armour-pieces) and their range read as Havok Cloth (melee-overhaul M0); some field roles open | Supported by evidence (types 0 and 1, type-2 trailers and the cloth container); cloth field roles interpretation | [Steam thread "Model Ripping"](https://steamcommunity.com/app/55150/discussions/0/405693392914771644/) |
 | `.o3d` | per-object file "needed in-game"; one claim it is encrypted | Reported, conflicting | same thread |
 | BOD (`.bmat`, `.o3d`, `.object-manifest`) | "Binary object data" with a hashed string table. Both forms decoded (sections above); every `.bmat`, `.O3d`, `.object-manifest` and most `.Layer` files parse fully | Supported by evidence (parsing); meaning per file type only where noted | [smaugmented/smbod README](https://github.com/smaugmented/smbod) |
 | `attr_pc` (BAF) | attribute/tuning tree; decoded (section above) | Supported by evidence | [Cope's BAF-XML Converter (ModDB)](https://www.moddb.com/games/warhammer-40000-space-marine/downloads/copes-baf-xml-converter), [Steam thread](https://steamcommunity.com/app/55150/discussions/0/3003299213523098889/) |
