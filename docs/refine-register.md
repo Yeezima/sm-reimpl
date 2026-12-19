@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5374 spec table rows: **4091 tagged**, 831 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1012 rows of the changes document.
+Scanned 5375 spec table rows: **4092 tagged**, 831 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1012 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 672 | 595 | 501 | 178 | 12 |
+| Movement (critical) | 673 | 596 | 501 | 179 | 12 |
 | Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,20 +53,20 @@ Scanned 5374 spec table rows: **4091 tagged**, 831 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4091** | 3753 | 2698 | 1220 | 37 |
+| **All areas** | **4092** | 3754 | 2698 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2805 |
+| kind: ours | 2806 |
 | confidence: medium | 1373 |
 | confidence: low | 1205 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
 | kind: estimate | 286 |
-| notes: provisional | 126 |
+| notes: provisional | 127 |
 | confidence: none (low) | 120 |
 | kind: provisional | 116 |
 | kind: user's knowledge | 58 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (672)
+### Movement (gameplay-critical) (673)
 
 *Spec section: Extracted parameters*
 
@@ -699,7 +699,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98675862` | Flat colours | one colour per material: the diffuse texture's mean over its smallest mip of at least 4 x 4 texels, times the vertex tint where the source multiplies by it; a map material's second layer by the vertex alpha; faceted Lambert shading (normals from screen… (colour) | kind: ours; notes: provisional | ours | Flat colours: compare with SM1 by feel or video. Ours: one colour per material: the diffuse texture's mean over its smallest… | ☐ |
 | `R-D308EEFA` | Brighter flat colours | each flat colour (after the vertex tint) x 1.6 + 0.04, clamped to 1; paint colours x 1.15 (factor) | kind: ours; notes: provisional | owner card 2026-12-14 ("Brighter flat colours"); values ours | Brighter flat colours: compare with SM1 by feel or video. Ours: each flat colour (after the vertex tint) x 1.6 + 0.04, clamped to 1… | ☐ |
 | `R-999F9347` | Ambient fill | every flat face emits 0.22 of its own colour, so no wall or player in shade reads near-black; still flat, no lighting effect (share) | kind: ours; notes: provisional | owner card 2026-12-14 (lead reading: "brighter flat colours plus a cheap ambient fill"); value ours | Ambient fill: compare with SM1 by feel or video. Ours: every flat face emits 0.22 of its own colour, so no wall or player in… | ☐ |
-| `R-CF077CAE` | Players' colours | each painted piece in the player's own primary, secondary and tertiary colours, weighted by its paint mask read at mip 3 (zones as flat patches; emblems, dirt, lenses and fine detail gone) (mip level) | kind: ours; notes: provisional | owner card 2026-12-13 ("Own paint flat"); mip ours | Players' colours: compare with SM1 by feel or video. Ours: each painted piece in the player's own primary, secondary and… | ☐ |
+| `R-CF077CAE` | Players' colours | under the look each painted character piece reads in the player's own primary only (no secondary or tertiary trim): each vertex of the (simplified) piece votes painted when its paint mask R + G + B at the vertex's own UV, read at mip 4, is at least 0.5; the… (mip level, mask sum) | kind: ours; notes: provisional | owner card 2026-12-13 (`Own paint flat`); owner card 2026-12-19 (`Primary only, no trim`); mip and threshold ours | Players' colours: compare with SM1 by feel or video. Ours: under the look each painted character piece reads in the player's own… | ☐ |
+| `R-EDFFEA14` | Players' unpainted colour | a painted piece's unpainted parts (metal, gold, cloth, skin) in one flat colour: the diffuse's mean over the texels its paint mask leaves unpainted, diffuse and mask each read at 16 x 16 from their smallest mip of at least 4 x 4; the whole diffuse's mean when… (colour) | kind: ours; notes: provisional | owner card 2026-12-19 (`unpainted parts keep their own texture colour`); method ours | Players' unpainted colour: compare with SM1 by feel or video. Ours: a painted piece's unpainted parts (metal, gold, cloth, skin) in one… | ☐ |
 | `R-3BD5D880` | Lighting off | shadows (sun, lamps, every mesh), SSAO, SSIL, SSR, glow, SDFGI and volumetric fog off; the volumetric ground smog volume hidden; the effects' pooled lights (muzzle flashes, blasts) off; the data's depth fog kept (switch) | kind: ours; notes: provisional | owner ("drop what costs most even if visibility changes") | Lighting off: compare with SM1 by feel or video. Ours: shadows (sun, lamps, every mesh), SSAO, SSIL, SSR, glow, SDFGI and… | ☐ |
 | `R-9CEDE02A` | Placed lamps | kept, without shadows or volumetric glow, at full strength to 24 m from the camera and faded out over the next 8 m (Godot's light distance fade: a lamp past 32 m costs nothing); interiors lit by lamps are not black (B0 defect) (m) | kind: ours; notes: provisional | ours | Placed lamps: compare with SM1 by measuring on a flat spot of the same map. Ours: kept, without shadows or volumetric glow, at full strength to 24 m… | ☐ |
 | `R-6C8EE467` | Effects kept | every effect whose name holds a whole word of: grenade(s), frag, explosion, explode, blast, detonation, pickup, capture, seize, beam, flamer, flame, melta, krak (the smoke grenade's cloud as part of its grenade); a charging glow (`*innate*` or `*idle*` with… (name words) | kind: ours; notes: provisional | brief (gameplay essentials), owner ("Keep hit sparks") | Effects kept: compare with SM1 by feel or video. Ours: every effect whose name holds a whole word of: grenade(s), frag… | ☐ |
