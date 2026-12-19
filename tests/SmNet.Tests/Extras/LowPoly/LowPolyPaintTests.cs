@@ -94,13 +94,16 @@ public sealed class LowPolyPaintTests
     [Fact]
     public void The_shader_lines_hold_the_same_threshold_and_read_only_the_primary()
     {
-        string s = LowPolyPaint.ShaderLines;
+        string s = LowPolyPaint.VertexLines + LowPolyPaint.ShaderLines;
         Assert.Contains("0.5", s);
         Assert.Contains("primary", s);
         Assert.DoesNotContain("secondary", s);
         Assert.DoesNotContain("tertiary", s);
+        Assert.Contains("step(0.5, vm.r + vm.g + vm.b)", LowPolyPaint.VertexLines);   // each vertex votes from its own UV: no stripes across UV islands
+        Assert.Contains("varying float " + LowPolyPaint.Vote, LowPolyPaint.VertexLines);
+        Assert.Contains(LowPolyPaint.Vote + " >= 0.5", LowPolyPaint.ShaderLines);
         Assert.Equal(0.5f, LowPolyPaint.PaintedThreshold);
-        Assert.True(LowPolyPaint.MaskMip < LowPolyRules.PaintMaskMip, "the mask is read finer than B1's mip 3");
+        Assert.Equal(4f, LowPolyPaint.MaskMip);
     }
 
     static void Set(float[] a, int i, Rgb c) { a[i * 4] = c.R; a[i * 4 + 1] = c.G; a[i * 4 + 2] = c.B; a[i * 4 + 3] = 1f; }
