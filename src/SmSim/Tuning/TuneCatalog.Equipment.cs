@@ -61,7 +61,11 @@ public sealed partial class TuneCatalog
         yield return Thrown(622, "splash_armour_damage", "Blast armour damage", "armour points", 0f, 10000f, TuneTiming.NextAction, t => Blast(t) is { BlindOnly: false } s ? s.Damage.ShieldDamage : null,
             (t, v) => WithBlast(t, s => WithSplashDamage(s, d => d with { ShieldDamage = v })));
         yield return Thrown(623, "splash_blindness", "Blinds for", "s", 0f, 60f, TuneTiming.NextAction, t => Blast(t) is { } s && (s.BlindOnly || s.Blindness > 0f) ? s.Blindness : null,
-            (t, v) => WithBlast(t, s => s with { Blindness = v }));
+            (t, v) => WithBlast(t, s => s with { Blindness = v })) with
+        {
+            Relation = (c, t, v) => { var item = c.Thrown[t]; var b = Blast(v == TuneEntry.BaseVariant ? item : item.Variants[v].Spec); return b is null || MathF.Round(b.Blindness / c.TickSeconds) <= Reaction.MaxTicks; },
+            RelationNote = $"at most {Reaction.MaxTicks} ticks (a player's blindness counter)",
+        };
         yield return Thrown(624, "splash_lifetime", "Burns for", "s", 0.01f, 600f, TuneTiming.NextAction, t => Blast(t) is { Lingers: true } s ? s.Lifetime : null, (t, v) => WithBlast(t, s => s with { Lifetime = v }));
         yield return Thrown(625, "splash_period", "Burn damage every", "s", 0.01f, 60f, TuneTiming.NextAction, t => Blast(t) is { Lingers: true } s ? s.Period : null, (t, v) => WithBlast(t, s => s with { Period = v }));
         yield return Thrown(630, "splash2_radius", "Second blast radius", "m", 0f, 100f, TuneTiming.NextAction, t => SecondBlast(t)?.Radius, (t, v) => WithSecondBlast(t, s => s with { Radius = v }));

@@ -246,6 +246,37 @@ public class TuningNetTests
     }
 
     [Fact]
+    public void A_refused_edit_keeps_the_earlier_values_in_force_and_names_every_dropped_slot()
+    {
+        // review P3: fall-off start 210 and end 220 are in force (the rifle's original end is 200); an end of 205 is refused and the start stays
+        var h = Make(config: TuningWeaponsTests.Armoury);
+        Settle(h, 2.0);
+        var client = h.Clients[0];
+        ushort start = TuneCatalog.Default.Find("weapon/{target}/falloff_start")!.Id, end = TuneCatalog.Default.Find("weapon/{target}/falloff_end")!.Id;
+        TuneEntry W(ushort row, float v) => new(row, 0, B, v);
+        client.SendTuneEdit(DevTuneOp.Apply, [W(start, 210f), W(end, 220f)]);
+        Settle(h, 1.0);
+        Assert.Equal((210f, 220f), (h.Server.World.Config.Weapons[0].FallOffStart, h.Server.World.Config.Weapons[0].FallOffEnd));
+        client.SendTuneEdit(DevTuneOp.Apply, [W(end, 205f)]);
+        Settle(h, 1.0);
+        Assert.Equal((210f, 220f), (h.Server.World.Config.Weapons[0].FallOffStart, h.Server.World.Config.Weapons[0].FallOffEnd));   // only the new value refused
+        Assert.Equal(2, h.Server.LiveTuning.Count);
+        Assert.Equal(DevNote.BadValue, client.Dev!.Note);
+        Assert.Contains("falloff_end", client.Dev.Text);
+        // a reset of the end would leave the start above the original end: refused too, and said so
+        client.SendTuneEdit(DevTuneOp.ResetEntries, [W(end, 0f)]);
+        Settle(h, 1.0);
+        Assert.Equal((210f, 220f), (h.Server.World.Config.Weapons[0].FallOffStart, h.Server.World.Config.Weapons[0].FallOffEnd));
+        Assert.Equal(DevNote.BadValue, client.Dev!.Note);
+        Assert.Contains("falloff_end", client.Dev.Text);
+        // an out-of-range value for a slot in force keeps the slot's value in force, not the original
+        client.SendTuneEdit(DevTuneOp.Apply, [W(end, -5f)]);
+        Settle(h, 1.0);
+        Assert.Equal(220f, h.Server.World.Config.Weapons[0].FallOffEnd);
+        Assert.All(h.Clients, c => Assert.Equal(h.Server.LiveTuning, c.LiveTuning));
+    }
+
+    [Fact]
     public void An_edit_changes_what_the_servers_simulation_does_on_the_next_spawn()
     {
         var h = Make();

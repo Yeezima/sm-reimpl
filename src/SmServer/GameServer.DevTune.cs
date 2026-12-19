@@ -82,15 +82,20 @@ public sealed partial class GameServer
             DevTuneOp.ResetEntries => edit.Entries.Aggregate(live, (s, e) => s.Reset(e.Row, e.Target, e.Variant)),
             _ => edit.Entries.Aggregate(live, (s, e) => s.With(e)),
         };
-        var result = World.DevSetTuning(wanted);
-        var refused = result.Refused.Where(r => edit.Op == DevTuneOp.Apply && edit.Entries.Any(e => e.Slot == r.Entry.Slot)).ToList();
+        // review P3: a refused value never takes an earlier entry with it; every slot the edit did not get is named
+        var slots = edit.Op == DevTuneOp.ResetAll ? live.Entries.Select(e => e.Slot).ToList() : edit.Entries.Select(e => e.Slot).Distinct().ToList();
+        var resolved = TuningApply.ResolveEdit(World.JoinConfig, live, wanted, slots);
+        var result = World.DevSetTuning(resolved.Result.Applied);
+        var refused = resolved.Dropped.ToList();
         if (result.Applied != live)
             Log?.Invoke($"dev tools: tuning {edit.Op.ToString().ToLowerInvariant()}: {edit.Entries.Count} entr{(edit.Entries.Count == 1 ? "y" : "ies")}, now {result.Applied.Count} value(s) differ (hash {result.Applied.Hash:x8}; player {peer.PlayerId})");
         if (refused.Count > 0)
         {
-            string why = string.Join("; ", refused.Take(3).Select(r => $"{TuneCatalog.Default.KeyOf(r.Entry, World.JoinConfig) ?? "row " + r.Entry.Row}: {TuningFile.Words(r.Reason)}"));
+            string why = string.Join("; ", refused.Take(4).Select(r => $"{TuneCatalog.Default.KeyOf(r.Entry, World.JoinConfig) ?? "row " + r.Entry.Row}: {(float.IsNaN(r.Entry.Value) ? "reset " : "")}{TuningFile.Words(r.Reason)}"))
+                + (refused.Count > 4 ? $"; and {refused.Count - 4} more" : "");
             Log?.Invoke($"dev tools: tuning: {refused.Count} entr{(refused.Count == 1 ? "y" : "ies")} refused ({why})");
-            Answer(DevNote.BadValue, refused.Count == edit.Entries.Count ? $"Not applied: {why}" : $"{edit.Entries.Count - refused.Count} applied, {refused.Count} refused: {why}");
+            int asked = Math.Max(slots.Count, 1);
+            Answer(DevNote.BadValue, refused.Count >= asked ? $"Not applied: {why}" : $"{asked - refused.Count} applied, {refused.Count} refused: {why}");
         }
         else Answer(DevNote.Applied);
         TuningChanged();
