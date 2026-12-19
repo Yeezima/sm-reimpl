@@ -7,36 +7,43 @@ namespace SmContent.Extras.LowPoly;
 /// <summary>
 /// The shape check's verdict: <see cref="FarSimplified"/> samples of the simplified surface lie further than the tolerance from the source (a sheet across an
 /// opening), <see cref="FarSource"/> samples of the source lie further than it from the simplified surface (a lost corner or piece); the worst distance found
-/// each way (0 when none is far; measured up to the mesh's size); <see cref="Samples"/> points tested in all.
+/// each way (0 when none is far; measured up to the mesh's size); <see cref="Samples"/> points tested in all; <see cref="OverBudget"/>: a direction would need
+/// more than <see cref="LowPolyShapeCheck.MaxSamplesPerDirection"/> samples, so the mesh fails unchecked (fail-safe).
 /// </summary>
-public readonly record struct LowPolyShapeResult(bool Pass, int FarSimplified, int FarSource, float WorstSimplified, float WorstSource, int Samples, float Tolerance)
+public readonly record struct LowPolyShapeResult(bool Pass, int FarSimplified, int FarSource, float WorstSimplified, float WorstSource, int Samples, float Tolerance, bool OverBudget = false)
 {
-    public override string ToString() =>
-        $"{(Pass ? "pass" : "FAIL")}: simplified->source {FarSimplified} far (worst {WorstSimplified:0.###} m), source->simplified {FarSource} far (worst {WorstSource:0.###} m), {Samples} samples, tolerance {Tolerance:0.###} m";
+    public override string ToString() => OverBudget
+        ? $"FAIL: too big to check ({Samples} samples before the budget of {LowPolyShapeCheck.MaxSamplesPerDirection} a direction), tolerance {Tolerance:0.###} m"
+        : $"{(Pass ? "pass" : "FAIL")}: simplified->source {FarSimplified} far (worst {WorstSimplified:0.###} m), source->simplified {FarSource} far (worst {WorstSource:0.###} m), {Samples} samples, tolerance {Tolerance:0.###} m";
 }
 
 /// <summary>
-/// The low-poly look's two-way shape check (lowpoly-shapes-1218 T1; engine-free, tested in LowPolyShapeTests): a simplified mesh against its source, both ways.
-/// Each surface is sampled (every vertex once, each triangle's centre, and inside larger triangles a barycentric grid of <see cref="SampleSpacing"/> tolerances) and every
-/// sample must lie within the tolerance of the other surface (nearest point on any triangle, found through a bounding volume tree). Simplified to source catches
-/// a sheet laid across an opening; source to simplified catches a corner moved or a piece lost.
+/// The low-poly look's two-way shape check (lowpoly-shapes-1218 T1; engine-free, tested in LowPolyShapeTests): a simplified mesh against its source, both ways
+/// (distances to the nearest point on any triangle of the other side, through a bounding volume tree). Simplified to source catches a sheet laid across an
+/// opening; source to simplified catches a corner moved or a piece lost.
+/// <para>
+/// What is sampled, each way (review 1, R4: before, a grid capped at 24 samples an edge and a coarser grid past the budget let a long sheet over a narrow opening
+/// pass): every vertex once; a triangle the other side also has (the same three vertices) is skipped, it lies on the other side exactly; a triangle whose
+/// corners lie within d of the other side and whose longest edge is L is skipped when d + L / sqrt(3) is within the tolerance (every point of a triangle lies
+/// within L / sqrt(3) of a corner, and the distance moves by at most the distance moved); every other triangle gets a lattice with rows at most half
+/// <see cref="SampleSpacing"/> tolerances apart and samples along a row at most <see cref="SampleSpacing"/> apart, with no cap per triangle, so every point
+/// lies within 1.42 tolerances of a sample. The guarantee: any point further than 2.5 tolerances from the other side is found (a sheet across an opening
+/// wider than 5 tolerances, 0.75 m at the 0.15 m map tolerance; a corner or piece moved that far). A direction that would need more than
+/// <see cref="MaxSamplesPerDirection"/> samples is not sampled: the mesh fails (it then takes its next step and in the end its exact triangles).
+/// </para>
 /// </summary>
 public static class LowPolyShapeCheck
 {
-    /// <summary>The most samples taken one way: past it the grid spacing grows (a huge mesh is checked more coarsely, never skipped).</summary>
-    public const int MaxSamplesPerDirection = 250_000;
+    /// <summary>The most samples one way; a mesh that would need more fails unchecked (fail-safe: never passed on a coarser look).</summary>
+    public const int MaxSamplesPerDirection = 600_000;
 
-    /// <summary>
-    /// The sample grid's spacing inside a triangle, in tolerances: a sheet across an opening wider than about 3.7 tolerances (0.56 m at the 0.15 m map
-    /// tolerance) always has a sample further than the tolerance from the source.
-    /// </summary>
-    public const float SampleSpacing = 1.5f;
-
-    /// <summary>The finest grid inside one triangle (samples per edge).</summary>
-    const int MaxGrid = 24;
+    /// <summary>The lattice's spacing along a row, in tolerances (rows half that apart): every point of a sampled triangle within 1.42 tolerances of a sample.</summary>
+    public const float SampleSpacing = 2f;
 
     /// <summary>Far samples measured exactly for the report: the first ones, then every 16th (the rest only counted).</summary>
     const int Measured = 32;
+
+    static readonly float InvSqrt3 = 1f / MathF.Sqrt(3f);
 
     /// <summary>
     /// Compares <paramref name="simplified"/> with <paramref name="source"/> (both triangle lists over <paramref name="positions"/>). With
@@ -47,61 +54,119 @@ public static class LowPolyShapeCheck
         if (ReferenceEquals(source, simplified)) return new(true, 0, 0, 0f, 0f, 0, tolerance);
         var srcTree = Tree.Build(positions, source);
         var simTree = Tree.Build(positions, simplified);
+        var srcSet = Triangles(positions, source);
+        var simSet = Triangles(positions, simplified);
         float size = MathF.Max(srcTree.Size, simTree.Size);
-        var a = OneWay(positions, simplified, srcTree, tolerance, size, stopAfter);
-        var b = a.Far >= stopAfter ? (Far: 0, Worst: 0f, Samples: 0) : OneWay(positions, source, simTree, tolerance, size, stopAfter);
+        var a = OneWay(positions, simplified, srcSet, srcTree, tolerance, size, stopAfter);
+        if (a.Over) return new(false, a.Far, 0, a.Worst, 0f, a.Samples, tolerance, OverBudget: true);
+        var b = a.Far >= stopAfter ? (Far: 0, Worst: 0f, Samples: 0, Over: false) : OneWay(positions, source, simSet, simTree, tolerance, size, stopAfter);
+        if (b.Over) return new(false, a.Far, b.Far, a.Worst, b.Worst, a.Samples + b.Samples, tolerance, OverBudget: true);
         return new(a.Far == 0 && b.Far == 0, a.Far, b.Far, a.Worst, b.Worst, a.Samples + b.Samples, tolerance);
     }
 
-    static (int Far, float Worst, int Samples) OneWay(Vector3[] p, int[] from, Tree to, float tol, float size, int stopAfter)
+    /// <summary>The valid triangles of <paramref name="ix"/> as sorted vertex triples.</summary>
+    static HashSet<(int, int, int)> Triangles(Vector3[] p, int[] ix)
+    {
+        var set = new HashSet<(int, int, int)>(ix.Length / 3);
+        for (int i = 0; i + 2 < ix.Length; i += 3)
+            if (Valid(p, ix[i], ix[i + 1], ix[i + 2])) set.Add(Sorted(ix[i], ix[i + 1], ix[i + 2]));
+        return set;
+    }
+
+    static bool Valid(Vector3[] p, int a, int b, int c) => (uint)a < (uint)p.Length && (uint)b < (uint)p.Length && (uint)c < (uint)p.Length;
+
+    static (int, int, int) Sorted(int a, int b, int c)
+    {
+        if (a > b) (a, b) = (b, a);
+        if (b > c) (b, c) = (c, b);
+        if (a > b) (a, b) = (b, a);
+        return (a, b, c);
+    }
+
+    static (int Far, float Worst, int Samples, bool Over) OneWay(Vector3[] p, int[] from, HashSet<(int, int, int)> other, Tree to, float tol, float size, int stopAfter)
     {
         int tc = from.Length / 3;
-        if (tc == 0) return (0, 0f, 0);
-        if (to.Empty) return (tc, size, tc);   // nothing to be near
+        if (tc == 0) return (0, 0f, 0, false);
+        if (to.Empty) return (tc, size, tc, false);   // nothing to be near
         float spacing = MathF.Max(SampleSpacing * tol, 1e-6f);
-        // the budget: past it the spacing grows
-        for (int round = 0; round < 32; round++)
-        {
-            long estimate = 0;
-            for (int t = 0; t < tc; t++) { int k = Grid(p, from, t, spacing); estimate += (k + 1) * (k + 2) / 2; }
-            if (estimate <= MaxSamplesPerDirection) break;
-            spacing *= MathF.Max(1.25f, MathF.Sqrt(estimate / (float)MaxSamplesPerDirection));   // the per-triangle grid cap can hold the count up: grow until it fits
-        }
         int far = 0, samples = 0;
         float worst = 0f;
-        var seen = new HashSet<int>();
-        void Test(Vector3 q)
+        // the vertices, once each: their distances (up to the tolerance) also decide which triangles need no lattice
+        var near = new Dictionary<int, float>();
+        bool Far(Vector3 q, out float d)
         {
             samples++;
-            if (to.Within(q, tol)) return;
+            d = to.Nearest(q, tol);
+            if (d < tol) return false;
             far++;
             if (far <= Measured || far % 16 == 0) worst = MathF.Max(worst, to.Nearest(q, size));   // the first ones and every 16th after
+            return true;
         }
         for (int t = 0; t < tc && far < stopAfter; t++)
         {
             int ia = from[3 * t], ib = from[3 * t + 1], ic = from[3 * t + 2];
-            if ((uint)ia >= (uint)p.Length || (uint)ib >= (uint)p.Length || (uint)ic >= (uint)p.Length) continue;
-            foreach (int i in (ReadOnlySpan<int>)[ia, ib, ic]) if (seen.Add(i)) Test(p[i]);
-            Vector3 a = p[ia], b = p[ib], c = p[ic];
-            Test((a + b + c) / 3f);
-            int k = Grid(p, from, t, spacing);
-            for (int i = 0; i <= k; i++)
-                for (int j = 0; i + j <= k; j++)
-                {
-                    if ((i == 0 && j == 0) || i == k || j == k) continue;   // the corners are tested once above
-                    float u = i / (float)k, v = j / (float)k;
-                    Test(a + u * (b - a) + v * (c - a));
-                }
+            if (!Valid(p, ia, ib, ic)) continue;
+            foreach (int i in (ReadOnlySpan<int>)[ia, ib, ic])
+                if (!near.ContainsKey(i)) { Far(p[i], out float d); near[i] = d; }
         }
-        return (far, far > 0 ? MathF.Max(worst, tol) : 0f, samples);
+        // the triangles that need a lattice, and its size: past the budget nothing more is sampled (fail-safe)
+        var lattice = new List<int>();
+        long budget = MaxSamplesPerDirection - (long)samples;
+        long need = 0;
+        for (int t = 0; t < tc && far < stopAfter; t++)
+        {
+            int ia = from[3 * t], ib = from[3 * t + 1], ic = from[3 * t + 2];
+            if (!Valid(p, ia, ib, ic) || other.Contains(Sorted(ia, ib, ic))) continue;
+            Vector3 a = p[ia], b = p[ib], c = p[ic];
+            float longest = MathF.Max(Vector3.Distance(a, b), MathF.Max(Vector3.Distance(b, c), Vector3.Distance(c, a)));
+            float corners = MathF.Max(near.GetValueOrDefault(ia), MathF.Max(near.GetValueOrDefault(ib), near.GetValueOrDefault(ic)));
+            if (corners + longest * InvSqrt3 <= tol) continue;   // every point within the tolerance already
+            need += Lattice(a, b, c, spacing, null);
+            if (need > budget) return (far, far > 0 ? MathF.Max(worst, tol) : 0f, samples, true);
+            lattice.Add(t);
+        }
+        foreach (int t in lattice)
+        {
+            if (far >= stopAfter) break;
+            Lattice(p[from[3 * t]], p[from[3 * t + 1]], p[from[3 * t + 2]], spacing, q =>
+            {
+                samples++;
+                if (to.Within(q, tol)) return;   // a lattice point needs only the verdict: the first triangle within the tolerance ends the search
+                far++;
+                if (far <= Measured || far % 16 == 0) worst = MathF.Max(worst, to.Nearest(q, size));
+            });
+        }
+        return (far, far > 0 ? MathF.Max(worst, tol) : 0f, samples, false);
     }
 
-    static int Grid(Vector3[] p, int[] ix, int t, float spacing)
+    /// <summary>
+    /// The lattice of triangle abc without its corners: rows parallel to the longest edge at most <paramref name="spacing"/> / 2 apart, points along each row
+    /// at most <paramref name="spacing"/> apart (every point of the triangle within 0.71 spacings of one). Calls <paramref name="visit"/> for each (none: counts).
+    /// </summary>
+    static long Lattice(Vector3 a, Vector3 b, Vector3 c, float spacing, Action<Vector3>? visit)
     {
-        int ia = ix[3 * t], ib = ix[3 * t + 1], ic = ix[3 * t + 2];
-        if ((uint)ia >= (uint)p.Length || (uint)ib >= (uint)p.Length || (uint)ic >= (uint)p.Length) return 1;
-        float longest = MathF.Max(Vector3.Distance(p[ia], p[ib]), MathF.Max(Vector3.Distance(p[ib], p[ic]), Vector3.Distance(p[ic], p[ia])));
-        return Math.Clamp((int)MathF.Ceiling(longest / spacing), 1, MaxGrid);
+        // the longest edge p0-p1 as the base, p2 the apex
+        float ab = Vector3.DistanceSquared(a, b), bc = Vector3.DistanceSquared(b, c), ca = Vector3.DistanceSquared(c, a);
+        (Vector3 p0, Vector3 p1, Vector3 p2) = ab >= bc && ab >= ca ? (a, b, c) : bc >= ca ? (b, c, a) : (c, a, b);
+        float baseLen = Vector3.Distance(p0, p1);
+        if (baseLen <= 0f) return 0;
+        float height = Vector3.Cross(p1 - p0, p2 - p0).Length() / baseLen;
+        int rows = Math.Max(1, (int)MathF.Ceiling(height / (0.5f * spacing)));
+        long count = 0;
+        for (int j = 0; j < rows; j++)   // the last row (the apex alone) is a corner
+        {
+            float t = j / (float)rows;
+            var l0 = Vector3.Lerp(p0, p2, t);
+            var l1 = Vector3.Lerp(p1, p2, t);
+            int n = Math.Max(1, (int)MathF.Ceiling(baseLen * (1f - t) / spacing));
+            for (int i = 0; i <= n; i++)
+            {
+                if (j == 0 && (i == 0 || i == n)) continue;   // the base's ends are corners
+                count++;
+                visit?.Invoke(Vector3.Lerp(l0, l1, i / (float)n));
+            }
+        }
+        return count;
     }
 
     /// <summary>The closest point of triangle abc to q (Ericson, Real-Time Collision Detection 5.1.5).</summary>

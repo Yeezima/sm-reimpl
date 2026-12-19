@@ -132,6 +132,49 @@ public static class LowPolyCache
         return null;
     }
 
+    /// <summary>Whether <paramref name="path"/> is <paramref name="folder"/> or lies inside it (false when either is blank or not a usable path).</summary>
+    public static bool Inside(string path, string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder)) return false;
+        try
+        {
+            string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            return full.Equals(root, StringComparison.OrdinalIgnoreCase) || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException) { return false; }
+    }
+
+    /// <summary>
+    /// Deletes the cache files of other algorithm versions in <paramref name="folder"/> (review 1, R12: a version change made them misses for good). Only
+    /// files named as <see cref="PathOf"/> names them (16 hex digits, <c>-v</c>, a number, <c>.bin</c>) are touched. Returns how many went.
+    /// </summary>
+    public static int RemoveOldVersions(string folder)
+    {
+        int removed = 0;
+        try
+        {
+            if (!Directory.Exists(folder)) return 0;
+            foreach (var path in Directory.EnumerateFiles(folder, "*-v*.bin"))
+            {
+                string name = Path.GetFileNameWithoutExtension(path);
+                int dash = name.IndexOf("-v", StringComparison.Ordinal);
+                if (dash != 16 || !IsHex(name.AsSpan(0, 16)) || !int.TryParse(name.AsSpan(dash + 2), System.Globalization.NumberStyles.None, null, out int version)) continue;
+                if (version == LowPolyRules.AlgorithmVersion) continue;
+                try { File.Delete(path); removed++; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        return removed;
+
+        static bool IsHex(ReadOnlySpan<char> s)
+        {
+            foreach (char c in s) if (!char.IsAsciiHexDigitLower(c) && !char.IsDigit(c)) return false;
+            return true;
+        }
+    }
+
     /// <summary>Reads a cached result (null: a miss, a damaged file or a mismatch).</summary>
     public static LowPolySurfaceOut[]? TryRead(string folder, string key, IReadOnlyList<int> vertexCounts) => TryRead(folder, key, vertexCounts, out _);
 

@@ -222,6 +222,93 @@ public sealed class LowPolyShapeTests
         }
     }
 
+    // ---- review 1, R4: the check's guarantee holds for long triangles and past the sample budget ----
+
+    /// <summary>A flat wall in the x-z plane, <paramref name="nx"/> x <paramref name="nz"/> cells of <paramref name="cx"/> x <paramref name="cz"/> m from (x0, y, 0), without the cells <paramref name="hole"/> says.</summary>
+    static (List<Vector3> P, List<int> Ix) Wall(int nx, int nz, float cx, float cz, float x0, float y, Func<int, int, bool> hole, List<Vector3>? p = null, List<int>? ix = null)
+    {
+        p ??= new(); ix ??= new();
+        int o = p.Count;
+        for (int z = 0; z <= nz; z++) for (int x = 0; x <= nx; x++) p.Add(new Vector3(x0 + x * cx, y, z * cz));
+        for (int z = 0; z < nz; z++)
+            for (int x = 0; x < nx; x++)
+            {
+                if (hole(x, z)) continue;
+                int a = o + z * (nx + 1) + x;
+                ix.AddRange([a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2]);
+            }
+        return (p, ix);
+    }
+
+    static int At(List<Vector3> p, float x, float y, float z) => p.FindIndex(v => MathF.Abs(v.X - x) < 1e-4f && MathF.Abs(v.Y - y) < 1e-4f && MathF.Abs(v.Z - z) < 1e-4f);
+
+    [Fact]
+    public void A_40_m_sheet_across_a_0_9_m_slot_fails_the_check()
+    {
+        // a wall 40 m long and 4 m high (0.1 m x 0.5 m cells) with a slot 0.9 m wide through its whole height at x 20.4..21.3 m; the "simplified" mesh is two
+        // triangles over the whole wall, the slot closed by a sheet. Before review 1's repair the grid inside a triangle stopped at 24 samples an edge (1.67 m
+        // apart along 40 m) and missed the slot's middle 0.6 m
+        var (p, ix) = Wall(400, 8, 0.1f, 0.5f, 0f, 0f, (x, _) => x >= 204 && x < 213);
+        int a = At(p, 0f, 0f, 0f), b = At(p, 40f, 0f, 0f), c = At(p, 40f, 0f, 4f), d = At(p, 0f, 0f, 4f);
+        var sheet = new[] { a, b, d, b, c, d };
+        var pos = p.ToArray();
+        float tol = LowPolyRules.ShapeTolerance(LowPolyReduce.Extent(pos), skinned: false);
+        Assert.Equal(0.15f, tol, 4);
+        var r = LowPolyShapeCheck.Compare(pos, ix.ToArray(), sheet, tol);
+        Assert.False(r.Pass, r.ToString());
+        Assert.True(r.FarSimplified > 0, r.ToString());
+        Assert.False(r.OverBudget);
+    }
+
+    [Fact]
+    public void A_sheet_on_a_mesh_past_the_sample_budget_still_fails_the_check()
+    {
+        // 90,000 small triangles (a dense patch both meshes share) push the simplified side past the old budget, which then left only corners and centres:
+        // a sheet over a 2 m doorway whose two centres lie on the wall passed. Now the shared and the small triangles need no samples and the sheet is sampled in full
+        var (p, ix) = Wall(40, 12, 0.25f, 0.25f, 0f, 0f, (x, z) => x >= 16 && x < 24 && z < 10);   // 10 m x 3 m, the doorway x 4..6 m, z 0..2.5 m
+        var patch = new List<int>();
+        Wall(300, 150, 0.01f, 0.01f, 0f, 5f, (_, _) => false, p, patch);                          // 3 m x 1.5 m in 90,000 triangles, 5 m behind the wall
+        ix.AddRange(patch);
+        int a = At(p, 0f, 0f, 0f), b = At(p, 10f, 0f, 0f), c = At(p, 10f, 0f, 3f), d = At(p, 0f, 0f, 3f);
+        var simplified = new List<int>(patch) { a, b, d, b, c, d };   // the sheet's centres (3.3, 1) and (6.7, 2) lie on the wall, not in the doorway
+        Assert.True(simplified.Count / 3 > 83_333);
+        var pos = p.ToArray();
+        var r = LowPolyShapeCheck.Compare(pos, ix.ToArray(), simplified.ToArray(), LowPolyRules.ShapeTolerance(LowPolyReduce.Extent(pos), skinned: false));
+        Assert.False(r.Pass, r.ToString());
+        Assert.True(r.FarSimplified > 0, r.ToString());
+        Assert.False(r.OverBudget, r.ToString());
+    }
+
+    [Fact]
+    public void A_mesh_too_big_to_sample_fails_safe_and_a_kept_mesh_needs_no_samples()
+    {
+        // a 3 km square drawn with the other diagonal: flat and exact, but it would need far more samples than the budget, so it is not passed unchecked
+        var p = new[] { new Vector3(0, 0, 0), new Vector3(3000, 0, 0), new Vector3(3000, 3000, 0), new Vector3(0, 3000, 0) };
+        var src = new[] { 0, 1, 2, 0, 2, 3 };
+        var other = new[] { 0, 1, 3, 1, 2, 3 };
+        var r = LowPolyShapeCheck.Compare(p, src, other, 0.15f);
+        Assert.False(r.Pass);
+        Assert.True(r.OverBudget, r.ToString());
+        // the same triangles (a copy, in another order and rotation) need no samples at all
+        var same = LowPolyShapeCheck.Compare(p, src, [2, 3, 0, 1, 2, 0], 0.15f);
+        Assert.True(same.Pass, same.ToString());
+        Assert.False(same.OverBudget);
+    }
+
+    [Fact]
+    public void Every_point_further_than_two_and_a_half_tolerances_is_found_however_long_the_triangle()
+    {
+        // a sheet across a 0.8 m slot of a 200 m wall: the slot's middle is 0.4 m (2.67 tolerances) from both jambs
+        foreach (float slotStart in new[] { 100.0f, 100.3f, 100.7f, 101.1f })
+        {
+            int first = (int)MathF.Round(slotStart * 10f);
+            var (p, ix) = Wall(2000, 4, 0.1f, 1f, 0f, 0f, (x, _) => x >= first && x < first + 8);
+            int a = At(p, 0f, 0f, 0f), b = At(p, 200f, 0f, 0f), c = At(p, 200f, 0f, 4f), d = At(p, 0f, 0f, 4f);
+            var r = LowPolyShapeCheck.Compare(p.ToArray(), ix.ToArray(), [a, b, d, b, c, d], 0.15f);
+            Assert.False(r.Pass, $"slot at {slotStart} m: {r}");
+        }
+    }
+
     // ---- the protected path ----
 
     [Fact]
