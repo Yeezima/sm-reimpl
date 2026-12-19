@@ -307,7 +307,7 @@ public static class ServerCommandLine
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--map-vote", "--vote-maps", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction",
-         "--tuning", "--tuning-carry"];   // tuning-panel (protocol 101)
+         "--tuning", "--tuning-carry", "--cancel-table"];   // --cancel-table: tuning-panel M1 F8 fix (it was parsed but refused as an unknown option)   // tuning-panel (protocol 101)
 
     /// <summary>Parses the arguments; false with a one-line <paramref name="error"/> for an unknown flag, a missing or invalid value, or a stray word.</summary>
     public static bool TryParse(IReadOnlyList<string> args, out ServerArguments result, out string error)
