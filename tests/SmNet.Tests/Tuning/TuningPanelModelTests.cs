@@ -388,14 +388,14 @@ public class TuningPanelModelTests
         answers.Observe(DevNote.Applied, 8, "");
         Assert.Equal("", answers.Line);
 
-        var link = new FakeLink { Refusal = "refused: x out of range", Audience = "1 client and 3 bots" };
+        var link = new FakeLink { Refusal = "refused: x out of range", Audience = "1 player and 3 bots" };
         var (text, good) = TuningPanelModel.Footer(link);
         Assert.False(good);
         Assert.Contains("refused: x out of range", text);
         link.Refusal = "";
         (text, good) = TuningPanelModel.Footer(link);
         Assert.True(good);
-        Assert.Equal($"In sync with the server (tuning hash {TuningSet.Empty.Hash:x8}); the set goes to 1 client and 3 bots", text);
+        Assert.Equal($"In sync with the server (tuning hash {TuningSet.Empty.Hash:x8}); the set goes to 1 player and 3 bots", text);
     }
 
     [Theory]
@@ -407,12 +407,63 @@ public class TuningPanelModelTests
     public void Default_labels_are_readable_and_tell_the_pistol_bolter_apart(string name, string label) => Assert.Equal(label, TuningPanelModel.DefaultLabel(name));
 
     [Theory]
-    [InlineData(3, 2, "1 client and 2 bots")]
-    [InlineData(1, 0, "1 client")]
-    [InlineData(4, 0, "4 clients")]
+    [InlineData(3, 2, "1 player and 2 bots")]
+    [InlineData(1, 0, "1 player")]
+    [InlineData(4, 0, "4 players")]
     [InlineData(2, 2, "2 bots")]
     [InlineData(0, 0, "")]
     public void Audience_counts_clients_and_bots(int players, int bots, string text) => Assert.Equal(text, TuningPanelModel.Audience(players, bots));
+
+    // ---- M2-B repair (review 1: P4, P5, audience, relation notes) ----
+
+    [Fact]
+    public void A_spectators_panel_is_read_only_and_its_footer_says_so()
+    {
+        var c = Config();
+        var m = new TuningPanelModel(M2Catalog()) { Tab = TuneTab.Weapons, Item = 0, ReadOnly = true };
+        var group = m.View(c, TuningSet.Empty).First(g => g.Rows.Any(r => r.Row.Id == DamageId));
+        var row = group.Rows.First(r => r.Row.Id == DamageId);
+        Assert.False(m.CanEdit(row));
+        Assert.Throws<InvalidOperationException>(() => m.EditsFor(row, 12f, c));
+        Assert.Empty(m.ResetsFor(row, c));
+        Assert.Empty(m.SetLinked(group, false, c, TuningSet.Empty));
+        var live = TuningSet.Empty.With(new TuneEntry(DamageId, 0, TuneEntry.BaseVariant, 15f));
+        group = m.View(c, live).First(g => g.Rows.Any(r => r.Row.Id == DamageId));
+        Assert.Empty(m.SetLinked(group, true, c, live));   // linking again copies nothing from a spectator
+        m.ReadOnly = false;
+        Assert.True(m.CanEdit(row));
+
+        var link = new FakeLink { CanEdit = false };
+        var (text, good) = TuningPanelModel.Footer(link);
+        Assert.True(good);
+        Assert.EndsWith("a spectator cannot edit the set", text);
+    }
+
+    [Fact]
+    public void Items_without_any_applicable_row_are_not_listed()
+    {
+        var c = Config();
+        var rows = Catalog().Rows.Select(r => r.IsList ? r with { Has = (_, t) => t != 3 } : r);   // sm_other_gun has none of the tab's fields (a self-use item in Equipment)
+        var m = new TuningPanelModel(TuneCatalog.Of(1, rows)) { Tab = TuneTab.Weapons };
+        Assert.Equal([0], m.ItemList(c).Select(i => i.Target));
+        var twinless = Catalog().Rows.Select(r => r.IsList ? r with { Has = (_, t) => t != 1 } : r);   // the Chaos twin lacks the fields: not a twin of the item here
+        m = new TuningPanelModel(TuneCatalog.Of(1, twinless)) { Tab = TuneTab.Weapons };
+        Assert.Equal([2], m.ItemList(c).Single(i => i.Target == 0).Twins);
+    }
+
+    [Fact]
+    public void A_relational_refusal_names_the_rows_relation_note()
+    {
+        var c = Config();
+        var rows = Catalog().Rows.Select(r => r.Id == DamageId ? r with { RelationNote = "damage at most 50" } : r);
+        var catalog = TuneCatalog.Of(1, rows);
+        string text = "Not applied: weapon/sm_test_gun/damage_per_round: conflicts with a related value; weapon/csm_test_gun/damage_per_round: conflicts with a related value";
+        Assert.Equal("Not applied: Damage per round (Test gun): damage at most 50; Damage per round (Chaos test gun): damage at most 50",
+            TuningPanelModel.ExplainRefusal(text, catalog, c));
+        Assert.Equal("Not applied: weapon/nothing: outside the range", TuningPanelModel.ExplainRefusal("Not applied: weapon/nothing: outside the range", catalog, c));
+        Assert.Equal("2 applied, 1 refused: Health: outside 1 to 10000",
+            TuningPanelModel.ExplainRefusal("2 applied, 1 refused: body/marine/health_max: outside 1 to 10000", catalog, c));
+    }
 
     sealed class FakeLink : ITuneLink
     {
@@ -425,6 +476,8 @@ public class TuningPanelModelTests
         public string TuneStatus => "";
         public string TuneRefusal => Refusal;
         public string TuneAudience => Audience;
+        public bool CanEdit { get; set; } = true;
+        public bool TuneCanEdit => CanEdit;
         public void SendTuneApply(IReadOnlyList<TuneEntry> entries) { }
         public void SendTuneReset(IReadOnlyList<TuneEntry> slots) { }
         public void SendTuneResetAll() { }

@@ -155,8 +155,10 @@ public interface ITuneLink
     string TuneStatus { get; }
     /// <summary>tuning-panel M2 (review N1): the server's answer to this panel's last edit when it refused something (<see cref="TuneAnswers.Line"/>), else empty.</summary>
     string TuneRefusal { get; }
-    /// <summary>tuning-panel M2: who the server sends the set to (<see cref="TuningPanelModel.Audience"/>: "1 client and 3 bots"), else empty.</summary>
+    /// <summary>tuning-panel M2: who the server sends the set to (<see cref="TuningPanelModel.Audience"/>: "1 player and 3 bots"), else empty.</summary>
     string TuneAudience { get; }
+    /// <summary>tuning-panel M2 repair (review P4): whether this client may edit (false for a spectator: it is sent the set but the server never takes its edits; the panel is read-only).</summary>
+    bool TuneCanEdit { get; }
     /// <summary>Sets these entries (each a whole slot; the server checks every entry and applies the valid ones).</summary>
     void SendTuneApply(IReadOnlyList<TuneEntry> entries);
     /// <summary>Puts these slots back to the original (the entries' values are ignored).</summary>
@@ -228,6 +230,7 @@ public sealed class LocalTuneLink(SimConfig baseline) : ITuneLink
     public string TuneStatus => "preview only: this client has no tuning link to the server, edits are not sent";
     public string TuneRefusal => "";
     public string TuneAudience => "";
+    public bool TuneCanEdit => true;
 
     public void SendTuneApply(IReadOnlyList<TuneEntry> entries)
     {
@@ -315,6 +318,12 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
     public const int GeneralItem = -1;
 
     readonly HashSet<(TuneTab Tab, string Stem, string Group)> _unlinked = [];
+
+    /// <summary>A read-only panel (a spectator's, review P4): values are shown, nothing is edited, reset or copied by a link.</summary>
+    public bool ReadOnly { get; set; }
+
+    /// <summary>Whether a row can be edited here: not a read-only mirror, and not a read-only panel.</summary>
+    public bool CanEdit(TunePanelRow row) => row.Editable && !ReadOnly;
 
     /// <summary>A target's label in the item list and headings (the client may pass the HUD's names); default <see cref="DefaultLabel"/>.</summary>
     public Func<string, string> Label { get; init; } = DefaultLabel;
@@ -408,9 +417,11 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
     static bool IsRelic(string name) => name.EndsWith("_gold", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A target's label with its side: "Chaos bolter", "Bolter (relic)", "Bolter".</summary>
-    public string TwinLabel(string name)
+    public string TwinLabel(string name) => SideLabel(name, Label);
+
+    static string SideLabel(string name, Func<string, string> labelOf)
     {
-        string label = Label(name);
+        string label = labelOf(name);
         if (IsChaos(name)) label = "Chaos " + (label.Length > 0 ? char.ToLowerInvariant(label[0]) + label[1..] : label);
         return IsRelic(name) ? label + " (relic)" : label;
     }
@@ -459,11 +470,14 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         var listRow = Catalog.InTab(Tab).FirstOrDefault(r => r.IsList && Visible(r, baseline));
         if (listRow is null) return [];
         var names = listRow.TargetNames!(baseline);
+        var tabRows = Catalog.InTab(Tab).Where(r => r.IsList && Visible(r, baseline)).ToArray();
+        bool HasRows(int t) => tabRows.Any(r => r.Applies(baseline, t));   // review P5: an item none of the tab's rows applies to (a self-use item) is not listed
         var items = new List<TuneItem>();
         for (int t = 0; t < names.Count && t < TuneEntry.GlobalTarget; t++)
         {
-            var family = TuneTwins.Of(names, t);
-            int primary = family.FirstOrDefault(i => !IsChaos(names[i]) && !IsRelic(names[i]), family.Count > 0 ? family[0] : t);
+            if (!HasRows(t)) continue;
+            var family = TuneTwins.Of(names, t).Where(HasRows).ToArray();
+            int primary = family.FirstOrDefault(i => !IsChaos(names[i]) && !IsRelic(names[i]), family.Length > 0 ? family[0] : t);
             bool split = _unlinked.Any(k => k.Tab == Tab && k.Stem == TuneTwins.Stem(names[t]));
             if (t != primary && !split) continue;
             var twins = family.Where(i => i != t).ToArray();
@@ -556,7 +570,7 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         if (group.Rows.Count == 0 || group.Twins.Count == 0) return [];
         var key = LinkKey(group.Rows[0], baseline);
         if (!linked) { _unlinked.Add(key); return []; }
-        if (!_unlinked.Remove(key)) return [];
+        if (!_unlinked.Remove(key) || ReadOnly) return [];   // a read-only panel links its view again but copies nothing
         var edits = new List<TuneEntry>();
         foreach (var r in group.Rows)
         {
@@ -579,7 +593,7 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
     /// </summary>
     public IReadOnlyList<TuneEntry> EditsFor(TunePanelRow row, float value, SimConfig baseline)
     {
-        if (!row.Editable) throw new InvalidOperationException($"{row.Row.Key} is read-only here");
+        if (!CanEdit(row)) throw new InvalidOperationException($"{row.Row.Key} is read-only here");
         var entry = row.Entry(value);
         if (!row.Row.IsList || !IsLinked(row, baseline)) return [entry];
         return TuneTwins.Linked(entry, row.Row.TargetNames!(baseline)).Where(e => e.Target == row.Target || row.Row.Applies(baseline, e.Target)).ToArray();   // M2: a twin without the field is left out
@@ -587,12 +601,15 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
 
     // ---- footer ----
 
-    /// <summary>Who the server sends the set to, from the developer state (players on a side, humans and bots, and the bot list): "1 client and 3 bots"; empty for none.</summary>
+    /// <summary>
+    /// Who the server sends the set to, from the developer state (players on a side, humans and bots, and the bot list): "1 player and 3 bots"; empty for none. The state counts no spectators,
+    /// although they are sent the set too (review 1), so the line says "players", not "clients".
+    /// </summary>
     public static string Audience(int players, int bots)
     {
-        int clients = Math.Max(0, players - bots);
+        int humans = Math.Max(0, players - bots);
         var parts = new List<string>();
-        if (clients > 0) parts.Add($"{clients} client{(clients == 1 ? "" : "s")}");
+        if (humans > 0) parts.Add($"{humans} player{(humans == 1 ? "" : "s")}");
         if (bots > 0) parts.Add($"{bots} bot{(bots == 1 ? "" : "s")}");
         return string.Join(" and ", parts);
     }
@@ -607,13 +624,37 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         string sync = link.TuneInSync
             ? $"In sync with the server (tuning hash {link.TuneSet.Hash:x8})" + (link.TuneAudience.Length > 0 ? "; the set goes to " + link.TuneAudience : "")
             : "NOT in sync with the server (waiting)" + (link.TuneStatus.Length > 0 ? " - " + link.TuneStatus : "");
+        if (!link.TuneCanEdit) sync += "; a spectator cannot edit the set";   // review P4
         if (link.TuneRefusal.Length > 0) return (sync + "  -  " + link.TuneRefusal, false);
         return (sync, link.TuneInSync);
     }
 
+    /// <summary>
+    /// A server refusal in the panel's words (review 1): each "<c>key: words</c>" part of the server's text ("Not applied: ...", "2 applied, 1 refused: ...") names its row by label and item,
+    /// and a relational refusal ("conflicts with a related value") gives the row's own <see cref="TuneRow.RelationNote"/> ("fall-off start at most its end"). Parts it cannot read stay as sent.
+    /// </summary>
+    public static string ExplainRefusal(string text, TuneCatalog catalog, SimConfig baseline, Func<string, string>? label = null)
+    {
+        label ??= DefaultLabel;
+        int head = text.IndexOf(": ", StringComparison.Ordinal);
+        if (head < 0) return text;
+        string relational = TuningFile.Words(SmSim.TuneRefusal.Relational);
+        var parts = text[(head + 2)..].Split("; ");
+        for (int i = 0; i < parts.Length; i++)
+        {
+            int colon = parts[i].IndexOf(": ", StringComparison.Ordinal);
+            if (colon <= 0) continue;
+            string key = parts[i][..colon], words = parts[i][(colon + 2)..];
+            if (!catalog.TryParseKey(key, baseline, out ushort id, out ushort target, out _, out _) || catalog.Row(id) is not { } row) continue;
+            string name = row.Label + (row.IsList && target != TuneEntry.GlobalTarget ? $" ({SideLabel(row.TargetNames!(baseline)[target], label)})" : "");
+            parts[i] = name + ": " + (words == relational && row.RelationNote is { Length: > 0 } note ? note : words);
+        }
+        return text[..(head + 2)] + string.Join("; ", parts);
+    }
+
     /// <summary>The slots RESET on a row puts back: the row's own and, while linked, its twins'. Empty for a read-only row.</summary>
     public IReadOnlyList<TuneEntry> ResetsFor(TunePanelRow row, SimConfig baseline) =>
-        row.Editable ? EditsFor(row, row.Original, baseline) : [];
+        CanEdit(row) ? EditsFor(row, row.Original, baseline) : [];
 
     /// <summary>Whether a typed value would be taken (the server checks again): <see cref="TuneRefusal.None"/> or why not.</summary>
     public static TuneRefusal Check(TunePanelRow row, float value, SimConfig baseline) => TuningApply.Check(baseline, row.Entry(value));
