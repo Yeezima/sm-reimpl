@@ -54,6 +54,8 @@ public sealed partial record MpClasses(IReadOnlyList<MpClass> Classes, IReadOnly
     public OrkBuild? Ork { get; init; }
     /// <summary>The owner's weapon overrides applied to <see cref="Weapons"/> (<see cref="OwnerBalance"/>; data and result per rule), empty when off.</summary>
     public IReadOnlyList<OwnerBalanceRow> OwnerRows { get; init; } = [];
+    /// <summary>tuning-panel M2: the data's weapons the owner's overrides changed, by name (the panel's SM1 data marker; <see cref="SimConfig.DataValues"/>), none when off.</summary>
+    public TuneDataValues OwnerData { get; init; } = TuneDataValues.None;
     /// <summary>The sprint stop clip's timing (feel/locks-sprint-stop; <see cref="SprintStopTuning"/>), or null when it could not be read.</summary>
     public SprintStopTiming? SprintStop { get; init; }
 
@@ -277,7 +279,7 @@ public sealed partial record MpClasses(IReadOnlyList<MpClass> Classes, IReadOnly
     public static MpClasses WithOwnerBalance(MpClasses classes, float tickSeconds, float shield, float health)
     {
         var (weapons, rows) = OwnerBalance.Apply(OwnerBalance.WithStalkerHeadshot(classes.Weapons), tickSeconds, shield, health);
-        return classes with { Weapons = weapons, OwnerRows = rows.Count == 0 ? classes.OwnerRows : rows };
+        return classes with { Weapons = weapons, OwnerRows = rows.Count == 0 ? classes.OwnerRows : rows, OwnerData = TuneDataValues.Of(classes.Weapons, weapons) };
     }
 
     /// <summary>

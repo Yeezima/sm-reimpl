@@ -37,8 +37,12 @@ public class TuningApplyTests
         {
             Assert.Same(r, cat.Row(r.Id));
             Assert.Same(r, cat.Find(r.Key));
-            float v = r.Get(new SimConfig(), TuneEntry.GlobalTarget, TuneEntry.BaseVariant);
-            Assert.True(v >= r.Min && v <= r.Max, $"{r.Key}: {v} outside {r.Min}..{r.Max}");
+            var fresh = new SimConfig();
+            foreach (int t in r.IsList ? Enumerable.Range(0, r.TargetNames!(fresh).Count).Where(t => r.Applies(fresh, t)) : [TuneEntry.GlobalTarget])   // M2: list rows per target that has the field
+            {
+                float v = r.Get(fresh, t, TuneEntry.BaseVariant);
+                Assert.True(v >= r.Min && v <= r.Max, $"{r.Key}[{t}]: {v} outside {r.Min}..{r.Max}");
+            }
         }
         Assert.True(cat.Version >= 1);
         Assert.All(cat.Rows.Where(r => r.Scope == TuneScope.Classic), r => Assert.True(r.Id < TuneCatalog.ExtrasFirstId));

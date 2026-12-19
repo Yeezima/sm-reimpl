@@ -89,12 +89,39 @@ public sealed record TuneRow(ushort Id, string Key, TuneTab Tab, string Label, s
     public Func<SimConfig, int, IReadOnlyList<string>>? VariantNames { get; init; }
     /// <summary>A note for the panel (where the value comes from, what it does not cover).</summary>
     public string? Note { get; init; }
+    /// <summary>
+    /// tuning-panel M2: whether a list row's target has this field at all (a heat row on a weapon without heat, a projectile row on a hit-scan gun). Null: every target has it. The panel lists a row
+    /// for a target only when it has it; an entry for a target without it is refused as <see cref="TuneRefusal.UnknownTarget"/>.
+    /// </summary>
+    public Func<SimConfig, int, bool>? Has { get; init; }
+    /// <summary>
+    /// tuning-panel M2 (brief: "the SM1 data value marked where they differ"): the install's value before the owner's overrides (<c>OwnerBalance</c>, the owner's feel scales) where a config
+    /// records one (<see cref="SimConfig.DataValues"/>); null: the data value is the config's own (no override touched it). Use <see cref="DataValue"/>.
+    /// </summary>
+    public Func<SimConfig, int, int, float?>? Data { get; init; }
 
     /// <summary>The placeholder a list row's key carries for the target's name.</summary>
     public const string TargetSlot = "{target}";
 
     /// <summary>Whether the row is over a list of the config (it has targets).</summary>
     public bool IsList => TargetNames is not null;
+
+    /// <summary>Whether the row exists for a target of <paramref name="config"/> (a global row: always; a list row: the target is in the list and has the field, <see cref="Has"/>).</summary>
+    public bool Applies(SimConfig config, int target)
+    {
+        if (!IsList) return target == TuneEntry.GlobalTarget;
+        if (target < 0 || target >= TargetNames!(config).Count) return false;
+        return Has is not { } has || has(config, target);
+    }
+
+    /// <summary>
+    /// The SM1 data value of the row's value in <paramref name="config"/>: what the install gives before the owner's overrides (the panel's marker beside the Original column). Equal to
+    /// <see cref="Get"/> wherever no override changed it. Never written to an export or a default (they hold changed values only).
+    /// </summary>
+    public float DataValue(SimConfig config, int target, int variant) => Data?.Invoke(config, target, variant) ?? Get(config, target, variant);
+
+    /// <summary>Whether the SM1 data value differs from the config's own (the panel marks the row).</summary>
+    public bool DataDiffers(SimConfig config, int target, int variant) => Data?.Invoke(config, target, variant) is { } d && d != Get(config, target, variant);
 
     /// <summary>The export key of an entry: the row's key with the target's name, and <c>@</c> and the variant's upgrades for a perk variant.</summary>
     public string KeyFor(string? target, string? variant = null)

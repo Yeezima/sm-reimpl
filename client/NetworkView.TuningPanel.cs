@@ -25,14 +25,14 @@ public partial class NetworkView
     TunedBadge? _tunedBadge;
     ClientTuneLink? _tuneLink;
     TuneFileStore? _tuneFiles;
-    bool _tuningArgDone;
-    string _tuneLogged = "";
+    bool _tuningArgDone, _tuningProofStarted;
+    string _tuneLogged = "", _tuneRefusalLogged = "";
 
     /// <summary>The link the panel uses: the client's live tuning state (M1-T2). Null without a client.</summary>
     ITuneLink? TuneLinkNow()
     {
         if (_client is null) return null;
-        if (_tuneLink is null || !ReferenceEquals(_tuneLink.Client, _client)) _tuneLink = new ClientTuneLink(_client);
+        if (_tuneLink is null || !ReferenceEquals(_tuneLink.Client, _client)) _tuneLink = new ClientTuneLink(_client, () => Observe);   // review P4: a spectator (observer mode) is sent the set but edits nothing
         return _tuneLink;
     }
 
@@ -43,17 +43,36 @@ public partial class NetworkView
     /// tuning-panel M1-T3: <see cref="ITuneLink"/> over the client (M1-T2): the join config as the original, the server's live set, its sync state, and the edits as <see cref="DevTuneEdit"/>
     /// requests. Edits are offered only on a server that announced the developer tools; until its first tuning beacon the footer says it is waiting.
     /// </summary>
-    sealed class ClientTuneLink(GameClient client) : ITuneLink
+    sealed class ClientTuneLink(GameClient client, Func<bool> spectator) : ITuneLink
     {
         public GameClient Client { get; } = client;
+        /// <summary>Review P4: a spectator's panel is read-only (the server never takes a spectator's edits, and the client sends none).</summary>
+        public bool TuneCanEdit => !spectator();
         public bool TuneLive => Client.Dev is not null;
         public SimConfig TuneBaseline => Client.TuneJoinConfig;
         public TuningSet TuneSet => Client.LiveTuning;
         public bool TuneInSync => Client.TuneInSync;
         public string TuneStatus => Client.Dev is null ? "this server takes no edits (it was not started with --dev-tools on 127.0.0.1)" : Client.TuneAnnounced ? "" : "waiting for the server's tuning beacon";
-        public void SendTuneApply(IReadOnlyList<TuneEntry> entries) { if (entries.Count > 0) Client.SendTuneEdit(DevTuneOp.Apply, entries); }
-        public void SendTuneReset(IReadOnlyList<TuneEntry> slots) { if (slots.Count > 0) Client.SendTuneEdit(DevTuneOp.ResetEntries, slots); }
-        public void SendTuneResetAll() => Client.SendTuneEdit(DevTuneOp.ResetAll, []);
+        readonly TuneAnswers _answers = new();
+        string _explainedFrom = "", _explained = "";
+        /// <summary>M2 (review N1): the server's answer to this client's last edit, from the developer state every client gets.</summary>
+        public string TuneRefusal
+        {
+            get
+            {
+                if (Client.Dev is { } d) _answers.Observe(d.Note, d.NoteSerial, d.Text);
+                const string Refused = "refused: ";
+                if (!_answers.Line.StartsWith(Refused, StringComparison.Ordinal)) return _answers.Line;
+                if (_explainedFrom != _answers.Line) { _explainedFrom = _answers.Line; _explained = Refused + TuningPanelModel.ExplainRefusal(_answers.Line[Refused.Length..], TuneCatalog.Default, TuneBaseline, TuneItemLabel); }   // review 1: the row's own relation note
+                return _explained;
+            }
+        }
+        /// <summary>M2: who the server sends the set to (players on a side, humans and bots, and its bot list), from the developer state.</summary>
+        public string TuneAudience => Client.Dev is { } d ? TuningPanelModel.Audience(d.PlayersLoyalists + d.PlayersChaos, d.BotList.Count) : "";
+        void Sent() => _answers.Sent(Client.Dev?.NoteSerial ?? 0);
+        public void SendTuneApply(IReadOnlyList<TuneEntry> entries) { if (entries.Count > 0 && Client.SendTuneEdit(DevTuneOp.Apply, entries)) Sent(); }
+        public void SendTuneReset(IReadOnlyList<TuneEntry> slots) { if (slots.Count > 0 && Client.SendTuneEdit(DevTuneOp.ResetEntries, slots)) Sent(); }
+        public void SendTuneResetAll() { if (Client.SendTuneEdit(DevTuneOp.ResetAll, [])) Sent(); }
     }
 
     /// <summary>
@@ -117,10 +136,20 @@ public partial class NetworkView
     void TuningLogFrame()
     {
         if (_client is null || (_client.Dev is null && _client.LiveTuning.IsEmpty)) return;
+        if (!_bot && TuneLinkNow() is { TuneRefusal: { Length: > 0 } refusal } && refusal != _tuneRefusalLogged) GD.Print("tuning: server " + refusal);   // M2 (review N1)
+        if (!_bot) _tuneRefusalLogged = TuneLinkNow()?.TuneRefusal ?? "";
         string line = $"tuning: live hash {_client.LiveTuning.Hash:x8} ({_client.LiveTuning.Count} value(s)), in sync {_client.TuneInSync}";
         if (line == _tuneLogged) return;
         _tuneLogged = line;
         GD.Print(line);
+    }
+
+    /// <summary>M2: an item's label in the tuning panel: the HUD's own name for wargear outside the multiplayer naming (the Ork's shoota, slugga, choppa, stikkbomb; the heavy classes' kick), else the model's.</summary>
+    static string TuneItemLabel(string wargear)
+    {
+        if (wargear.Contains("_mp_", StringComparison.OrdinalIgnoreCase) && !wargear.EndsWith("_core_abil_heavy_evade", StringComparison.OrdinalIgnoreCase)) return TuningPanelModel.DefaultLabel(wargear);
+        string hud = SmBots.BotLabels.Weapon(wargear);
+        return hud.Length == 0 ? wargear : char.ToUpperInvariant(hud[0]) + hud[1..];
     }
 
     string? TuningBlocked()
@@ -133,7 +162,7 @@ public partial class NetworkView
     void EnsureTuningPanel()
     {
         if (_tuningPanel is not null || _client is null) return;
-        AddChild(_tuningPanel = new TuningPanel(TuneLinkNow, TuneFilesNow(), () => { _tools.PressEscape(); ApplyTools(); }));
+        AddChild(_tuningPanel = new TuningPanel(TuneLinkNow, TuneFilesNow(), () => { _tools.PressEscape(); ApplyTools(); }, TuneItemLabel));
     }
 
     /// <summary>The frame part: the panel's redraw while open, the TUNED badge, and <c>--tuning-panel</c>.</summary>
@@ -148,10 +177,68 @@ public partial class NetworkView
             ApplyTools();
         }
         if (_tuningPanel?.IsOpen == true) _tuningPanel.Sync();
+        if (CmdArg("tuning-proof") is { } proof && !_tuningProofStarted && _client.Status == ClientStatus.Connected && TuningBlocked() is null) { _tuningProofStarted = true; _ = RunTuningProof(proof); }
         var link = TuneLinkNow();
         int count = link?.TuneSet.Count ?? 0;
         if (count > 0 && _tunedBadge is null) AddChild(_tunedBadge = new TunedBadge());
         _tunedBadge?.Show(count, link is { TuneLive: false }, SmClient.Customizer.Model.HudSession.Shown);
+    }
+
+    /// <summary>
+    /// <c>--tuning-proof &lt;png prefix&gt;</c> (tuning-panel M2-B test aid; <c>godot.cmd --windowed</c> and a <c>--bind 127.0.0.1 --dev-tools</c> server): eight seconds into the match opens the panel
+    /// on the Weapons tab (<c>_weapons.png</c>), edits the shown weapon's damage (linked: its twins too, <c>_weapons-edited.png</c>), sends a fall-off start past the fall-off end (the server refuses
+    /// it: the footer shows why, <c>_refused.png</c>), unlinks the FIRE group (the twins listed on their own, <c>_unlinked.png</c>), links it again, shows the Equipment tab (<c>_equipment.png</c>)
+    /// and the item list's second entry (<c>_equipment-2.png</c>), resets everything and quits. Log lines <c>TUNING proof ...</c> with the footer, the items and the text audit.
+    /// </summary>
+    async System.Threading.Tasks.Task RunTuningProof(string prefix)
+    {
+        async System.Threading.Tasks.Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+        void Shot(string n) => GD.Print($"TUNING proof shot {n}: {GetViewport().GetTexture().GetImage().SavePng($"{prefix}_{n}.png")} {prefix}_{n}.png");
+        string Rows() => _tuningPanel is null ? "" : string.Join(", ", _tuningPanel.DrawnRows.Take(6).Select(r => $"{r.Row.Id}={TuningPanelModel.Format(r.Row, r.Value)}{(r.DataValue is { } d ? " (SM1 " + TuningPanelModel.Format(r.Row, d) + ")" : "")}"));
+        float Shown(ushort id) => _tuningPanel?.DrawnRows.FirstOrDefault(r => r.Row.Id == id)?.Value ?? float.NaN;
+        await Wait(8);
+        _tools.PressF7(ToolBlocked); _tools.Pick(ToolWindow.Tuning, ToolBlocked); ApplyTools();
+        await Wait(0.5);
+        if (_tuningPanel is null || TuneLinkNow() is not { } link) { GD.Print("TUNING proof: no panel"); GetTree().Quit(1); return; }
+        _tuningPanel.Press("tab:Weapons"); await Wait(0.6);
+        var items = _tuningPanel.Model.ItemList(link.TuneBaseline);
+        GD.Print($"TUNING proof weapons items: {items.Count}: {string.Join(" | ", items.Take(12).Select(i => i.Label + (i.Twins.Count > 0 ? $" (+{i.Twins.Count})" : "")))}");
+        GD.Print($"TUNING proof weapons rows: {_tuningPanel.DrawnRows.Count}: {Rows()}");
+        Shot("weapons");
+        var audit = SmClient.FrontEnd.UiSelfTest.AuditText(_tuningPanel);
+        GD.Print($"TUNING proof text audit weapons: {audit.Count} finding(s){(audit.Count > 0 ? ": " + string.Join(" | ", audit.Take(12)) : "")}");
+        float damage = Shown(200);
+        if (float.IsFinite(damage)) _tuningPanel.Press("setrow:200=" + (damage * 1.2f + 1f).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await Wait(1.2);
+        GD.Print($"TUNING proof after the damage edit: {link.TuneSet.Count} value(s) in force; footer: {_tuningPanel.StatusText}");
+        Shot("weapons-edited");
+        float end = Shown(231);
+        if (float.IsFinite(end)) _tuningPanel.Press("setrow:230=" + (end + 10f).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await Wait(1.5);
+        GD.Print($"TUNING proof after a fall-off start past its end: footer: {_tuningPanel.StatusText}");
+        Shot("refused");
+        bool unlinked = _tuningPanel.Press("unlink:FIRE");
+        await Wait(0.6);
+        GD.Print($"TUNING proof unlink FIRE: {unlinked}; items now {_tuningPanel.Model.ItemList(link.TuneBaseline).Count}");
+        Shot("unlinked");
+        _tuningPanel.Press("link:FIRE");
+        await Wait(0.8);
+        _tuningPanel.Press("tab:Equipment"); await Wait(0.6);
+        var eq = _tuningPanel.Model.ItemList(link.TuneBaseline);
+        GD.Print($"TUNING proof equipment items: {eq.Count}: {string.Join(" | ", eq.Select(i => i.Label + (i.Twins.Count > 0 ? $" (+{i.Twins.Count})" : "")))}");
+        GD.Print($"TUNING proof equipment rows: {_tuningPanel.DrawnRows.Count}: {Rows()}");
+        Shot("equipment");
+        _tuningPanel.Press("item:1"); await Wait(0.5);
+        Shot("equipment-2");
+        _tuningPanel.Press("tab:Weapons"); await Wait(0.3);
+        int bolter = _tuningPanel.Model.ItemList(link.TuneBaseline).ToList().FindIndex(i => i.Name.Contains("ranged_bolter", StringComparison.OrdinalIgnoreCase));
+        if (bolter >= 0) { _tuningPanel.Press("item:" + bolter); await Wait(0.5); GD.Print($"TUNING proof bolter rows: {Rows()}"); Shot("bolter"); }
+        audit = SmClient.FrontEnd.UiSelfTest.AuditText(_tuningPanel);
+        GD.Print($"TUNING proof text audit equipment: {audit.Count} finding(s){(audit.Count > 0 ? ": " + string.Join(" | ", audit.Take(12)) : "")}");
+        link.SendTuneResetAll();
+        await Wait(1.0);
+        GD.Print($"TUNING proof reset: {link.TuneSet.Count} value(s) in force");
+        GetTree().Quit(0);
     }
 
     /// <summary>The tuning panel's keys (from <see cref="ToolsMenuInput"/> while it is shown): Esc and B close it; the pad's LB / RB, D-pad, A, X and Y act on the panel; every key, click and pad event is swallowed.</summary>
