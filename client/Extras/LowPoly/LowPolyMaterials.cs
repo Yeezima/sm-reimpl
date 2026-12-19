@@ -7,8 +7,8 @@ namespace SmClient.Extras.LowPoly;
 
 /// <summary>
 /// The low-poly look's flat materials (lowpoly-mode-1213 B1). One colour per material: the diffuse texture's mean (from a small mip), times the vertex tint
-/// where the source multiplies by it; a map material's second layer by the vertex blend weight; a painted character piece in the player's own primary
-/// only where its paint mask paints (any zone; no trim, owner card 2026-12-19) and its unpainted texels' mean elsewhere (<see cref="LowPolyPaint"/>). Faceted Lambert shading (normals from
+/// where the source multiplies by it; a map material's second layer by the vertex blend weight; a painted character piece in one of the player's own paint colours, its main zone's
+/// (<see cref="LowPolyPaint.MainZone"/>), only where its paint mask paints (any zone; no trim, owner card 2026-12-19) and its unpainted texels' mean elsewhere (<see cref="LowPolyPaint"/>). Faceted Lambert shading (normals from
 /// screen derivatives), no specular, normal, emissive or second texture. Alpha cut-outs stay cut-outs (spike B0 defect: floor grates drew opaque; a see-through
 /// grate is a line of sight). Unshaded and alpha-blended materials (vista cards, water, effects, beams, the laser sight) are not touched.
 /// </summary>
@@ -145,7 +145,7 @@ public static class LowPolyMaterials
             f.SetShaderParameter("use_mask", true);
             f.SetShaderParameter("paint_mask", paint.GetShaderParameter("paint_mask"));
             f.SetShaderParameter("mask_mip", LowPolyPaint.MaskMip);
-            f.SetShaderParameter("primary", paint.GetShaderParameter("primary"));   // primary only, no trim (owner card 2026-12-19)
+            f.SetShaderParameter("primary", PieceColour(paint, coverage));   // one colour a piece, no trim (owner card 2026-12-19): its main zone's (T2 pad repair)
         }
         if (cutOut && alphaTex is not null) { f.SetShaderParameter("alpha_tex", alphaTex); f.SetShaderParameter("alpha_cut", threshold); }
         if (emission.R + emission.G + emission.B > 0f)
@@ -207,6 +207,31 @@ public static class LowPolyMaterials
         return c;
     }
 
+    /// <summary>
+    /// A painted piece's one flat paint colour (<see cref="LowPolyPaint.PieceColour"/>): the colour of the paint zone that covers most of the texels its UVs use
+    /// (the mask's 16 x 16 sample, as the unpainted colour's), so a shoulder pad whose dome is the secondary zone reads in the secondary; the primary when the
+    /// mask cannot be read.
+    /// </summary>
+    static Color PieceColour(ShaderMaterial paint, float[]? coverage)
+    {
+        var primary = paint.GetShaderParameter("primary").AsColor();
+        try
+        {
+            if (paint.GetShaderParameter("paint_mask").Obj is Texture2D mask && mask.GetImage() is { } mi && !mi.IsEmpty())
+            {
+                var sample = Sample(mi);
+                var shares = LowPolyPaint.ZoneShares(sample, coverage);
+                int zone = LowPolyPaint.MainZone(shares);
+                var chosen = zone switch { 1 => paint.GetShaderParameter("secondary").AsColor(), 2 => paint.GetShaderParameter("tertiary").AsColor(), _ => primary };
+                if (DebugLog)
+                    GD.Print($"low poly debug: paint zones {shares.R:F2},{shares.G:F2},{shares.B:F2} -> {(zone == 0 ? "primary" : zone == 1 ? "secondary" : "tertiary")} {chosen.R:F3},{chosen.G:F3},{chosen.B:F3} (primary {primary.R:F3},{primary.G:F3},{primary.B:F3})");
+                return chosen;
+            }
+        }
+        catch (Exception ex) { GD.Print($"low poly: paint zones failed: {ex.Message}"); }
+        return primary;
+    }
+
     /// <summary>A texture's 16 x 16 sample (RGBA, 4 floats a texel): its mip of <see cref="LowPolyPaint.SampleLevel"/>, box-averaged by <see cref="LowPolyPaint.Downsample"/>.</summary>
     static float[] Sample(Image img)
     {
@@ -253,6 +278,9 @@ public static class LowPolyMaterials
         if (small.GetWidth() > 16 || small.GetHeight() > 16) small.Resize(16, 16, Image.Interpolation.Bilinear);
         return small;
     }
+
+    /// <summary>An RGBA8 copy of mip <paramref name="level"/> of an image (the probe's access to <see cref="Level"/>).</summary>
+    internal static Image LevelOf(Image img, int level) => Level(img, level);
 
     /// <summary>An RGBA8 copy of mip <paramref name="level"/> of an image (0, or a level it does not hold: the image itself).</summary>
     static Image Level(Image img, int level)
