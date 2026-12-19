@@ -730,7 +730,7 @@ public class BraceVentTests(ITestOutputHelper output)
     [Fact]
     public void A_sixteen_player_snapshot_with_the_brace_and_the_vent_stays_at_the_1200_byte_budget()
     {
-        Assert.Equal(100, Protocol.Version);
+        Assert.Equal(101, Protocol.Version);
         Assert.Equal(1196, Protocol.MaxSnapshotBytes);   // protocol 100: + the sprint ramp byte (1195 before)
         var players = Enumerable.Range(1, Protocol.MaxMatchPlayers).Select(i => new PlayerState(i, new Vector3(1e4f), new Vector3(100f), 3f, true)
         {

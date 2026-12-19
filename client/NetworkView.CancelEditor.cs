@@ -6,7 +6,7 @@ using SmNet;
 namespace SmClient;
 
 /// <summary>
-/// cancel-editor (owner, 2026-11-17): the cancel matrix panel (<see cref="CancelEditorPanel"/>), F8, built when a server announces the developer tools (the same gate as F6: <c>--dev-tools</c>, loopback only), so a
+/// cancel-editor (owner, 2026-11-17): the cancel matrix panel (<see cref="CancelEditorPanel"/>), the F7 tools menu's Animation cancel matrix (tuning-panel M1-T3; F8 before), built when a server announces the developer tools (the same gate as F6: <c>--dev-tools</c>, loopback only), so a
 /// normal server never builds it and it costs a null check a frame. Test aids: <c>--cancel-panel</c> opens it, <c>--cancel-script</c> edits cells in turn (<c>--cancel-script-step</c> seconds apart, default 1.5).
 /// </summary>
 public partial class NetworkView
@@ -38,17 +38,12 @@ public partial class NetworkView
         }
     }
 
-    /// <summary>F8 shows or hides the panel when the server has the tools (F6 says so when it has not); Esc closes it. While open it swallows every key and click no control took.</summary>
+    /// <summary>
+    /// The F7 tools menu opens the panel (tuning-panel M1-T3, owner card 2026-12-19: F8 no longer does; the menu disables it without the tools); Esc closes it. While open it swallows every
+    /// key and click no control took.
+    /// </summary>
     bool CancelEditorInput(InputEvent e)
     {
-        if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.F8 })
-        {
-            if (_cancelPanel is null || _client?.Dev is null) return false;
-            if (!_cancelPanel.IsOpen && (PickerBusy)) return true;
-            if (!_cancelPanel.IsOpen && DevPanelOpen) return true;
-            _cancelPanel.Toggle();
-            return true;
-        }
         if (!CancelPanelOpen) return false;
         if (e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Escape }) _cancelPanel!.SetOpen(false);
         return e is InputEventKey or InputEventMouse or InputEventJoypadButton or InputEventJoypadMotion;

@@ -158,6 +158,12 @@ public sealed record ServerArguments
     public string? DevBotExe { get; init; }
     /// <summary>--cancel-table FILE (cancel-editor, protocol 80): start with this cancel table (an export of the F8 panel) instead of the shipped default. Only with --dev-tools on a loopback bind; ignored otherwise, so a public server always plays by the shipped table.</summary>
     public string? CancelTableFile { get; init; }
+    /// <summary>--tuning FILE (tuning-panel, protocol 101): start with this live tuning set (an export of the tuning panel, or the supervisor's carry-over). Only with --dev-tools on a loopback bind; ignored otherwise.</summary>
+    public string? TuningFile { get; init; }
+    /// <summary>--tuning-carry FILE (tuning-panel; set by the developer-tools supervisor, not typed): where the live tuning set is written on every change, for the next match after a map pick or NEW MATCH.</summary>
+    public string? TuningCarryFile { get; init; }
+    /// <summary>--old-tuning (tuning-panel restore switch): load no promoted tuning default (config/tuning-default.json); the config hash as without it (clients need SM_OLD_TUNING=1).</summary>
+    public bool OldTuning { get; init; }
     /// <summary>--dev-bot-project: the Godot project folder for those bots (default: the client folder of the checkout the server runs from; not needed for an exported game).</summary>
     public string? DevBotProject { get; init; }
     /// <summary>
@@ -265,6 +271,8 @@ public static class ServerCommandLine
           --old-camera-ray-shots       switch: restore: shots leave from the camera ray near the eye, not the gun's barrel (clients need --old-camera-ray-shots too)
           --old-stim-lifetime          switch: restore the data's 5 s / 7 s combat stims in Classic Extended instead of 10 s / 12 s (clients need --old-stim-lifetime too; passed on to the server's own bots)
           --old-sprint-ramp            switch: restore: no sprint ramp, today's sprint (clients need --old-sprint-ramp too; SM_OLD_SPRINT_RAMP=1 does both)
+          --old-tuning                 switch: restore: no promoted tuning default (config/tuning-default.json; clients need SM_OLD_TUNING=1, which does both)
+          --tuning <file>              with --dev-tools on a loopback bind: start with this tuning panel export as the live tuning set (ignored otherwise)
           --old-vent                   switch: restore the faithful plasma vent under Extended and Warfront: ground only, every move and Fire stop it (clients need --old-vent too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)
           --old-stab-release           switch: restore: the power sword's stab (and Musou Mode's and Warfront's X,F thrust) locks the player to the end of its clip (clients need --old-stab-release too)
@@ -295,10 +303,11 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-camera-ray-shots", "--old-stim-lifetime", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces", "--old-grenade-reliability", "--old-sprint-ramp"];
+    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-camera-ray-shots", "--old-stim-lifetime", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces", "--old-grenade-reliability", "--old-sprint-ramp", "--old-tuning"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--map-vote", "--vote-maps", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
-         "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
+         "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction",
+         "--tuning", "--tuning-carry", "--cancel-table"];   // --cancel-table: tuning-panel M1 F8 fix (it was parsed but refused as an unknown option)   // tuning-panel (protocol 101)
 
     /// <summary>Parses the arguments; false with a one-line <paramref name="error"/> for an unknown flag, a missing or invalid value, or a stray word.</summary>
     public static bool TryParse(IReadOnlyList<string> args, out ServerArguments result, out string error)
@@ -351,6 +360,7 @@ public static class ServerCommandLine
                     "--old-camera-ray-shots" => a with { OldCameraRayShots = true },
                     "--old-stim-lifetime" => a with { OldStimLifetime = true },
                     "--old-sprint-ramp" => a with { OldSprintRamp = true },
+                    "--old-tuning" => a with { OldTuning = true },
                     "--old-cannon-hold" => a with { OldCannonHold = true },
                     "--musou-melee-cooldown" => a with { MusouMeleeCooldown = true },
                     "--musou-uncapped-melee-heal" => a with { MusouUncappedMeleeHeal = true },
@@ -399,6 +409,8 @@ public static class ServerCommandLine
                     if (Int(value) is { } weatherDraw && weatherDraw is >= 0 and <= 1_000_000) a = a with { WeatherDraw = weatherDraw }; else bad = "a whole number from 0 to 1000000";
                     break;
                 case "--cancel-table": a = a with { CancelTableFile = value }; break;
+                case "--tuning": a = a with { TuningFile = value }; break;   // tuning-panel (Program.cs: only with --dev-tools on a loopback bind)
+                case "--tuning-carry": a = a with { TuningCarryFile = value }; break;
                 case "--dev-bot-project": a = a with { DevBotProject = value }; break;
                 case "--dev-restore-bots":
                     if (DevBotRestore.TryParse(value, out var restore)) a = a with { DevRestoreBots = restore }; else bad = "l,c,ol,oc: bots per side 0 to 16, each started-by-the-tools count at most its side's";

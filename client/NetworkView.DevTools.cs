@@ -167,7 +167,7 @@ public partial class NetworkView
         if (_devScript is { } words && _devScriptAt < words.Length && state is not null && Time.GetTicksMsec() / 1000.0 >= _devScriptNextReal)
         {
             string word = words[_devScriptAt++];
-            bool known = _devPanel.Press(word);
+            bool known = TuneScriptWord(word) ?? _devPanel.Press(word);   // tuning-panel M1-T3: tune:... words (NetworkView.TuningPanel.cs)
             GD.Print($"devtools: script pressed '{word}'{(known ? "" : " (unknown word)")}");
             double step = double.TryParse(DevArg(DevToolsPanel.ScriptStepArg), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double s) && s > 0 ? s : 2.0;
             _devScriptNextReal = Time.GetTicksMsec() / 1000.0 + step;   // real seconds: the script goes on while the game is slowed or paused

@@ -432,7 +432,7 @@ public sealed partial class GameServer
         {
             RejectReason.ProtocolMismatch => $"client protocol {h.ProtocolVersion}, server {Protocol.Version}",
             RejectReason.ContentMismatch => $"client content {h.ContentFingerprint:X16}, server {_contentFingerprint:X16}{(_options.BuildHint is { } hint ? $" ({hint})" : "")}",
-            RejectReason.ConfigMismatch => $"client config {h.ConfigHash:X16}, server {World.Config.Hash():X16}",
+            RejectReason.ConfigMismatch => $"client config {h.ConfigHash:X16}, server {World.JoinConfig.Hash():X16}",   // tuning-panel: the join config (live edits never move it)
             RejectReason.MapMismatch => $"client map hash {h.MapHash:X16}, server {Map?.Hash ?? 0:X16} ({Map?.Name ?? "flat"})",
             _ => reason.ToString(),
         };

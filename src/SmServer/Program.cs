@@ -126,7 +126,7 @@ bool weatherCarried = false;
 if (cli.Weather is not null && !weatherCarried) Console.WriteLine($"--weather {cli.Weather}: ignored, this profile has no weather (Classic weather needs --content weather or extended)");
 else if (weatherCarried) Console.WriteLine($"weather: capable (presentation only), preset {cli.Weather ?? "none"}{(cli.Weather is "random" ? $", random seed {weatherSeed}, map load {cli.WeatherDraw}" : "")}; developer tools (F6) can preview any preset on a loopback server");
 // Ork O5: the Ork Boy plays (class 6) when the profile has it, in the owner's Tactical parity unless --ork-data (test aid; clients need the same flag).
-var tuning = GameplayTuning.LoadForMatch(install, contentExtras, cli.OrkData, cli.OldBolterPerks, cli.OldStimLifetime);   // b4: --old-bolter-perks (the Extended bolter's restore switch; clients need it too); stims-1213: --old-stim-lifetime (likewise)
+var tuning = GameplayTuning.LoadForMatch(install, contentExtras, cli.OrkData, cli.OldBolterPerks, cli.OldStimLifetime, cli.OldTuning);   // tuning-panel: --old-tuning loads no promoted default   // b4: --old-bolter-perks (the Extended bolter's restore switch; clients need it too); stims-1213: --old-stim-lifetime (likewise)
 if (!contentExtras.HasFlag(ContentExtras.Orks))
     Console.WriteLine("ork: not in this profile (no Ork class; an Ork request falls back to the default class)");
 else if (tuning.Config.Classes.Any(c => c.Race == Race.Orks))
@@ -443,7 +443,7 @@ if (devTools)
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"developer tools: the map list is unreadable ({e.Message}); the map picker is off"); }
     }
     string? currentMapFile = cli.CustomMap is { } playedFile ? Path.GetFullPath(playedFile) : null;
-    devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile, cli.OldBolterPerks, cli.OldCameraRayShots, cli.OldStimLifetime), serverClock as ScalableClock, pickable,
+    devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile, cli.OldBolterPerks, cli.OldCameraRayShots, cli.OldStimLifetime, cli.OldTuning), serverClock as ScalableClock, pickable,
         Supervised: supervised, HomeMode: homeMode, HomeModeMaps: homeMaps, GameDir: install, CurrentMapFile: currentMapFile, ModeMaps: modeMaps,
         RestoreBots: supervised ? cli.DevRestoreBots : null);   // protocol 97 (devtools-bot-controls): the bots of the match before a change of map come back
     if (homeMode is { } fallenFrom) Console.WriteLine($"developer tools: this match plays Annihilation because its map cannot run {(fallenFrom == GameMode.SeizeGround ? "Seize Ground" : fallenFrom.ToString())}, the server's mode; a map pick returns to it where the map offers it");
@@ -472,6 +472,7 @@ var server = new GameServer(config, fingerprint, transport, serverClock, new Ser
     RttRewindBound = !cli.OldRewindBound,  // SEC-1 (protocol 98): the round trip bounds the rewind (--old-rewind-bound: before)
     ThrownDetonationWireSeconds = cli.OldGrenadeReliability ? 0f : ServerOptions.DefaultThrownDetonationWireSeconds,   // grenade-reliability-1214 (--old-grenade-reliability: 3 ticks, before)
     DevTools = devSetup,                   // protocol 80: null unless --dev-tools on a loopback bind
+    TuningCarryFile = devTools ? cli.TuningCarryFile : null,   // tuning-panel: the supervisor's carry-over file (loopback --dev-tools only)
     Weather = cli.Weather, WeatherSeed = weatherSeed, WeatherDraw = cli.WeatherDraw,   // weather W3: the extended profile's host choice (GameServer.WeatherCreated); ignored by every other profile
     MapVoteChoices = ServerCommandLine.MapVoteChoicesFor(cli, contentExtras),   // W4b: the rotation's next-map vote (--map-vote on; off by default); never in faithful
 }, map: map);
@@ -491,6 +492,20 @@ if (cli.CancelTableFile is { } cancelFile)
         Console.WriteLine($"cancel table: {cancelTable.DiffFromShipped().Count} change(s) against the shipped default from {Path.GetFileName(cancelFile)} (hash {cancelTable.Hash:x8})");
     }
     else { Console.WriteLine($"--cancel-table: {cancelError}"); return 2; }
+}
+if (GameplayTuning.TuningDefaultError is { } tuningDefaultError) Console.WriteLine("tuning default: " + tuningDefaultError);   // tuning-panel: logged once, at start
+else if (!config.TuningDefault.IsEmpty) Console.WriteLine($"tuning default: {config.TuningDefault.Count} value(s) from config/tuning-default.json (config hash includes them; --old-tuning / SM_OLD_TUNING=1 loads none)");
+if (cli.TuningFile is { } tuningFile)
+{
+    // tuning-panel (protocol 101): an export of the tuning panel (or the supervisor's carry-over) as the start-up live set; only on a loopback-only --dev-tools server.
+    if (!devTools) Console.WriteLine("--tuning: IGNORED, it needs --dev-tools on a loopback bind");
+    else if (!File.Exists(tuningFile)) { Console.WriteLine($"--tuning: file '{Path.GetFileName(tuningFile)}' not found"); return 2; }
+    else
+    {
+        bool read = server.LoadTuningText(File.ReadAllText(tuningFile), Path.GetFileName(tuningFile), out string tuningMessage);
+        Console.WriteLine(tuningMessage);
+        if (!read) return 2;
+    }
 }
 AppDomain.CurrentDomain.ProcessExit += (_, _) => server.StopToolBots();   // the developer tools' bots never outlive the server
 Console.WriteLine($"snapshots: {server.SnapshotRate} a second{(cli.SnapshotRate is null ? "" : " (--snapshot-rate)")}");
