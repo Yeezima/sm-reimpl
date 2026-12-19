@@ -495,6 +495,7 @@ public partial class NetworkView : Node3D
         AdoptServerRules();   // host rules M1: after the Challenge the view plays by the client's config (NetworkView.Rules.cs)
         DevToolsFrame();
         CancelEditorFrame();   // cancel-editor: the F8 panel (NetworkView.CancelEditor.cs)   // dev-tools (protocol 80): the panel, once a server announces the tools (NetworkView.DevTools.cs)
+        ToolsMenuFrame();   // tuning-panel M1-T3: the F7 tools menu, the tuning panel and the TUNED badge (NetworkView.ToolsMenu.cs, NetworkView.TuningPanel.cs)
         StallFrameUpdated();   // fix/stall-keepalive
         DemoAfterUpdate(delta);    // M40 T0: records the view / ends the replay
         PadTestFrame();   // --pad-test (NetworkView.GamepadTest.cs)
