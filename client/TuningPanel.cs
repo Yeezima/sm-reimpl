@@ -34,7 +34,7 @@ public partial class TuningPanel : CanvasLayer
     CheckBox? _changedOnly, _advanced;
     Label? _count, _status, _message, _heading, _info;
     OptionButton? _imports;
-    Button? _export, _import;
+    Button? _export, _import, _resetAll;
     HBoxContainer? _tabs;
     VBoxContainer? _items, _rows;
     Control? _itemsFrame;
@@ -95,7 +95,7 @@ public partial class TuningPanel : CanvasLayer
         _imports = new OptionButton { CustomMinimumSize = new Vector2(250, 0) };
         bar.AddChild(_imports);
         _import = Btn(bar, "IMPORT", Import, "Loads the chosen export and applies it live.");
-        Btn(bar, "RESET ALL", ResetAll, "Puts every value back to the original.");
+        _resetAll = Btn(bar, "RESET ALL", ResetAll, "Puts every value back to the original.");
 
         _tabs = new HBoxContainer(); _tabs.AddThemeConstantOverride("separation", 4); outer.AddChild(_tabs);
         var group = new ButtonGroup();
@@ -197,7 +197,8 @@ public partial class TuningPanel : CanvasLayer
         if (_link() is not { } link || _rows is null) return;
         var baseline = link.TuneBaseline;
         var set = link.TuneSet;
-        string sig = $"{set.Hash:x8}/{set.Count}/{_model.Tab}/{_model.Item}/{_model.Search}/{_model.ChangedOnly}/{_model.Advanced}/{_linkVersion}/{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(baseline)}/{link.TuneLive}";
+        string sig = $"{set.Hash:x8}/{set.Count}/{_model.Tab}/{_model.Item}/{_model.Search}/{_model.ChangedOnly}/{_model.Advanced}/{_linkVersion}/{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(baseline)}/{link.TuneLive}/{link.TuneCanEdit}";
+        _model.ReadOnly = !link.TuneCanEdit;   // review P4: a spectator's panel shows the values and edits nothing
         if (force || sig != _drawn)
         {
             _drawn = sig;
@@ -314,9 +315,10 @@ public partial class TuningPanel : CanvasLayer
         into.AddChild(box);
         Cell(line, r.Changed ? "•" : "", ColDot, ToolsMenu.Gold);
         var name = Cell(line, r.Row.Label, ColLabel);
-        name.TooltipText = (r.Row.Note ?? r.Row.Key) + (r.Editable ? $"\nRange {TuningPanelModel.Format(r.Row, r.Row.Min)} to {TuningPanelModel.Format(r.Row, r.Row.Max)}" : "");
+        bool editable = _model.CanEdit(r);
+        name.TooltipText = (r.Row.Note ?? r.Row.Key) + (editable ? $"\nRange {TuningPanelModel.Format(r.Row, r.Row.Min)} to {TuningPanelModel.Format(r.Row, r.Row.Max)}" : "");
         SpinBox? spin = null;
-        if (r.Editable)
+        if (editable)
         {
             spin = new SpinBox
             {
@@ -350,7 +352,7 @@ public partial class TuningPanel : CanvasLayer
             line.AddChild(holder);
         }
         else Cell(line, "", ColApplies);
-        if (r.Editable)
+        if (editable)
         {
             var row = r;
             var reset = Btn(line, "RESET", () => Reset(row), "Back to the original value.");
@@ -379,7 +381,8 @@ public partial class TuningPanel : CanvasLayer
         _message!.Text = _say;
         bool files = _files is not null;
         _export!.Disabled = !files || set.IsEmpty;
-        _import!.Disabled = !files || _imports!.ItemCount == 0 || _imports.GetItemText(0).StartsWith('(');
+        _import!.Disabled = !files || _model.ReadOnly || _imports!.ItemCount == 0 || _imports.GetItemText(0).StartsWith('(');
+        _resetAll!.Disabled = _model.ReadOnly;
         if (!files) _export.TooltipText = _import.TooltipText = "Export and import arrive with the tuning files.";
     }
 
@@ -388,6 +391,7 @@ public partial class TuningPanel : CanvasLayer
     void Edit(TunePanelRow row, float value)
     {
         if (_link() is not { } link) return;
+        if (!_model.CanEdit(row)) { Say("read-only: " + (row.Editable ? "a spectator cannot edit the set" : "change it in the host rules")); Redraw(true); return; }   // review P4
         var baseline = link.TuneBaseline;
         var why = TuningPanelModel.Check(row, value, baseline);
         if (why != TuneRefusal.None) { Say($"{row.Row.Label}: {TuningPanelModel.Words(why, row.Row)}"); Redraw(true); return; }
@@ -407,7 +411,7 @@ public partial class TuningPanel : CanvasLayer
 
     void ResetAll()
     {
-        if (_link() is not { } link) return;
+        if (_link() is not { } link || _model.ReadOnly) return;
         link.SendTuneResetAll();
         Say("reset every value to the original");
     }
@@ -429,7 +433,7 @@ public partial class TuningPanel : CanvasLayer
 
     void Import()
     {
-        if (_files is null || _link() is not { } link || _imports is null || _imports.ItemCount == 0) return;
+        if (_files is null || _link() is not { } link || _imports is null || _imports.ItemCount == 0 || _model.ReadOnly) return;
         string name = _imports.GetItemText(_imports.Selected);
         var set = _files.Import(name, link.TuneBaseline, out string note);
         if (set is null) { Say($"import refused: {note}"); return; }

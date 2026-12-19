@@ -32,7 +32,7 @@ public partial class NetworkView
     ITuneLink? TuneLinkNow()
     {
         if (_client is null) return null;
-        if (_tuneLink is null || !ReferenceEquals(_tuneLink.Client, _client)) _tuneLink = new ClientTuneLink(_client);
+        if (_tuneLink is null || !ReferenceEquals(_tuneLink.Client, _client)) _tuneLink = new ClientTuneLink(_client, () => Observe);   // review P4: a spectator (observer mode) is sent the set but edits nothing
         return _tuneLink;
     }
 
@@ -43,22 +43,28 @@ public partial class NetworkView
     /// tuning-panel M1-T3: <see cref="ITuneLink"/> over the client (M1-T2): the join config as the original, the server's live set, its sync state, and the edits as <see cref="DevTuneEdit"/>
     /// requests. Edits are offered only on a server that announced the developer tools; until its first tuning beacon the footer says it is waiting.
     /// </summary>
-    sealed class ClientTuneLink(GameClient client) : ITuneLink
+    sealed class ClientTuneLink(GameClient client, Func<bool> spectator) : ITuneLink
     {
         public GameClient Client { get; } = client;
+        /// <summary>Review P4: a spectator's panel is read-only (the server never takes a spectator's edits, and the client sends none).</summary>
+        public bool TuneCanEdit => !spectator();
         public bool TuneLive => Client.Dev is not null;
         public SimConfig TuneBaseline => Client.TuneJoinConfig;
         public TuningSet TuneSet => Client.LiveTuning;
         public bool TuneInSync => Client.TuneInSync;
         public string TuneStatus => Client.Dev is null ? "this server takes no edits (it was not started with --dev-tools on 127.0.0.1)" : Client.TuneAnnounced ? "" : "waiting for the server's tuning beacon";
         readonly TuneAnswers _answers = new();
+        string _explainedFrom = "", _explained = "";
         /// <summary>M2 (review N1): the server's answer to this client's last edit, from the developer state every client gets.</summary>
         public string TuneRefusal
         {
             get
             {
                 if (Client.Dev is { } d) _answers.Observe(d.Note, d.NoteSerial, d.Text);
-                return _answers.Line;
+                const string Refused = "refused: ";
+                if (!_answers.Line.StartsWith(Refused, StringComparison.Ordinal)) return _answers.Line;
+                if (_explainedFrom != _answers.Line) { _explainedFrom = _answers.Line; _explained = Refused + TuningPanelModel.ExplainRefusal(_answers.Line[Refused.Length..], TuneCatalog.Default, TuneBaseline, TuneItemLabel); }   // review 1: the row's own relation note
+                return _explained;
             }
         }
         /// <summary>M2: who the server sends the set to (players on a side, humans and bots, and its bot list), from the developer state.</summary>
