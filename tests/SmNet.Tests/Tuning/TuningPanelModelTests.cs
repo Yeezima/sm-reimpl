@@ -122,10 +122,10 @@ public class TuningPanelModelTests
     {
         var c = Config();
         var m = new TuningPanelModel(Catalog()) { Tab = TuneTab.Weapons, Item = 3 };
-        Assert.Equal(Names(c), m.Items(c));
+        Assert.Equal([0, 3], m.ItemList(c).Select(i => i.Target));   // twins under the Loyalist name
         Assert.All(m.View(c, TuningSet.Empty).SelectMany(g => g.Rows), r => Assert.Equal((ushort)3, r.Target));
         m.Tab = TuneTab.BodyRegen;
-        Assert.Empty(m.Items(c));
+        Assert.Empty(m.ItemList(c));
     }
 
     [Fact]
@@ -245,6 +245,242 @@ public class TuningPanelModelTests
             Assert.NotEqual("", why);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    // ---- M2-B: item list with twins, SM1 marker, rows a target lacks, globals, headings, refusals, footer ----
+
+    /// <summary>A catalog with a weapon row whose field only some weapons have, an SM1 data marker on damage, and a global row on the Weapons tab.</summary>
+    static TuneCatalog M2Catalog()
+    {
+        var baseRows = Catalog().Rows.Where(r => r.Id != DamageId);
+        var damage = Catalog().Row(DamageId)! with { Data = (c, t, _) => c.Weapons[t].Name == "sm_test_gun" ? 25f : null };
+        var heat = new TuneRow(310, "weapon/{target}/heat_per_shot", TuneTab.Weapons, "Heat per shot", "heat", 0f, 100f, 0f, TuneTiming.NextAction)
+        {
+            Get = (c, t, _) => t == 3 ? 7f : float.NaN,
+            Set = (c, _, _, _) => c,
+            TargetNames = Names,
+            Has = (_, t) => t == 3,
+        };
+        var global = new TuneRow(399, "weapon/test_global", TuneTab.Weapons, "A global weapon value", "s", 0f, 10f, 0f, TuneTiming.Live)
+        {
+            Get = (_, _, _) => 1f,
+            Set = (c, _, _, _) => c,
+        };
+        return TuneCatalog.Of(1, baseRows.Append(damage).Append(heat).Append(global));
+    }
+
+    [Fact]
+    public void Item_list_shows_the_loyalist_name_with_its_twins_in_the_heading()
+    {
+        var c = Config();
+        var m = new TuningPanelModel(M2Catalog()) { Tab = TuneTab.Weapons };
+        var items = m.ItemList(c);
+        Assert.Equal([0, 3, TuningPanelModel.GeneralItem], items.Select(i => i.Target));
+        var gun = items[0];
+        Assert.Equal("Test gun", gun.Label);
+        Assert.Equal([1, 2], gun.Twins);
+        Assert.Equal("TEST GUN  (Loyalist; twins: Chaos test gun, Test gun (relic))", m.ItemHeading(gun, c));
+        Assert.Equal("Other gun", items[1].Label);
+        Assert.Empty(items[1].Twins);
+        Assert.Equal("ALL WEAPONS", m.ItemHeading(items[2], c));
+    }
+
+    [Fact]
+    public void Unlinking_a_group_lists_every_twin_on_its_own()
+    {
+        var c = Config();
+        var m = new TuningPanelModel(M2Catalog()) { Tab = TuneTab.Weapons, Item = 0 };
+        var group = m.View(c, TuningSet.Empty).First(g => g.Rows.Any(r => r.Row.Id == DamageId));
+        m.SetLinked(group, false, c, TuningSet.Empty);
+        var items = m.ItemList(c);
+        Assert.Equal([0, 1, 2, 3, TuningPanelModel.GeneralItem], items.Select(i => i.Target));
+        Assert.Equal("Chaos test gun", items[1].Label);
+        Assert.Equal("TEST GUN  (Chaos; twins: Test gun, Test gun (relic))", m.ItemHeading(items[1], c));
+        m.Item = 1;
+        Assert.All(m.View(c, TuningSet.Empty).SelectMany(g => g.Rows), r => Assert.Equal((ushort)1, r.Target));
+        m.SetLinked(m.View(c, TuningSet.Empty).First(g => g.Rows.Any(r => r.Row.Id == DamageId)), true, c, TuningSet.Empty);
+        Assert.Equal([0, 3, TuningPanelModel.GeneralItem], m.ItemList(c).Select(i => i.Target));
+    }
+
+    [Fact]
+    public void The_SM1_data_value_is_marked_only_where_it_differs()
+    {
+        var c = Config();
+        var m = new TuningPanelModel(M2Catalog()) { Tab = TuneTab.Weapons, Item = 0 };
+        var damage = m.View(c, TuningSet.Empty).SelectMany(g => g.Rows).Single(r => r.Row.Id == DamageId);
+        Assert.Equal(25f, damage.DataValue);
+        Assert.Equal("10  SM1 25", TuningPanelModel.OriginalText(damage));
+        m.Item = 3;
+        var other = m.View(c, TuningSet.Empty).SelectMany(g => g.Rows).Single(r => r.Row.Id == DamageId);
+        Assert.Null(other.DataValue);
+        Assert.Equal("5", TuningPanelModel.OriginalText(other));
+    }
+
+    [Fact]
+    public void A_row_is_listed_only_for_targets_that_have_the_field_and_globals_sit_under_all_weapons()
+    {
+        var c = Config();
+        var m = new TuningPanelModel(M2Catalog()) { Tab = TuneTab.Weapons, Item = 0 };
+        Assert.DoesNotContain(m.View(c, TuningSet.Empty).SelectMany(g => g.Rows), r => r.Row.Id == 310 || r.Row.Id == 399);
+        m.Item = 3;
+        var heat = m.View(c, TuningSet.Empty).Single(g => g.Rows.Any(r => r.Row.Id == 310));
+        Assert.Equal("HEAT", heat.Heading);
+        Assert.Equal(7f, heat.Rows[0].Value);
+        m.Item = TuningPanelModel.GeneralItem;
+        Assert.Equal([(ushort)399], m.View(c, TuningSet.Empty).SelectMany(g => g.Rows).Select(r => r.Row.Id));
+        Assert.All(m.AllRows(c, TuningSet.Empty), r => Assert.True(r.Row.Applies(c, r.Target)));
+    }
+
+    [Theory]
+    [InlineData("weapon/{target}/fire_damage", "FIRE")]
+    [InlineData("weapon/{target}/falloff_end", "FALL-OFF")]
+    [InlineData("weapon/{target}/hit_head", "HIT MULTIPLIERS")]
+    [InlineData("weapon/{target}/pierce_points", "PENETRATION")]
+    [InlineData("weapon/{target}/splash_radius", "BLAST")]
+    [InlineData("thrown/{target}/splash2_radius", "SECOND BLAST")]
+    [InlineData("weapon/{target}/charge2_shot_damage", "CHARGE STAGE 2")]
+    [InlineData("weapon/{target}/hip_spread_start", "SPREAD, HIP FIRE")]
+    [InlineData("weapon/{target}/aimed_recoil", "SPREAD, AIMED")]
+    [InlineData("thrown/{target}/initial_count", "CARRY AND USE")]
+    [InlineData("thrown/{target}/stim_duration", "STIM")]
+    [InlineData("equipment/throw_release", "THROW")]
+    [InlineData("weapon/lascannon_tap_reload", "LASCANNON TAP")]
+    [InlineData("body/marine/armour_max", "ARMOUR")]
+    public void Groups_have_readable_headings(string key, string heading)
+    {
+        var row = new TuneRow(1, key, TuneTab.Weapons, "x", "", 0f, 1f, 0f, TuneTiming.Live) { Get = (_, _, _) => 0f, TargetNames = key.Contains("{target}") ? Names : null };
+        Assert.Equal(heading, TuningPanelModel.GroupOf(row));
+    }
+
+    [Fact]
+    public void Default_catalog_weapons_and_equipment_tabs_list_items_and_rows_on_a_synthetic_config()
+    {
+        var c = Config();
+        var m = new TuningPanelModel(TuneCatalog.Default) { Tab = TuneTab.Weapons };
+        var items = m.ItemList(c);
+        Assert.Contains(items, i => i.Target == 0 && i.Twins.SequenceEqual([1, 2]));
+        m.Item = 0;
+        var rows = m.View(c, TuningSet.Empty).SelectMany(g => g.Rows).ToList();
+        Assert.NotEmpty(rows);
+        Assert.All(rows, r => Assert.True(float.IsFinite(r.Value) && r.Row.Applies(c, r.Target)));
+        Assert.DoesNotContain(rows, r => r.Group == "HEAT");   // the synthetic gun has no heat
+        m.Tab = TuneTab.Equipment;
+        Assert.All(m.View(c, TuningSet.Empty).SelectMany(g => g.Rows), r => Assert.True(float.IsFinite(r.Value)));
+    }
+
+    [Fact]
+    public void A_server_refusal_after_this_panel_sent_an_edit_reaches_the_footer()
+    {
+        var answers = new TuneAnswers();
+        answers.Observe(DevNote.BadValue, 4, "Not applied: someone else's");
+        Assert.Equal("", answers.Line);   // nothing sent yet: another client's answer is not ours
+        answers.Sent(4);
+        answers.Observe(DevNote.BadValue, 4, "old");
+        Assert.Equal("", answers.Line);   // the same serial: no answer yet
+        answers.Observe(DevNote.BadValue, 5, "Not applied: weapon/sm_test_gun/falloff_start: breaks a relation");
+        Assert.Equal("refused: Not applied: weapon/sm_test_gun/falloff_start: breaks a relation", answers.Line);
+        answers.Observe(DevNote.Applied, 6, "");
+        Assert.Contains("breaks a relation", answers.Line);   // only the first answer after a send counts
+        answers.Sent(6);
+        answers.Observe(DevNote.TooFast, 7, "");
+        Assert.StartsWith("refused: too many edits at once", answers.Line);
+        answers.Sent(7);
+        answers.Observe(DevNote.Applied, 8, "");
+        Assert.Equal("", answers.Line);
+
+        var link = new FakeLink { Refusal = "refused: x out of range", Audience = "1 player and 3 bots" };
+        var (text, good) = TuningPanelModel.Footer(link);
+        Assert.False(good);
+        Assert.Contains("refused: x out of range", text);
+        link.Refusal = "";
+        (text, good) = TuningPanelModel.Footer(link);
+        Assert.True(good);
+        Assert.Equal($"In sync with the server (tuning hash {TuningSet.Empty.Hash:x8}); the set goes to 1 player and 3 bots", text);
+    }
+
+    [Theory]
+    [InlineData("sm_mp_ranged_bolter", "Bolter")]
+    [InlineData("sm_mp_pistol_bolter", "Bolter (pistol)")]
+    [InlineData("sm_mp_pistol_bolt_pistol", "Bolt pistol")]
+    [InlineData("csm_mp_ranged_bolter_gold", "Bolter")]
+    [InlineData("sm_mp_eq_frag_grenade", "Frag grenade")]
+    public void Default_labels_are_readable_and_tell_the_pistol_bolter_apart(string name, string label) => Assert.Equal(label, TuningPanelModel.DefaultLabel(name));
+
+    [Theory]
+    [InlineData(3, 2, "1 player and 2 bots")]
+    [InlineData(1, 0, "1 player")]
+    [InlineData(4, 0, "4 players")]
+    [InlineData(2, 2, "2 bots")]
+    [InlineData(0, 0, "")]
+    public void Audience_counts_clients_and_bots(int players, int bots, string text) => Assert.Equal(text, TuningPanelModel.Audience(players, bots));
+
+    // ---- M2-B repair (review 1: P4, P5, audience, relation notes) ----
+
+    [Fact]
+    public void A_spectators_panel_is_read_only_and_its_footer_says_so()
+    {
+        var c = Config();
+        var m = new TuningPanelModel(M2Catalog()) { Tab = TuneTab.Weapons, Item = 0, ReadOnly = true };
+        var group = m.View(c, TuningSet.Empty).First(g => g.Rows.Any(r => r.Row.Id == DamageId));
+        var row = group.Rows.First(r => r.Row.Id == DamageId);
+        Assert.False(m.CanEdit(row));
+        Assert.Throws<InvalidOperationException>(() => m.EditsFor(row, 12f, c));
+        Assert.Empty(m.ResetsFor(row, c));
+        Assert.Empty(m.SetLinked(group, false, c, TuningSet.Empty));
+        var live = TuningSet.Empty.With(new TuneEntry(DamageId, 0, TuneEntry.BaseVariant, 15f));
+        group = m.View(c, live).First(g => g.Rows.Any(r => r.Row.Id == DamageId));
+        Assert.Empty(m.SetLinked(group, true, c, live));   // linking again copies nothing from a spectator
+        m.ReadOnly = false;
+        Assert.True(m.CanEdit(row));
+
+        var link = new FakeLink { CanEdit = false };
+        var (text, good) = TuningPanelModel.Footer(link);
+        Assert.True(good);
+        Assert.EndsWith("a spectator cannot edit the set", text);
+    }
+
+    [Fact]
+    public void Items_without_any_applicable_row_are_not_listed()
+    {
+        var c = Config();
+        var rows = Catalog().Rows.Select(r => r.IsList ? r with { Has = (_, t) => t != 3 } : r);   // sm_other_gun has none of the tab's fields (a self-use item in Equipment)
+        var m = new TuningPanelModel(TuneCatalog.Of(1, rows)) { Tab = TuneTab.Weapons };
+        Assert.Equal([0], m.ItemList(c).Select(i => i.Target));
+        var twinless = Catalog().Rows.Select(r => r.IsList ? r with { Has = (_, t) => t != 1 } : r);   // the Chaos twin lacks the fields: not a twin of the item here
+        m = new TuningPanelModel(TuneCatalog.Of(1, twinless)) { Tab = TuneTab.Weapons };
+        Assert.Equal([2], m.ItemList(c).Single(i => i.Target == 0).Twins);
+    }
+
+    [Fact]
+    public void A_relational_refusal_names_the_rows_relation_note()
+    {
+        var c = Config();
+        var rows = Catalog().Rows.Select(r => r.Id == DamageId ? r with { RelationNote = "damage at most 50" } : r);
+        var catalog = TuneCatalog.Of(1, rows);
+        string text = "Not applied: weapon/sm_test_gun/damage_per_round: conflicts with a related value; weapon/csm_test_gun/damage_per_round: conflicts with a related value";
+        Assert.Equal("Not applied: Damage per round (Test gun): damage at most 50; Damage per round (Chaos test gun): damage at most 50",
+            TuningPanelModel.ExplainRefusal(text, catalog, c));
+        Assert.Equal("Not applied: weapon/nothing: outside the range", TuningPanelModel.ExplainRefusal("Not applied: weapon/nothing: outside the range", catalog, c));
+        Assert.Equal("2 applied, 1 refused: Health: outside 1 to 10000",
+            TuningPanelModel.ExplainRefusal("2 applied, 1 refused: body/marine/health_max: outside 1 to 10000", catalog, c));
+    }
+
+    sealed class FakeLink : ITuneLink
+    {
+        public string Refusal { get; set; } = "";
+        public string Audience { get; set; } = "";
+        public bool TuneLive => true;
+        public SimConfig TuneBaseline { get; } = new();
+        public TuningSet TuneSet => TuningSet.Empty;
+        public bool TuneInSync => true;
+        public string TuneStatus => "";
+        public string TuneRefusal => Refusal;
+        public string TuneAudience => Audience;
+        public bool CanEdit { get; set; } = true;
+        public bool TuneCanEdit => CanEdit;
+        public void SendTuneApply(IReadOnlyList<TuneEntry> entries) { }
+        public void SendTuneReset(IReadOnlyList<TuneEntry> slots) { }
+        public void SendTuneResetAll() { }
     }
 
     // ---- F7 tools menu ----

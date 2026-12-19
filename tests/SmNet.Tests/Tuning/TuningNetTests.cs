@@ -128,7 +128,29 @@ public class TuningNetTests
         Assert.Equal(321f, h.Server.World.Config.HealthMax);   // a player still can
         Assert.Equal(321f, bot.Config.HealthMax);              // and the bot predicts with it
         Assert.True(bot.TuneInSync);
-        Assert.False(watcher.TuneAnnounced);                   // a spectator predicts nothing and is sent no set
+        Assert.True(watcher.TuneInSync);                       // M2 (review N3): a spectator is sent the set (read-only) ...
+        Assert.Equal(321f, watcher.Config.HealthMax);          // ... and shows it
+    }
+
+    [Fact]
+    public void A_spectator_gets_the_set_and_the_beacon_and_a_late_spectator_asks_for_it_but_neither_edits()
+    {
+        var h = Make();
+        var watcher = h.AddClient(nonce: 811, options: new ClientOptions { Observer = true });
+        Settle(h, 2.0);
+        Assert.True(watcher.TuneAnnounced);                    // the beacon reaches a spectator (review N3)
+        h.Clients[0].SendTuneEdit(DevTuneOp.Apply, [E(Health, 275f), E(ArmourRegenRate, 9f)]);
+        Settle(h, 1.5);
+        Assert.Equal(h.Server.LiveTuning, watcher.LiveTuning);
+        Assert.True(watcher.TuneInSync);
+        Assert.Equal(275f, watcher.Config.HealthMax);
+        var late = h.AddClient(nonce: 812, options: new ClientOptions { Observer = true });
+        Settle(h, 3.5);
+        Assert.Equal(h.Server.LiveTuning, late.LiveTuning);    // a late spectator asks after the beacon and is answered
+        Assert.True(late.TuneInSync);
+        Assert.False(watcher.SendTuneEdit(DevTuneOp.ResetAll, []));   // still never an editor
+        Settle(h, 1.0);
+        Assert.Equal(2, h.Server.LiveTuning.Count);
     }
 
     [Fact]
@@ -221,6 +243,37 @@ public class TuningNetTests
         Assert.Single(h.Server.LiveTuning.Entries);
         Assert.Equal(DevNote.BadValue, client.Dev!.Note);
         Assert.Contains("refused", client.Dev.Text);
+    }
+
+    [Fact]
+    public void A_refused_edit_keeps_the_earlier_values_in_force_and_names_every_dropped_slot()
+    {
+        // review P3: fall-off start 210 and end 220 are in force (the rifle's original end is 200); an end of 205 is refused and the start stays
+        var h = Make(config: TuningWeaponsTests.Armoury);
+        Settle(h, 2.0);
+        var client = h.Clients[0];
+        ushort start = TuneCatalog.Default.Find("weapon/{target}/falloff_start")!.Id, end = TuneCatalog.Default.Find("weapon/{target}/falloff_end")!.Id;
+        TuneEntry W(ushort row, float v) => new(row, 0, B, v);
+        client.SendTuneEdit(DevTuneOp.Apply, [W(start, 210f), W(end, 220f)]);
+        Settle(h, 1.0);
+        Assert.Equal((210f, 220f), (h.Server.World.Config.Weapons[0].FallOffStart, h.Server.World.Config.Weapons[0].FallOffEnd));
+        client.SendTuneEdit(DevTuneOp.Apply, [W(end, 205f)]);
+        Settle(h, 1.0);
+        Assert.Equal((210f, 220f), (h.Server.World.Config.Weapons[0].FallOffStart, h.Server.World.Config.Weapons[0].FallOffEnd));   // only the new value refused
+        Assert.Equal(2, h.Server.LiveTuning.Count);
+        Assert.Equal(DevNote.BadValue, client.Dev!.Note);
+        Assert.Contains("falloff_end", client.Dev.Text);
+        // a reset of the end would leave the start above the original end: refused too, and said so
+        client.SendTuneEdit(DevTuneOp.ResetEntries, [W(end, 0f)]);
+        Settle(h, 1.0);
+        Assert.Equal((210f, 220f), (h.Server.World.Config.Weapons[0].FallOffStart, h.Server.World.Config.Weapons[0].FallOffEnd));
+        Assert.Equal(DevNote.BadValue, client.Dev!.Note);
+        Assert.Contains("falloff_end", client.Dev.Text);
+        // an out-of-range value for a slot in force keeps the slot's value in force, not the original
+        client.SendTuneEdit(DevTuneOp.Apply, [W(end, -5f)]);
+        Settle(h, 1.0);
+        Assert.Equal(220f, h.Server.World.Config.Weapons[0].FallOffEnd);
+        Assert.All(h.Clients, c => Assert.Equal(h.Server.LiveTuning, c.LiveTuning));
     }
 
     [Fact]
