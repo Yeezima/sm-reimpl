@@ -205,6 +205,7 @@ public sealed partial class LowPolyRig : Node
                 overrides[s] = mi.GetSurfaceOverrideMaterial(s);
                 if (overrides[s]?.HasMeta(StealthGhost.MaterialMeta) == true) return;   // retry at the next walk after the original materials are restored
             }
+            if (flat) PaintedFirst(mi, am, overrides);
             bool skinned = mi.Skin is not null || mi.GetParent() is Skeleton3D;
             if (LowPolyMeshes.TwinOf(am, skinned, LowPolyState.Has(LowPolyParts.Mesh), flat, overrides) is { } twin)
             {
@@ -220,6 +221,35 @@ public sealed partial class LowPolyRig : Node
             if (mi.MaterialOverride is { } mo && !mo.HasMeta(LowPolyMaterials.OursMeta) && LowPolyMaterials.FlatFor(mo) is { } fo) mi.MaterialOverride = fo;
         }
         if (LowPolyState.Has(LowPolyParts.Light) && mi.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;   // setters only on a change: each one is a rendering server call
+    }
+
+    /// <summary>
+    /// The painted pieces' flat twins, made before the mesh's (review 1 R3): each with the share of its 16 x 16 sample the surface's UVs use
+    /// (<see cref="LowPolyPaint.Coverage"/>), so a texture atlas's unused padding does not darken its unpainted colour. Once per material.
+    /// </summary>
+    static void PaintedFirst(MeshInstance3D mi, ArrayMesh am, Material?[] overrides)
+    {
+        for (int s = 0; s < overrides.Length; s++)
+        {
+            if (overrides[s] is not ShaderMaterial pm || !LowPolyMaterials.IsPainted(pm) || LowPolyMaterials.HasFlat(pm)) continue;
+            float[]? coverage = null;
+            try
+            {
+                var arrays = am.SurfaceGetArrays(s);
+                var uv = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+                var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                if (uv.Length > 0)
+                {
+                    var flatUv = new float[uv.Length * 2];
+                    for (int i = 0; i < uv.Length; i++) { flatUv[i * 2] = uv[i].X; flatUv[i * 2 + 1] = uv[i].Y; }
+                    if (index.Length == 0) { index = new int[uv.Length]; for (int i = 0; i < index.Length; i++) index[i] = i; }
+                    coverage = LowPolyPaint.Coverage(flatUv, index);
+                }
+            }
+            catch (Exception ex) { GD.Print($"low poly: UV coverage failed: {ex.Message}"); }
+            LowPolyMaterials.FlatFor(pm, coverage);
+            if (LowPolyMaterials.DebugLog) GD.Print($"low poly debug: painted {mi.Name} #{s} primary {pm.GetShaderParameter("primary")}");
+        }
     }
 
     static long Triangles(ArrayMesh m)

@@ -106,5 +106,99 @@ public sealed class LowPolyPaintTests
         Assert.Equal(4f, LowPolyPaint.MaskMip);
     }
 
+    // ---- review 1 R3: the unpainted colour's sample (lowpoly-shapes-1218 T2 repair) ----
+
+    /// <summary>The mip the client reads for the unpainted colour: the smallest whose sides are both at least 16 (B1's sample took the 4 x 4 mip and blew it up).</summary>
+    [Theory]
+    [InlineData(512, 512, 9, 5)]     // 16 x 16
+    [InlineData(256, 512, 9, 4)]     // 16 x 32: box-averaged to 16 x 16
+    [InlineData(1024, 256, 10, 4)]   // 64 x 16
+    [InlineData(512, 512, 3, 3)]     // a short chain: its smallest level (64 x 64)
+    [InlineData(512, 512, 0, 0)]     // no mipmaps: the image itself
+    [InlineData(8, 8, 3, 0)]         // smaller than the sample: the image itself
+    public void The_sample_mip_is_the_smallest_with_both_sides_at_least_16(int w, int h, int mips, int level)
+    {
+        Assert.Equal(level, LowPolyPaint.SampleLevel(w, h, mips));
+        if (level > 0) Assert.True(w >> level >= LowPolyPaint.SampleSide && h >> level >= LowPolyPaint.SampleSide);
+    }
+
+    [Fact]
+    public void Downsample_box_averages_to_16_by_16()
+    {
+        // 16 x 32: each output texel is the mean of two rows
+        var src = new float[16 * 32 * 4];
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 16; x++) Set(src, y * 16 + x, y % 2 == 0 ? new Rgb(0, 0, 0) : new Rgb(1, 0.5f, 0.2f));
+        var d = LowPolyPaint.Downsample(src, 16, 32);
+        Assert.Equal(16 * 16 * 4, d.Length);
+        for (int i = 0; i < 256; i++) { Assert.Equal(0.5f, d[i * 4], 4); Assert.Equal(0.25f, d[i * 4 + 1], 4); Assert.Equal(0.1f, d[i * 4 + 2], 4); }
+
+        // 4 x 4: each source texel covers a 4 x 4 block (nearest, no blur between zones)
+        var small = new float[16 * 4];
+        Set(small, 0, Gold);
+        var up = LowPolyPaint.Downsample(small, 4, 4);
+        Assert.Equal(Gold.R, up[0], 4);
+        Assert.Equal(Gold.R, up[(3 * 16 + 3) * 4], 4);
+        Assert.Equal(0f, up[4 * 4], 4);
+    }
+
+    /// <summary>The texels a mesh's UVs use: the left half of UV space covered by two triangles; a UV past 1 wraps (the textures repeat).</summary>
+    [Fact]
+    public void Coverage_marks_only_the_texels_the_uvs_use()
+    {
+        float[] uv = [0f, 0f, 0.5f, 0f, 0.5f, 1f, 0f, 1f];
+        int[] tris = [0, 1, 2, 0, 2, 3];
+        var c = LowPolyPaint.Coverage(uv, tris);
+        Assert.Equal(256, c.Length);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) Assert.True(x < 8 ? c[y * 16 + x] > 0.99f : c[y * 16 + x] == 0f, $"cell {x},{y}: {c[y * 16 + x]}");
+
+        float[] wrapped = [1f, 0f, 1.5f, 0f, 1.5f, 1f, 1f, 1f];
+        Assert.Equal(c, LowPolyPaint.Coverage(wrapped, tris));
+
+        // a sliver thinner than a cell still counts its cells
+        float[] sliver = [0.70f, 0.1f, 0.71f, 0.1f, 0.705f, 0.9f];
+        var s = LowPolyPaint.Coverage(sliver, [0, 1, 2]);
+        Assert.True(s[8 * 16 + 11] > 0f, "the sliver's cell is used");
+        Assert.Equal(0f, s[8 * 16 + 2]);
+    }
+
+    /// <summary>
+    /// Review 1 R3: an atlas whose unused texels are black padding (mask 0) and whose used unpainted texels are gold. Without the coverage the padding counts
+    /// as unpainted and the colour goes dark; with it the colour is the gold.
+    /// </summary>
+    [Fact]
+    public void Atlas_padding_does_not_count_as_unpainted()
+    {
+        const int n = 256;
+        var albedo = new float[n * 4];
+        var mask = new float[n * 4];
+        for (int i = 0; i < n; i++)
+        {
+            int x = i % 16;
+            bool used = x < 8, painted = x < 4;
+            Set(albedo, i, !used ? new Rgb(0f, 0f, 0f) : painted ? new Rgb(0.1f, 0.1f, 0.1f) : Gold);
+            Set(mask, i, painted ? new Rgb(1, 0, 0) : new Rgb(0, 0, 0));
+        }
+        float[] uv = [0f, 0f, 0.5f, 0f, 0.5f, 1f, 0f, 1f];
+        var coverage = LowPolyPaint.Coverage(uv, [0, 1, 2, 0, 2, 3]);
+
+        var without = LowPolyPaint.UnpaintedMean(albedo, mask);
+        Assert.True(without.R < 0.4f, $"padding counted: {without}");
+        var with = LowPolyPaint.UnpaintedMean(albedo, mask, coverage);
+        Assert.Equal(Gold.R, with.R, 3);
+        Assert.Equal(Gold.G, with.G, 3);
+        Assert.Equal(Gold.B, with.B, 3);
+    }
+
+    [Fact]
+    public void With_no_used_unpainted_texel_the_used_texels_mean_is_taken()
+    {
+        var albedo = new float[] { 0.2f, 0.2f, 0.2f, 1, 0.4f, 0.4f, 0.4f, 1, 0f, 0f, 0f, 1 };
+        var mask = new float[] { 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0 };
+        var m = LowPolyPaint.UnpaintedMean(albedo, mask, [1f, 1f, 0f]);
+        Assert.Equal(0.3f, m.R, 4);   // the third texel (black padding) is not used
+    }
+
     static void Set(float[] a, int i, Rgb c) { a[i * 4] = c.R; a[i * 4 + 1] = c.G; a[i * 4 + 2] = c.B; a[i * 4 + 3] = 1f; }
 }
