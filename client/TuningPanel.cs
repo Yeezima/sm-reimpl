@@ -38,6 +38,7 @@ public partial class TuningPanel : CanvasLayer
     HBoxContainer? _tabs;
     VBoxContainer? _items, _rows;
     Control? _itemsFrame;
+    ScrollContainer? _scroll;
     string _drawn = "";
     int _linkVersion;
     bool _building;
@@ -124,6 +125,7 @@ public partial class TuningPanel : CanvasLayer
         Cell(header, "Value", ColValue, ToolsMenu.Grey); Cell(header, "Unit", ColUnit, ToolsMenu.Grey); Cell(header, "Original", ColOriginal, ToolsMenu.Grey); Cell(header, "Applies", ColApplies, ToolsMenu.Grey);
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(ColDot + ColLabel + ColValue + ColUnit + ColOriginal + ColApplies + ColReset + 24, 640), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         right.AddChild(scroll);
+        _scroll = scroll;
         _rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _rows.AddThemeConstantOverride("separation", 2);
         scroll.AddChild(_rows);
@@ -163,13 +165,28 @@ public partial class TuningPanel : CanvasLayer
     {
         if (_panel is null || open == _panel.Visible) return;
         _panel.Visible = open;
-        if (open) { RefreshImports(); Redraw(true); }
+        if (open) { RefreshImports(); FitHeight(); Redraw(true); }
     }
 
     // ---- drawing ----
 
     /// <summary>Called every frame while open: redraws the rows when the set, a filter or a link changed, and the status line always.</summary>
-    public void Sync() => Redraw(false);
+    public void Sync()
+    {
+        FitHeight();
+        Redraw(false);
+    }
+
+    /// <summary>The row area takes what the window leaves (at most 640 px): at 900 px the footer stays on screen, and a longer tab scrolls inside the row area.</summary>
+    void FitHeight()
+    {
+        if (_scroll is null) return;
+        float view = GetViewport()?.GetVisibleRect().Size.Y ?? 1080f;
+        float want = Math.Clamp(view - 410f, 180f, 640f);
+        if (Math.Abs(_scroll.CustomMinimumSize.Y - want) <= 0.5f) return;
+        _scroll.CustomMinimumSize = new Vector2(_scroll.CustomMinimumSize.X, want);
+        if (_panel is not null) _panel.Size = Vector2.Zero;   // shrink back to the content after a taller fit
+    }
 
     void Redraw(bool force)
     {
