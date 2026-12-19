@@ -91,6 +91,39 @@ public class TuningCarryOverTests
     }
 
     [Fact]
+    public void Stale_carry_files_of_gone_supervisors_are_swept_and_live_ones_and_strangers_kept()
+    {
+        string folder = TempFolder();
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string gone = Path.Combine(folder, $"sm-tuning-111-{Guid.NewGuid():N}.json"), live = Path.Combine(folder, $"sm-tuning-222-{Guid.NewGuid():N}.json");
+            string stranger = Path.Combine(folder, "notes.json"), temp = gone + ".tmp";
+            foreach (var f in new[] { gone, live, stranger, temp }) File.WriteAllText(f, "{}");
+            int removed = RotationSupervisor.SweepStaleTuningCarry(folder, pid => pid == 222);
+            Assert.Equal(2, removed);   // the gone supervisor's file and its half-written temp
+            Assert.False(File.Exists(gone));
+            Assert.False(File.Exists(temp));
+            Assert.True(File.Exists(live));
+            Assert.True(File.Exists(stranger));
+            Assert.Equal(0, RotationSupervisor.SweepStaleTuningCarry(Path.Combine(folder, "missing")));   // no folder: nothing to do
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void A_server_with_the_old_tuning_switch_gives_it_to_the_bots_it_starts()
+    {
+        var info = new System.Diagnostics.ProcessStartInfo("bot.exe");
+        ProcessBotLauncher.ApplyRestoreEnvironment(info, oldTuning: true);
+        Assert.Equal("1", info.Environment["SM_OLD_TUNING"]);
+        var plain = new System.Diagnostics.ProcessStartInfo("bot.exe");
+        plain.Environment.Remove("SM_OLD_TUNING");
+        ProcessBotLauncher.ApplyRestoreEnvironment(plain, oldTuning: false);
+        Assert.False(plain.Environment.ContainsKey("SM_OLD_TUNING"));
+    }
+
+    [Fact]
     public void The_shipped_default_is_empty_and_changes_no_config()
     {
         Assert.Null(GameplayTuning.TuningDefaultError);

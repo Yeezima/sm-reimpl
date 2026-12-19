@@ -33,9 +33,18 @@ public interface IDevBotLauncher
 /// <paramref name="logFolder"/> (not the server's console). A bot also quits by itself a few seconds after its server is gone, so none outlives a server that exits. devtools-god-custommap: on a server
 /// that plays a map file, <paramref name="customMapFile"/> (its full path) is handed to each bot with <c>--custom-map</c>, so a bot loads exactly that file, not another with the same map name.
 /// </summary>
-public sealed class ProcessBotLauncher(string exe, string? projectPath, int port, string? content, string logFolder, string? customMapFile = null, bool oldBolterPerks = false, bool oldCameraRayShots = false, bool oldStimLifetime = false) : IDevBotLauncher
+public sealed class ProcessBotLauncher(string exe, string? projectPath, int port, string? content, string logFolder, string? customMapFile = null, bool oldBolterPerks = false, bool oldCameraRayShots = false, bool oldStimLifetime = false, bool oldTuning = false) : IDevBotLauncher
 {
     int _started;
+
+    /// <summary>
+    /// tuning-panel review R5: a bot of a server started with <c>--old-tuning</c> loads no promoted tuning default either (<c>SM_OLD_TUNING=1</c> in its environment), so its config hash matches the
+    /// server's; without the switch the bot inherits the server's own environment (where <c>SM_OLD_TUNING=1</c> already reaches it).
+    /// </summary>
+    public static void ApplyRestoreEnvironment(ProcessStartInfo info, bool oldTuning)
+    {
+        if (oldTuning) info.Environment["SM_OLD_TUNING"] = "1";
+    }
 
     public IDevBotProcess? Start(BotSlot slot, uint token, out string error)
     {
@@ -57,6 +66,7 @@ public sealed class ProcessBotLauncher(string exe, string? projectPath, int port
             WorkingDirectory = Path.GetDirectoryName(exe) ?? "",
         };
         foreach (var a in HostBots.ClientArguments(port, slot, content, projectPath, logPath + ".godot", oldBolterPerks, oldCameraRayShots, oldStimLifetime)) info.ArgumentList.Add(a);   // b4: the server's --old-bolter-perks reaches its bots; barrel-shots-1213: and --old-camera-ray-shots
+        ApplyRestoreEnvironment(info, oldTuning);   // tuning-panel review R5: the server's --old-tuning reaches its bots
         info.ArgumentList.Add("--dev-bot-token"); info.ArgumentList.Add(token.ToString(CultureInfo.InvariantCulture));   // the client's Hello nonce (NetworkView.Demo.cs)
         if (customMapFile is not null) { info.ArgumentList.Add("--custom-map"); info.ArgumentList.Add(customMapFile); }   // the server's own map file (Mapmaker, added content)
         try
