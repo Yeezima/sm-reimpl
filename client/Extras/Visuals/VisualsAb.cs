@@ -51,7 +51,7 @@ public static class VisualsViewport
 /// Test aid <c>--perf-ab visuals|haze</c> (with <c>--perf-probe</c>; visuals-overhaul-1213): the probe switches the enhanced look (or the haze alone) on
 /// and off every 5 s window, so both states meet the same scene. "Off" is today's look for every setting that costs GPU time: the environment's SSAO,
 /// SSIL, sky shader (V7), fog and smog values, the sun's cascades (V3), the camera's eye adaptation (V1), the froxel grid (V9), the viewport's V4-V6/V8,
-/// the haze, grain, vignette and rim light; its colour-grade values follow too. The map's region blender keeps updating the "on" environment only (the
+/// the haze, grain and vignette; its colour-grade values follow too. The map's region blender keeps updating the "on" environment only (the
 /// region colours of the "off" one stay at the map load's). The run starts in the off state (the probe's first window is labelled off).
 /// </summary>
 public static class VisualsAb
@@ -149,6 +149,6 @@ public static class VisualsAb
         };
         _set(Wanted);
         GD.Print($"perf ab visuals: the enhanced look against today's (SSAO {enhanced.SsaoR:0.##}/{today.SsaoR:0.##} m, SSIL {enhanced.SsilR:0.##}/{today.SsilR:0.##} m, eye adaptation {(attrsOn is not null ? "on" : "none")}, "
-                 + $"froxels {(finer ? "128x80" : "preset")}, clarity {(clarity ? "on" : "off")}, haze {(rig.Haze is not null ? "on" : "none")}, grain/vignette {(rig.Post is not null ? "on" : "none")}, rim {(rig.Rim is not null ? "on" : "none")})");
+                 + $"froxels {(finer ? "128x80" : "preset")}, clarity {(clarity ? "on" : "off")}, haze {(rig.Haze is not null ? "on" : "none")}, grain/vignette {(rig.Post is not null ? "on" : "none")})");
     }
 }

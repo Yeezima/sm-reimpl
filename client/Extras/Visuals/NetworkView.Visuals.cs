@@ -10,7 +10,7 @@ namespace SmClient;
 
 /// <summary>
 /// visuals-overhaul-1213: the enhanced look on a loaded map (client/Extras/Visuals). Before the map is drawn the style is resolved for this match
-/// (<see cref="ExtrasMapLooking"/>); after its lighting the viewport's V4-V6/V8 follow the style, and the far haze, grain and vignette and the rim light
+/// (<see cref="ExtrasMapLooking"/>); after its lighting the viewport's V4-V6/V8 follow the style, and the far haze, grain and vignette
 /// are built (<see cref="VisualsRig"/>). Test aids: <c>--visuals-scale3d &lt;f&gt;</c> renders the 3D picture at f times the window (1.333 on the
 /// hidden desktop's 1924x1061 window is about a 1440p pixel count); <c>--perf-ab visuals</c> and <c>--perf-ab haze</c> (with <c>--perf-probe</c>)
 /// switch the whole enhanced look, or the haze alone, every 5 s window.

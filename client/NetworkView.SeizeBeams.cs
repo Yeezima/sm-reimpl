@@ -38,6 +38,9 @@ public partial class NetworkView
     /// <summary><c>--old-point-red</c> (restore switch, classic-ui-1210 M5f): the enemy-held point's red shaft at the data's colour again (dimmer than the gold one).</summary>
     public static readonly bool OldPointRed = OS.GetCmdlineUserArgs().Contains("--old-point-red");
 
+    /// <summary><c>--old-point-shaft</c> (restore switch, fog-glow-1218 T3): on Mapmaker maps the point effect at the cylinder's centre and its shaft at the data's length again.</summary>
+    public static readonly bool OldPointShaft = OS.GetCmdlineUserArgs().Contains("--old-point-shaft");
+
     /// <summary>The wait before a failed beam start is tried again (ours).</summary>
     const double BeamRetrySeconds = 5.0;
 
@@ -66,13 +69,15 @@ public partial class NetworkView
         var pts = opt.Points;
         var pair = opt.TeamPair;
         bool tintAll = opt.Colours != TeamColourSet.Original;
+        string? mapName = _client?.MapName;
+        bool shaftOnFloor = PointShaft.IsMapmakerMap(mapName) && !OldPointShaft;   // fog-glow-1218 T3: Mapmaker maps only (owner card 2026-12-19)
         for (int i = 0; i < _pointBeams.Count; i++)
         {
             var b = _pointBeams[i];
             var info = layout.Points[i];
             var rel = i < points!.Count ? points[i].Owner : Hud.Rel.None;
             string name = rel switch { Hud.Rel.Own => PointFxDefend, Hud.Rel.Enemy => PointFxCapture, _ => PointFxNeutral };
-            var origin = _gameSpace!.Transform * new Vector3(info.Center.X, info.Center.Y, info.Center.Z);
+            var origin = _gameSpace!.Transform * new Vector3(info.Center.X, info.Center.Y, PointShaft.Base(info.Center.Z, info.HalfHeight, shaftOnFloor));
             bool moved = b.Name != name || b.Origin.DistanceSquaredTo(origin) > 0.01f;
             if (b.Effect is null || b.Effect.Dead || moved)
             {
@@ -94,6 +99,7 @@ public partial class NetworkView
             float width = pts.BeamWidth, height = pts.BeamHeight;
             fx.Scale = PointFxScale * width;
             fx.BeamScale = height / MathF.Max(0.05f, width);
+            fx.ColumnSpan = PointShaft.SpanFor(mapName, info.Center.Z, info.HalfHeight, height, OldPointShaft);   // fog-glow-1218 T3: floor to icon on Mapmaker maps; null elsewhere
             fx.Opacity = pts.BeamIntensity / PointHudSettings.Default.BeamIntensity;   // 80 % (the default) is the effect's own strength
             fx.OpacityOnce = true;
             var slot = rel == Hud.Rel.Own ? PointSlot.HeldOurs : rel == Hud.Rel.Enemy ? PointSlot.HeldEnemy : PointSlot.None;

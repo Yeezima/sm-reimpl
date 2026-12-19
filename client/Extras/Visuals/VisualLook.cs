@@ -43,9 +43,6 @@ public static class VisualLook
         ("haze.shell", 1f), ("haze.shellh", 2.5f), ("haze.shellmax", 0.38f), ("haze.s0", 20f), ("haze.s1", 110f), ("haze.horizon", 0.35f),
         ("haze.player", 1.3f));   // the radius (m) of the capsule round each player that the haze never touches
 
-    /// <summary>Subtle team-neutral rim light on characters (owner's extras pick 2026-12-13): additive fresnel, white, strength and exponent.</summary>
-    public static readonly IReadOnlyDictionary<string, float> RimLight = Keys(("rim.amount", 0.18f), ("rim.power", 3f));
-
     /// <summary>Light film grain (owner's extras pick 2026-12-13): a multiplicative noise of +-<c>grain.amount</c> per pixel, new every frame.</summary>
     public static readonly IReadOnlyDictionary<string, float> FilmGrain = Keys(("grain.amount", 0.035f));
 
@@ -61,7 +58,6 @@ public static class VisualLook
         Add(VisualPart.Atmosphere, Atmosphere);
         Add(VisualPart.ContactShadows, ContactShadows);
         Add(VisualPart.DistanceHaze, DistanceHaze);
-        Add(VisualPart.RimLight, RimLight);
         Add(VisualPart.FilmGrain, FilmGrain);
         Add(VisualPart.Vignette, Vignette);
         return d;

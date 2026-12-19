@@ -170,7 +170,7 @@ public partial class NetworkView
     /// <summary>Hook for added content (visuals-overhaul-1213): on the main thread before the map is drawn and lit; the enhanced look resolves its style for this match (client/Extras/Visuals).</summary>
     partial void ExtrasMapLooking(string name);
 
-    /// <summary>Hook for added content (visuals-overhaul-1213): after the map's look, lighting and V1-V9 are applied; the far haze, rim light, grain and vignette (client/Extras/Visuals).</summary>
+    /// <summary>Hook for added content (visuals-overhaul-1213): after the map's look, lighting and V1-V9 are applied; the far haze, grain and vignette (client/Extras/Visuals; the rim light was removed in fog-glow-1218).</summary>
     partial void ExtrasMapLooked(string name, MapContent map, SmSim.CollisionWorld world, MapScene? scene);
 
     /// <summary>
@@ -293,7 +293,7 @@ public partial class NetworkView
             : $"map {name}: collision geometry only, placeholder grey (visuals failed: {visualsError})";
         GD.Print($"{_mapNote}; collision {collisionMs} ms, total {watch.ElapsedMilliseconds} ms");
         if (VisualOverhaul.ApplyWorld(_camera, _environment) is { } overhaulNote) GD.Print(overhaulNote);   // visual-overhaul proposal (--visual-overhaul on; default off)
-        ExtrasMapLooked(name, map, world, s.Scene);   // EXTRAS-HOOK (visuals-overhaul-1213): the far haze, rim light, grain and vignette of the enhanced look (client/Extras/Visuals)
+        ExtrasMapLooked(name, map, world, s.Scene);   // EXTRAS-HOOK (visuals-overhaul-1213): the far haze, grain and vignette of the enhanced look (client/Extras/Visuals)
         s.VisualsDoneMs = watch.ElapsedMilliseconds;
         return null;
     }

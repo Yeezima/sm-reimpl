@@ -24,11 +24,10 @@ public sealed class VisualSettingsTests : IDisposable
     }
 
     [Fact]
-    public void No_file_reads_as_default_with_rim_on_and_grain_and_vignette_off_and_writes_nothing()
+    public void No_file_reads_as_default_with_grain_and_vignette_off_and_writes_nothing()
     {
         Assert.Equal(VisualStyleOption.Default, VisualSettings.Style);
         Assert.Equal(VisualToggles.Defaults, VisualSettings.Toggles);
-        Assert.True(VisualSettings.Get(VisualPart.RimLight));
         Assert.False(VisualSettings.Get(VisualPart.FilmGrain));
         Assert.False(VisualSettings.Get(VisualPart.Vignette));
         foreach (var part in Enum.GetValues<VisualPart>()) if (part is not (VisualPart.FilmGrain or VisualPart.Vignette)) Assert.True(VisualSettings.Get(part), part.ToString());
@@ -53,8 +52,24 @@ public sealed class VisualSettingsTests : IDisposable
         File.WriteAllText(FilePath, """{"Style":"enhanced","Off":["haze","a-part-of-a-newer-build"]}""");
         Assert.Equal(VisualStyleOption.Enhanced, VisualSettings.Style);
         Assert.False(VisualSettings.Get(VisualPart.DistanceHaze));
-        Assert.True(VisualSettings.Get(VisualPart.RimLight));
+        Assert.True(VisualSettings.Get(VisualPart.SmogSky));
         Assert.False(VisualSettings.Get(VisualPart.FilmGrain));
+    }
+
+    [Theory]
+    [InlineData("""{"Style":"enhanced","Off":["grain","vignette"],"On":["grade","atmosphere","contact-shadows","sharp-shadows","eye-adaptation","clarity","smog-sky","haze","rim"]}""")]
+    [InlineData("""{"Style":"enhanced","Off":["rim","grain","vignette"],"On":["grade","atmosphere","contact-shadows","sharp-shadows","eye-adaptation","clarity","smog-sky","haze"]}""")]
+    public void A_file_saved_with_the_retired_rim_word_still_reads(string text)
+    {
+        // fog-glow-1218 T2: files written before the rim light was removed list "rim" in On or Off; the word is ignored and the rest reads as saved.
+        File.WriteAllText(FilePath, text);
+        VisualSettings.Reset();
+        Assert.Equal(VisualStyleOption.Enhanced, VisualSettings.Style);
+        Assert.Equal(VisualToggles.Defaults, VisualSettings.Toggles);
+        VisualSettings.Style = VisualStyleOption.Classic;   // the next save drops the retired word
+        VisualSettings.Reset();
+        Assert.DoesNotContain("rim", File.ReadAllText(FilePath));
+        Assert.Equal(VisualStyleOption.Classic, VisualSettings.Style);
     }
 
     [Fact]
@@ -69,8 +84,8 @@ public sealed class VisualSettingsTests : IDisposable
     [Fact]
     public void A_part_in_both_lists_stays_off()
     {
-        File.WriteAllText(FilePath, """{"Style":"default","Off":[" rim "],"On":["RIM","grain"]}""");
-        Assert.False(VisualSettings.Get(VisualPart.RimLight));
+        File.WriteAllText(FilePath, """{"Style":"default","Off":[" haze "],"On":["HAZE","grain"]}""");
+        Assert.False(VisualSettings.Get(VisualPart.DistanceHaze));
         Assert.True(VisualSettings.Get(VisualPart.FilmGrain));
     }
 

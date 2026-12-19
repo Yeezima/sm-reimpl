@@ -20,7 +20,7 @@ public class EquipmentUiTests(ITestOutputHelper output)
         Assert.Equal(AddedEquipmentRules.Names, AddedEquipmentCatalog.Items.Select(i => i.Name));
         Assert.Equal(["Smoke Grenades", "Stealth Field", "Overshield"], AddedEquipmentCatalog.Items.Select(i => i.DisplayName));
         Assert.All(AddedEquipmentCatalog.Items, i => Assert.Equal(("equipment", true, 1), (i.Slot, i.Simulated, i.Level)));
-        Assert.Contains("9 metres across", AddedEquipmentCatalog.Items[0].Description);
+        Assert.Contains("12 metres across", AddedEquipmentCatalog.Items[0].Description);   // fog-glow-1218 T6: 11.7 m rounds to 12
         Assert.Contains("after 14 seconds", AddedEquipmentCatalog.Items[0].Description);
         Assert.Contains("for 8 seconds", AddedEquipmentCatalog.Items[1].Description);
         Assert.Contains("Recharges in 30 seconds", AddedEquipmentCatalog.Items[1].Description);
