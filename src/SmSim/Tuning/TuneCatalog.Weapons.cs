@@ -184,14 +184,14 @@ public sealed partial class TuneCatalog
         yield return R(0, "time", "reached after", "s held", 0f, 60f, TuneTiming.NextAction, w => Stage(w, k)?.MinTime, (w, v) => WithStage(w, k, x => x with { MinTime = v }));
         yield return R(1, "heat_rate", "heat while charging", "heat/s", 0f, 10000f, TuneTiming.Live, w => Stage(w, k)?.HeatPerSecond, (w, v) => WithStage(w, k, x => x with { HeatPerSecond = v }));
         yield return R(2, "move_speed", "move speed while charging", "x", 0f, 10f, TuneTiming.Live, w => Stage(w, k)?.MoveSpeedMultiplier, (w, v) => WithStage(w, k, x => x with { MoveSpeedMultiplier = v }));
-        yield return R(3, "damage", "shot damage", "health points", 0f, 10000f, TuneTiming.Live, w => Stage(w, k)?.Shot?.Damage?.Damage,
+        yield return R(3, "damage", "shot damage", "health points", 0f, 10000f, TuneTiming.NextAction, w => Stage(w, k)?.Shot?.Damage?.Damage,
             (w, v) => WithShot(w, k, x => x with { Damage = x.Damage! with { Damage = v } }));
-        yield return R(4, "armour_damage", "shot armour damage", "armour points", 0f, 10000f, TuneTiming.Live, w => Stage(w, k)?.Shot?.Damage?.ShieldDamage,
+        yield return R(4, "armour_damage", "shot armour damage", "armour points", 0f, 10000f, TuneTiming.NextAction, w => Stage(w, k)?.Shot?.Damage?.ShieldDamage,
             (w, v) => WithShot(w, k, x => x with { Damage = x.Damage! with { ShieldDamage = v } }));
-        yield return R(5, "range", "shot range", "m", 0f, 10000f, TuneTiming.Live, w => Stage(w, k)?.Shot?.MaxRange, (w, v) => WithShot(w, k, x => x with { MaxRange = v }));
-        yield return R(6, "cooldown", "time after the shot", "s", 0f, 60f, TuneTiming.Live, w => Stage(w, k)?.Shot?.ShotCooldown, (w, v) => WithShot(w, k, x => x with { ShotCooldown = v }));
-        yield return R(7, "ammo", "rounds per shot", "rounds", 0f, 65535f, TuneTiming.Live, w => Stage(w, k)?.Shot?.AmmoCost, (w, v) => WithShot(w, k, x => x with { AmmoCost = (int)v })) with { Whole = true };
-        yield return R(8, "heat", "heat per shot", "heat", 0f, 10000f, TuneTiming.Live, w => Stage(w, k)?.Shot?.HeatPerShot, (w, v) => WithShot(w, k, x => x with { HeatPerShot = v }));
+        yield return R(5, "range", "shot range", "m", 0f, 10000f, TuneTiming.NextAction, w => Stage(w, k)?.Shot?.MaxRange, (w, v) => WithShot(w, k, x => x with { MaxRange = v }));
+        yield return R(6, "cooldown", "time after the shot", "s", 0f, 60f, TuneTiming.NextAction, w => Stage(w, k)?.Shot?.ShotCooldown, (w, v) => WithShot(w, k, x => x with { ShotCooldown = v }));
+        yield return R(7, "ammo", "rounds per shot", "rounds", 0f, 65535f, TuneTiming.NextAction, w => Stage(w, k)?.Shot?.AmmoCost, (w, v) => WithShot(w, k, x => x with { AmmoCost = (int)v })) with { Whole = true };
+        yield return R(8, "heat", "heat per shot", "heat", 0f, 10000f, TuneTiming.NextAction, w => Stage(w, k)?.Shot?.HeatPerShot, (w, v) => WithShot(w, k, x => x with { HeatPerShot = v }));
         yield return R(9, "fire_delay", "delay to the shot", "s", 0f, 10f, TuneTiming.NextAction, w => Stage(w, k)?.Shot?.FireDelay, (w, v) => WithShot(w, k, x => x with { FireDelay = v }));
         yield return R(10, "projectile_speed", "projectile speed", "m/s", 0f, 10000f, TuneTiming.NextAction, w => Stage(w, k)?.Shot?.Projectile?.Speed,
             (w, v) => WithShot(w, k, x => x with { Projectile = x.Projectile! with { Speed = v } })) with { Note = "from the next shot: a projectile in flight keeps the values it was fired with" };
@@ -327,8 +327,16 @@ public sealed partial class TuneCatalog
         // brace and vent (ids 370..379)
         yield return Weapon(370, "brace_cooldown", "Braced: time between shots", "s", 0f, 60f, TuneTiming.Live, w => w.Brace?.ShotCooldown, (w, v) => WithBrace(w, b => b with { ShotCooldown = v }));
         yield return Weapon(371, "brace_heat", "Braced: heat per shot", "heat", 0f, 10000f, TuneTiming.Live, w => w.Brace?.HeatPerShot, (w, v) => WithBrace(w, b => b with { HeatPerShot = v }));
-        yield return Weapon(372, "brace_enter", "Braced: time to brace", "s", 0f, 10f, TuneTiming.NextAction, w => w.Brace?.EnterTime, (w, v) => WithBrace(w, b => b with { EnterTime = v }));
-        yield return Weapon(373, "brace_exit", "Braced: time to leave", "s", 0f, 10f, TuneTiming.NextAction, w => w.Brace?.ExitTime, (w, v) => WithBrace(w, b => b with { ExitTime = v }));
+        yield return Weapon(372, "brace_enter", "Braced: time to brace", "s", 0f, 10f, TuneTiming.NextAction, w => w.Brace?.EnterTime, (w, v) => WithBrace(w, b => b with { EnterTime = v })) with
+        {
+            Relation = OnWeapon((w, c) => w.Brace is not { } b || Brace.TicksFor(b.EnterTime, c.TickSeconds) <= Brace.MaxTicks),
+            RelationNote = $"at most {Brace.MaxTicks} ticks (the own record's brace field)",
+        };
+        yield return Weapon(373, "brace_exit", "Braced: time to leave", "s", 0f, 10f, TuneTiming.NextAction, w => w.Brace?.ExitTime, (w, v) => WithBrace(w, b => b with { ExitTime = v })) with
+        {
+            Relation = OnWeapon((w, c) => w.Brace is not { } b || Brace.TicksFor(b.ExitTime, c.TickSeconds) <= Brace.MaxTicks),
+            RelationNote = $"at most {Brace.MaxTicks} ticks (the own record's brace field)",
+        };
         yield return Weapon(375, "vent_overheat_multiplier", "Vent: overheat multiplier", "x", 0f, 100f, TuneTiming.Live, w => w.Vent?.OverheatMultiplier, (w, v) => w with { Vent = w.Vent! with { OverheatMultiplier = v } });
 
         // spread, the reduced set (hip ids 380..384, aimed 390..394)

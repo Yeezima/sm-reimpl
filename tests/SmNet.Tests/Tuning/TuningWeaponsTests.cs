@@ -270,6 +270,33 @@ public class TuningWeaponsTests
         Assert.Equal(TuneRefusal.UnknownTarget, Why(At("weapon/{target}/heat_per_shot", 0, 5f)));                       // the rifle has no heat
     }
 
+    [Fact]
+    public void Brace_times_and_blindness_are_capped_at_what_their_tick_counters_hold()
+    {
+        // review P1: a brace transition's ticks travel in 6 bits (Brace.MaxTicks 63: 2.1 s at 30 Hz), like the raise
+        TuneRefusal Why(TuneEntry e) => TuningApply.Resolve(Armoury, TuningSet.FromEntries([e])).Refused.Select(x => x.Reason).DefaultIfEmpty(TuneRefusal.None).First();
+        float tick = Armoury.TickSeconds;
+        foreach (var key in new[] { "weapon/{target}/brace_enter", "weapon/{target}/brace_exit" })
+        {
+            Assert.Equal(TuneRefusal.None, Why(At(key, 2, Brace.MaxTicks * tick)));
+            Assert.NotEqual(TuneRefusal.None, Why(At(key, 2, (Brace.MaxTicks + 1) * tick)));
+            Assert.NotEqual(TuneRefusal.None, Why(At(key, 2, 5f)));
+        }
+        // review P2: blindness is held in a byte of ticks (Reaction.MaxTicks 255: 8.5 s at 30 Hz); a longer value would be shown but not played
+        Assert.Equal(TuneRefusal.None, Why(At("thrown/{target}/splash_blindness", 1, Reaction.MaxTicks * tick)));
+        Assert.NotEqual(TuneRefusal.None, Why(At("thrown/{target}/splash_blindness", 1, (Reaction.MaxTicks + 1) * tick)));
+        Assert.NotEqual(TuneRefusal.None, Why(At("thrown/{target}/splash_blindness", 1, 20f)));
+    }
+
+    [Fact]
+    public void Charge_stage_shot_rows_apply_from_the_next_shot()
+    {
+        // review N8: a charged shot is fired at the release (a projectile one keeps its launch values), so its rows are Next action
+        foreach (var field in new[] { "damage", "armour_damage", "range", "cooldown", "ammo", "heat", "fire_delay", "projectile_speed", "splash_radius", "splash_damage" })
+            for (int k = 1; k <= TuneCatalog.ChargeStagesOffered; k++)
+                Assert.Equal(TuneTiming.NextAction, Row($"weapon/{{target}}/charge{k}_{field}").Timing);
+    }
+
     // ---- the SM1 data value ----
 
     [Fact]
