@@ -396,8 +396,10 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         int mp = n.IndexOf("_mp_", StringComparison.Ordinal);
         if (mp >= 0) n = n[(mp + 4)..];
         else foreach (var side in new[] { "csm_", "sm_" }) if (n.StartsWith(side, StringComparison.Ordinal)) { n = n[side.Length..]; break; }
+        bool pistol = n.StartsWith("pistol_", StringComparison.Ordinal);
         foreach (var category in new[] { "ranged_", "pistol_", "exotic_", "melee_", "eq_" }) if (n.StartsWith(category, StringComparison.Ordinal)) { n = n[category.Length..]; break; }
         if (n.EndsWith("_gold", StringComparison.Ordinal)) n = n[..^5];
+        if (pistol && !n.Contains("pistol", StringComparison.Ordinal)) n += " (pistol)";   // sm_mp_pistol_bolter beside sm_mp_ranged_bolter: two different "bolters"
         n = n.Replace('_', ' ').Trim();
         return n.Length == 0 ? wargear : char.ToUpperInvariant(n[0]) + n[1..];
     }

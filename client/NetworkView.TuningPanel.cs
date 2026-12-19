@@ -138,6 +138,14 @@ public partial class NetworkView
         GD.Print(line);
     }
 
+    /// <summary>M2: an item's label in the tuning panel: the HUD's own name for wargear outside the multiplayer naming (the Ork's shoota, slugga, choppa, stikkbomb; the heavy classes' kick), else the model's.</summary>
+    static string TuneItemLabel(string wargear)
+    {
+        if (wargear.Contains("_mp_", StringComparison.OrdinalIgnoreCase) && !wargear.EndsWith("_core_abil_heavy_evade", StringComparison.OrdinalIgnoreCase)) return TuningPanelModel.DefaultLabel(wargear);
+        string hud = SmBots.BotLabels.Weapon(wargear);
+        return hud.Length == 0 ? wargear : char.ToUpperInvariant(hud[0]) + hud[1..];
+    }
+
     string? TuningBlocked()
     {
         if (_client?.Dev is null) return NeedsDevTools;
@@ -148,7 +156,7 @@ public partial class NetworkView
     void EnsureTuningPanel()
     {
         if (_tuningPanel is not null || _client is null) return;
-        AddChild(_tuningPanel = new TuningPanel(TuneLinkNow, TuneFilesNow(), () => { _tools.PressEscape(); ApplyTools(); }));
+        AddChild(_tuningPanel = new TuningPanel(TuneLinkNow, TuneFilesNow(), () => { _tools.PressEscape(); ApplyTools(); }, TuneItemLabel));
     }
 
     /// <summary>The frame part: the panel's redraw while open, the TUNED badge, and <c>--tuning-panel</c>.</summary>
@@ -216,6 +224,9 @@ public partial class NetworkView
         Shot("equipment");
         _tuningPanel.Press("item:1"); await Wait(0.5);
         Shot("equipment-2");
+        _tuningPanel.Press("tab:Weapons"); await Wait(0.3);
+        int bolter = _tuningPanel.Model.ItemList(link.TuneBaseline).ToList().FindIndex(i => i.Name.Contains("ranged_bolter", StringComparison.OrdinalIgnoreCase));
+        if (bolter >= 0) { _tuningPanel.Press("item:" + bolter); await Wait(0.5); GD.Print($"TUNING proof bolter rows: {Rows()}"); Shot("bolter"); }
         audit = SmClient.FrontEnd.UiSelfTest.AuditText(_tuningPanel);
         GD.Print($"TUNING proof text audit equipment: {audit.Count} finding(s){(audit.Count > 0 ? ": " + string.Join(" | ", audit.Take(12)) : "")}");
         link.SendTuneResetAll();
