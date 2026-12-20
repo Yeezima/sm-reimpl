@@ -60,14 +60,14 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
         config = PickupTuning.Apply(config, gameDir, marine, chaos, notes, placeholders);   // fidelity gap 1: the deaths' drops
         config = WithHitVolumes(config, gameDir, notes, placeholders);
         config = MeleeLockTuning.Apply(config, gameDir, notes);   // feel/melee-lock: the global directional targeting values
-        if (ownerFeel) config = MovementScale.Apply(config, MovementScale.OwnerFactor) with { InputBufferWindow = OwnerInputBuffer };   // feel/buffer-speed
+        var unscaled = config; if (ownerFeel) config = MovementScale.Apply(config, MovementScale.OwnerFactor) with { InputBufferWindow = OwnerInputBuffer };   // feel/buffer-speed (tuning-panel M3c: the speeds before it, the SM1 marker)
         if (ownerFeel)   // feel/locks-sprint-stop: shorter move, jump and evade gates (an estimate) and the sprint stop over the stop clip's BRANCH_Sprint_Finished
             config = config with { ActionLockScale = OwnerLockScale, SprintStopTime = classes?.SprintStop?.FinishedAt ?? SprintStopTuning.FallbackTime };
         if (ownerFeel)   // feel/melee-charge-2: longer melee lunges and a faster weapon switch (both estimates, owner's requests)
             config = config with { MeleeLungeScale = OwnerLungeScale, WeaponSwitchTime = config.WeaponSwitchTime * OwnerSwitchScale };
         if (ownerFeel)   // sim/lock-reach (owner, 2026-11-06): the lock-on's lunge 30 % shorter (an estimate, owner's request)
             config = config with { MeleeLock = config.MeleeLock with { LungeReach = OwnerLockLungeReach, StepFront = OldInstantStep ? 0f : OwnerInstantStep } };
-        var dataValues = (classes?.OwnerData ?? TuneDataValues.None).WithThrow(ownerFeel ? config.ThrowRelease : null, ownerFeel ? config.ThrowDuration : null);   // tuning-panel M2: the SM1 data marker
+        var dataValues = (classes?.OwnerData ?? TuneDataValues.None).WithThrow(ownerFeel ? config.ThrowRelease : null, ownerFeel ? config.ThrowDuration : null).WithMovement(ownerFeel ? unscaled : null, config);   // tuning-panel M2/M3c: the SM1 data marker
         if (ownerFeel)   // feel/grenades-quickdraw (the owner, 2026-11-06): the quickdraw switch and the quicker throw that frees the player at the release (estimates)
             config = config with
             {
