@@ -114,4 +114,37 @@ public readonly record struct SoundLoudness(float GainDb, float RangeScale, floa
         }
         return mix with { VolumeDb = mix.VolumeDb + lift + GainDb };
     }
+
+    // ---- audio-1220 W2: Classic PvP's measured loudness pass and the data's bus actions (owner 2026-12-20 cards "Measured loudness pass (Recommended)"; ours) ----
+
+    /// <summary>
+    /// Classic PvP's make-up gain on every voice (dB, ours, audio-1220): the data's master bus takes 7 dB off every voice and the loudness rule's <see cref="DefaultGainDb"/> gives back 9 under its
+    /// distance floor, a recorded 2-minute bot fight on the base (mp_tdm_01) already measured -15.9 LUFS integrated with a true peak of 0.0 dBFS, so the make-up is 0 (a hook, provisional) until the
+    /// measurement decides; it would sit ahead of the sound bus's hard limiter. Faithful and Extended alike; Musou Mode, Warfront and the menus none; <c>--old-classic-loudness</c> none.
+    /// </summary>
+    public const float ClassicMakeUpDb = 0f;
+
+    /// <summary>The share of a data bus Set action's volume or low-pass value Classic PvP applies (ours, audio-1220: half as deep; a grenade's deafening low-pass of 60 to 80 units became 30 to 40).</summary>
+    public const float ClassicBusDepth = 0.5f;
+
+    /// <summary>
+    /// Seconds a data bus Set action may hold in Classic PvP after its own delay and fade before it is reset (ours, audio-1220): the data resets most of them from a later event, and one whose reset
+    /// never comes (or comes late) no longer leaves the whole mix muffled or ducked until the next life.
+    /// </summary>
+    public const float ClassicBusHoldSeconds = 1.5f;
+
+    /// <summary>The fade (seconds) of the reset <see cref="ClassicBusActions"/> adds after <see cref="ClassicBusHoldSeconds"/>.</summary>
+    public const float ClassicBusReleaseSeconds = 0.5f;
+
+    /// <summary>
+    /// What a data bus Set/Reset action becomes in Classic PvP (audio-1220 W2): a Set's volume or low-pass value at <see cref="ClassicBusDepth"/> of the data's (pitch and mute as they are), followed
+    /// by a Reset of the same property and target <see cref="ClassicBusHoldSeconds"/> after it has faded in (over <see cref="ClassicBusReleaseSeconds"/>); a Reset as it is. Only bus targets are passed here.
+    /// </summary>
+    public static IEnumerable<SoundPropertyAction> ClassicBusActions(SoundPropertyAction a)
+    {
+        if (a.Reset) { yield return a; yield break; }
+        float value = a.Property is SoundProperty.Volume or SoundProperty.Lpf ? a.Value * ClassicBusDepth : a.Value;
+        yield return a with { Value = value };
+        yield return a with { Reset = true, Value = 0f, Delay = a.Delay + a.Fade + ClassicBusHoldSeconds, Fade = ClassicBusReleaseSeconds };
+    }
 }
