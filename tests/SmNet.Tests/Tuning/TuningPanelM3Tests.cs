@@ -141,6 +141,16 @@ public class TuningPanelM3Tests
     }
 
     [Fact]
+    public void A_blueprint_upgrade_item_is_listed_under_its_perks_name()
+    {
+        var rows = TuneCatalog.Of(1, [ListRow(900, "upgrade", "taken_melee", "Melee damage taken", TuneTab.Perks, ["up_a", "up_unknown"], 1f)]);
+        var m = new TuningPanelModel(rows) { Tab = TuneTab.Perks, TunablePerks = (_, _) => [] };
+        var items = m.ItemList(C);
+        Assert.Equal([Perks.NameOf(C.Perks[1]), TuningPanelModel.DefaultLabel("up_unknown")], items.Select(i => i.Label));
+        Assert.Equal(Perks.NameOf(C.Perks[1]).ToUpperInvariant(), m.ItemHeading(items[0], C));
+    }
+
+    [Fact]
     public void Search_finds_perk_copies_and_names_the_perks_tab()
     {
         var m = PerksModel(MeleeCatalog());
