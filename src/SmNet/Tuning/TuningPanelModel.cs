@@ -694,7 +694,7 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
                 bool split = _unlinked.Any(k => k.Tab == Tab && k.List == list && k.Stem == TuneTwins.Stem(names[t]));
                 if (t != primary && !split) continue;
                 var twins = family.Where(i => i != t).ToArray();
-                items.Add(new TuneItem(t, names[t], t == primary && !split ? ItemLabel(names[t]) : TwinLabel(names[t]), twins) { List = list });
+                items.Add(new TuneItem(t, names[t], PerkLabel(names[t], baseline) ?? (t == primary && !split ? ItemLabel(names[t]) : TwinLabel(names[t])), twins) { List = list });
             }
         }
         if (Tab == TuneTab.Perks)
@@ -703,6 +703,14 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
                     items.Add(new TuneItem(perk, baseline.Perks[perk].Name, Perks.NameOf(baseline.Perks[perk]), []) { List = PerkList });
         if (items.Count > 0 && Catalog.InTab(Tab).Any(r => !r.IsList && Visible(r, baseline))) items.Add(new TuneItem(GeneralItem, "", "All " + TabName(Tab).ToLowerInvariant(), []));
         return items;
+    }
+
+    /// <summary>A target that is a perk's upgrade string (M3b's blueprint-upgrade list: <c>mp_perk_iron_halo</c>) under the perk's English name ("Iron Halo"); null for any other name.</summary>
+    static string? PerkLabel(string name, SimConfig baseline)
+    {
+        foreach (var perk in baseline.Perks)
+            if (perk.UpgradeString is { } up && string.Equals(up, name, StringComparison.OrdinalIgnoreCase)) return Perks.NameOf(perk);
+        return null;
     }
 
     IReadOnlyList<string> NamesOf(TuneItem item, SimConfig baseline) =>
@@ -726,7 +734,7 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         if (item.Target == GeneralItem || item.List == PerkList) return (item.Label.ToUpperInvariant(), "");
         string side = IsChaos(item.Name) ? "Chaos" : "Loyalist";
         if (IsRelic(item.Name)) side += " relic";
-        string head = ItemLabel(item.Name).ToUpperInvariant();
+        string head = (PerkLabel(item.Name, baseline) ?? ItemLabel(item.Name)).ToUpperInvariant();
         if (item.Twins.Count == 0) return (head, "");
         var names = NamesOf(item, baseline);
         var labels = item.Twins.Select(i => names[i]).ToArray();
@@ -889,7 +897,7 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         TuneTab.BodyRegen => ["Every class without own body", BlankApplies],
         TuneTab.Scoring => ["Host rules: read-only here", BlankApplies],
         TuneTab.DamageRules => ["Rules for every hit", "Host rules: read-only here"],
-        TuneTab.Perks => ["Perk copies of each item", "Edit a copy alone", BlankApplies],
+        TuneTab.Perks => ["Perks and their item copies", BlankApplies],
         TuneTab.MeleeActions => ["Every class with that wargear", BlankApplies],
         TuneTab.Movement => ["Every class; packs by side", BlankApplies],
         TuneTab.Weapons or TuneTab.Equipment => ["Every class that carries it", BlankApplies],
