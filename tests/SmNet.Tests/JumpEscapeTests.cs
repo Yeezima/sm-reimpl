@@ -6,7 +6,7 @@ namespace SmNet.Tests;
 
 /// <summary>
 /// Owner's batch 2026-11-06 (late), stream A, protocol 62. (1) sim/jump-escape: the Assault / Raptor's Jump press ends any reaction, attack, throw, charge phase, landing lock or
-/// pound recovery at once, in every mode. (2) sim/hop-cancel-momentum: a hop cancelled by a melee press keeps no upward speed and carries <see cref="MeleeCancel.HopCarry"/> of its
+/// pound recovery at once, in every mode. (2) sim/hop-cancel-momentum: a hop cancelled by a melee press keeps no upward speed and carries <see cref="MeleeCancel.DefaultHopCarry"/> of its
 /// horizontal speed under the air swing. (3) sim/descent-recharge: in Classic PvP, with the data's fuel (100, costs 35 / 55, 10 per s), two full jumps fit back to back and a third
 /// follows shortly after. Synthetic specs (<see cref="MeleeCancelTests.Pack"/>: the install-shaped dash; <see cref="JumpPackTests.Pack"/>: the install's jump_info values).
 /// </summary>
@@ -146,7 +146,7 @@ public class JumpEscapeTests(ITestOutputHelper output)
         output.WriteLine($"cancel at z {z0:F2}; air ticks {air}; forward in the air {lastY - y0:F2} m");
         Assert.True(top <= z0 + 1e-4f, $"rose {top - z0:F3} m after the cancel");
         Assert.True(s.Grounded);
-        float carry = MeleeCancel.HopCarry * 16.37f;
+        float carry = MeleeCancel.DefaultHopCarry * 16.37f;
         Assert.True(lastY - y0 >= carry * air * (1f / 30f) * 0.9f, "the carried speed rides on in the air");
     }
 

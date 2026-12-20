@@ -643,7 +643,7 @@ public static class Combat
         bool spam = c.MeleeSpam;   // Musou Mode (hook; the owner 2026-11-12): light attacks have no cooldown or delay
         if (spam) meleeLock = 0f;
         // sim/hop-rules (protocol 72; the owner 2026-11-14: "keep the cooldown on light combo attack melee swings but make a hop reduce it"): the hop's start cuts the melee wait still running (HopTuning.HopLock).
-        if (c.HopRules && evade.Started && pack is not null && evadeSpec is { Dash: true }) meleeLock = HopTuning.HopLock(meleeLock);
+        if (c.HopRules && evade.Started && pack is not null && evadeSpec is { Dash: true }) meleeLock = HopTuning.HopLock(meleeLock, c);
         bool queuedHeavy = queued && s.MeleeQueuedHeavy;
         // sim/no-fire-while-sprinting (protocol 51; the owner 2026-11-01: "you should not be able to shoot while sprinting"): while the sprint is applied (Sprint held with
         // the stick forward, on the ground; not in aim mode, a jump-pack phase, an evade, a reaction, the charge, a brace, or a melee attack's movement lock) the trigger does
@@ -744,7 +744,7 @@ public static class Combat
             }
             // sim/stomp-release (the owner 2026-11-14: "allow a devastator/havoc player ... to be able to act after a stomp move (F) 1.2 seconds into the animation"): the in-place stomp ends 1.2 s into its clip
             // (after its hit); the attack is over in this tick, so a shot, aim, move, switch, reload, throw, melee press or charge of this very tick acts as from rest (the label below starts a swing).
-            if (c.StompRelease && StompTuning.Released(m, time, TimeEpsilon))
+            if (c.StompRelease && StompTuning.Released(m, time, TimeEpsilon, c))
             {
                 step = 0; time = 0f; queued = false; queuedHeavy = false; heavy = false; steps = lightSteps; motionStep = null; stompReleased = true;
                 goto stringReset;
@@ -1228,7 +1228,7 @@ public static class Combat
             float lunge = MeleeLock.LungeStep(attack, motionFrom, motionTo, heading, toTarget, c);
             meleeGlide = (heading, MeleeLock.Forward(heading) * (lunge / dt));
         }
-        // sim/hop-cancel-momentum (protocol 62; the owner 2026-11-06): an Assault / Raptor swing in the air outside a jump (after a hop cancelled by melee, MeleeCancel.HopCarry) moves
+        // sim/hop-cancel-momentum (protocol 62; the owner 2026-11-06): an Assault / Raptor swing in the air outside a jump (after a hop cancelled by melee, TuneMeleeConstants.HopCancelCarry) moves
         // horizontally: the carried speed in the state's velocity rides on until the ground, plus the swing's own step or lock-on lunge (as on the ground, while its motion runs);
         // gravity brings the body down from where it was (the cancel kept no upward speed).
         Vector2? airCarry = null;
