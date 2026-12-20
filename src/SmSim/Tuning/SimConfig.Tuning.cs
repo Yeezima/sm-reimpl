@@ -4,8 +4,8 @@ namespace SmSim;
 /// tuning-panel (architect notes section 3.1, "config-backed constants"): gameplay numbers that are C# <c>const</c>s today and become tunable move here as fields whose defaults are the
 /// old constants, and their readers read <see cref="SimConfig.Tunables"/> instead (a <c>const</c> is inlined into every assembly that reads it, so one left behind silently keeps the old
 /// value: each move comes with a grep gate). Hashed only when not equal to <see cref="Default"/>, so every existing config hash is unchanged.
-/// <para>M1 was the scaffold. M2 moves the lascannon's tap reload time (<see cref="LascannonTapReload"/>). M3 moves the constants of its tabs (kick push scale, stomp release, score per kill,
-/// spawn-time factors, ...), one writer per family.</para>
+/// <para>M1 was the scaffold. M2 moves the lascannon's tap reload time (<see cref="LascannonTapReload"/>). M3 moves the constants of its tabs (kick push scale, stomp release, spawn-time factors,
+/// ...), one record and one writer per family (<see cref="Melee"/>, <see cref="Movement"/>, <see cref="Scoring"/>).</para>
 /// </summary>
 public sealed record TuneConstants
 {
@@ -18,11 +18,26 @@ public sealed record TuneConstants
     /// </summary>
     public float LascannonTapReload { get; init; } = LascannonTapTuning.DefaultReloadTime;
 
-    /// <summary>Writes the fields for the config hash (only called when the record differs from <see cref="Default"/>). Each new field appends its value here.</summary>
+    /// <summary>tuning-panel M3: the Melee &amp; actions constants (<c>TuneConstants.Melee.cs</c>; owned by M3a).</summary>
+    public TuneMeleeConstants Melee { get; init; } = TuneMeleeConstants.Default;
+
+    /// <summary>tuning-panel M3: the Movement &amp; jump pack constants (<c>TuneConstants.Movement.cs</c>; owned by M3c).</summary>
+    public TuneMovementConstants Movement { get; init; } = TuneMovementConstants.Default;
+
+    /// <summary>tuning-panel M3: the Scoring &amp; pickups and Rapid Deployment constants (<c>TuneConstants.Scoring.cs</c>; owned by M3d).</summary>
+    public TuneScoringConstants Scoring { get; init; } = TuneScoringConstants.Default;
+
+    /// <summary>
+    /// Writes the fields for the config hash (only called when the record differs from <see cref="Default"/>). The M2 field first, as before; then, for each family that differs from its
+    /// default, its tag and its fields (a family at its default writes nothing, so a config that changes only the M2 field hashes as it did at M2).
+    /// </summary>
     internal void Write(BinaryWriter w)
     {
-        w.Write(1);   // the number of fields; a field added later raises the count and writes its value after the others
+        w.Write(1);   // the number of top-level fields (kept at M2's count: the families follow as tagged blocks)
         w.Write(LascannonTapReload);
+        if (!Melee.Equals(TuneMeleeConstants.Default)) { w.Write("melee"); Melee.Write(w); }
+        if (!Movement.Equals(TuneMovementConstants.Default)) { w.Write("movement"); Movement.Write(w); }
+        if (!Scoring.Equals(TuneScoringConstants.Default)) { w.Write("scoring"); Scoring.Write(w); }
     }
 }
 
