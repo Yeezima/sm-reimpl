@@ -106,4 +106,42 @@ public class Audio1220MixTests
         Assert.Equal(-0.3f, SoundLoudness.MasterCeilingDb(-0.3f, busDb: 0f, classicLoudness: false), 3);
         Assert.Equal(-2.0f, SoundLoudness.MasterCeilingDb(-2.0f, busDb: 0f, classicLoudness: true), 3);   // a lower ceiling already in force (the clip guard's) is kept
     }
+
+    // ---- review S3: the Classic bus shaping cuts the data's own recovery (pending the owner's card) ----
+
+    /// <summary>
+    /// The low-pass on <paramref name="bus"/> at time <paramref name="t"/> when the bus actions are applied the way <c>SoundSystem.Schedule</c> and its per-frame pass do: shaped through
+    /// <see cref="SoundLoudness.ClassicBusActions"/> or as the data has them, each at its delay, in time order, those due by <paramref name="t"/>.
+    /// </summary>
+    static float LpfAt(IEnumerable<SoundPropertyAction> data, bool shaping, uint bus, double t)
+    {
+        var mods = new SoundModifiers();
+        foreach (var a in data.SelectMany(a => shaping ? SoundLoudness.ClassicBusActions(a) : new[] { a }).Where(a => a.Delay <= t).OrderBy(a => a.Delay))
+            mods.Apply(a, emitter: 0, now: a.Delay);
+        return mods.Apply(SoundProperty.Lpf, bus, 0, 0f, t);
+    }
+
+    [Fact]
+    public void Classic_shaping_cuts_the_datas_3_s_recovery_to_half_a_second_and_the_rollback_keeps_it()
+    {
+        const uint bus = 0x0f736776;
+        var data = new[]
+        {
+            new SoundPropertyAction(SoundProperty.Lpf, bus, Reset: false, Value: 60f, Offset: false, Delay: 0f, Fade: 0.25f, EmitterScope: false),   // a grenade's deafening low-pass
+            new SoundPropertyAction(SoundProperty.Lpf, bus, Reset: true, Value: 0f, Offset: false, Delay: 1.5f, Fade: 3.0f, EmitterScope: false),     // the data's own recovery, 3 s
+        };
+        float Shaped(double t) => LpfAt(data, shaping: true, bus, t);
+        float Rollback(double t) => LpfAt(data, shaping: false, bus, t);   // --old-classic-loudness: the data's actions as they are
+
+        Assert.Equal(0.5f, SoundLoudness.ClassicBusReleaseSeconds);
+        Assert.Equal(30f, Shaped(1.0), 3);   // half as deep
+        double addedReset = 0.25 + SoundLoudness.ClassicBusHoldSeconds;   // the added Reset, after the Set's fade and the hold
+        Assert.True(Shaped(addedReset + 0.25) > 0f);
+        Assert.Equal(0f, Shaped(addedReset + SoundLoudness.ClassicBusReleaseSeconds), 3);   // recovered 0.5 s after the added Reset (the data's 3 s fade replaced)
+
+        Assert.Equal(60f, Rollback(1.0), 3);
+        Assert.True(Rollback(addedReset + SoundLoudness.ClassicBusReleaseSeconds) > 40f);   // still deep where the shaped mix has recovered
+        Assert.True(Rollback(1.5 + 2.9) > 0f);
+        Assert.Equal(0f, Rollback(1.5 + 3.0), 3);   // recovered only after the data's full 3 s
+    }
 }

@@ -481,3 +481,16 @@ The owner (2026-12-13): a LOW POLY toggle for everyone on either renderer, tier 
 | Test aids | `--low-poly on|off`, `--low-poly-parts mesh,flat,light,fx`, `--low-poly-debug`, `--viewer --low-poly-audit [all|maps] [--out file]` (docs/commands.md); the `low poly row` checks of `--ui-selftest` (`client/Extras/LowPoly/UiSelfTest.LowPoly.cs`). |
 | Cross-feature test-aid hook (lowpoly-shapes-1218 T1, lead 62's scope extension) | `ModelViewer.ExtrasTestAid` has one body, in `client/Extras/Musou/Ashfall/ModelViewer.Ashfall.cs`; its first branch calls `LowPolyAudit.TryStart` (`--low-poly-audit`), test-aid routing only. A build without the Low Poly files needs that call removed with them; a build without Musou's Ashfall files loses the audit's entry. Unlike the hook's other views the audit reads the install (the comment at the call in `ModelViewer.cs`, "they need no game install", predates it); it is started with `--viewer` so the front end stays shut. |
 | Tests | `tests/SmNet.Tests/Extras/LowPoly/` (`LowPolyRulesTests`, `LowPolyGeometryTests`, `LowPolyCacheTests`, `LowPolyShapeTests`); the setting in `VisualSettingsTests`, the enhanced look under it in `VisualStyleRulesTests`. |
+
+## 25. Shot audio, the bolt fly-by and the armour crack (`Extras/ShotAudio`; audio-1220 W1, 2026-12-20; no flag of its own)
+
+The owner's card (2026-12-20): a bolt fly-by and an armour crack, "Extended, from SM1 sounds". The original has neither, so both are added content, built at run time from the install's own events (pitch, filter, a second layer; no outside audio file). Client presentation only; spec "Added content: Shot audio", changes-from-original "Shot audio".
+
+| Piece | What |
+|---|---|
+| Gate | `ShotAudioRules.On`: Classic PvP with the Extended profile's blood flag (`Gore`), as the Extended armour crunch (section 16). Lead ruling (lead 65, 2026-12-20): no new `ContentExtras` flag, because a new bit would move the extended profile's config hash; no protocol change. Bends rule 2 of section 4 ("owns a flag") as that precedent did. Side effect of the shared gate: `--content gore` alone turns both sounds on, and an Extended-like list without `gore` turns them off. Never Faithful (`--content faithful` = `ContentExtras.None`), Musou Mode or Warfront. |
+| Hook (`// EXTRAS-HOOK`, pinned in `ExtrasBoundaryTests.Hooks`) | `NetworkView.ExtrasShotHeard(ShotView, int, bool)`, declared and called in `client/NetworkView.Sound.cs` (`SoundShot`, after the shot's own sounds), implemented once in `client/Extras/ShotAudio/NetworkView.ShotAudio.cs`, whose body returns at once outside the gate. |
+| Files | `src/SmContent/Extras/ShotAudio/ShotAudioRules.cs` (namespace `SmContent.Extras.ShotAudio`, engine-free: the gate, the fly-by and crack triggers, shapes and levels), `client/Extras/ShotAudio/NetworkView.ShotAudio.cs` (the posts, the `FLYBY` / `CRACK` lines of `--log-sound shotaudio`). |
+| Rollback switches | `--old-bolt-flyby` (no fly-by), `--old-armour-crack` (no crack), each client only (docs/commands.md). With added content off (`--content faithful`) neither plays. |
+| Core change without extras | None beyond the hook's declaration and call: without the `Extras/` folders the partial has no body and the shot sounds as before. |
+| Tests | `tests/SmNet.Tests/Extras/ShotAudio/ShotAudioRulesTests.cs`; the hook pin in `ExtrasBoundaryTests`. |

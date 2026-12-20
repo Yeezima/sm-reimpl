@@ -881,7 +881,7 @@ public partial class NetworkView
         string? wargear = SoundNameOf(spec.Name);
         bool stalker = !OldStalkerHitConfirm && StalkerHitConfirm.Is(wargear);
         if (ImpactSounds.VictimSmackEvent(stalker ? wargear : null, dataEvent) is not { Length: > 0 } smack) return;
-        using var call = HitCall(HitCallClass.Confirm, "victim smack", $"P{shot.Shooter}");
+        using var call = HitCall(HitCallClass.VictimSmack, "victim smack", $"P{shot.Shooter}");   // audio-1220 review S1: its own class, never a double of the own confirm on the same player
         int ownId = _client.PlayerId;
         var at = new SoundEmitter { Own = true, Follow = () => PlayerSoundPoint(ownId), Label = "victim smack", OneShot = true };
         at.Switches.Set(AudioCatalog.PlayerGroup, AudioCatalog.LocalPlayerValue);
