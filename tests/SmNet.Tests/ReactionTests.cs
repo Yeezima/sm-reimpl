@@ -609,8 +609,11 @@ public class ReactionTests(ITestOutputHelper output)
         Assert.Null(Protocol.Read(noTicks));                     // a distance without ticks
         var yawOnly = (byte[])own.Clone(); yawOnly[^31] = 0; yawOnly[^30] = 0;
         Assert.Null(Protocol.Read(yawOnly));                     // a yaw without a knockback
-        var outside = Protocol.Write(new Snapshot(9, 1, 1, [me with { Reaction = ReactionKind.None, ReactionTicks = 0 }], Self: 3));
-        Assert.Null(Protocol.Read(outside));                     // a knockback outside a reaction
+        // Melee overhaul M1 g2 (LightPush, 2026-12-21): a living player may carry a knockback outside a reaction (a light strike's push, added content only); a dead one may not.
+        var outside = me with { Reaction = ReactionKind.None, ReactionTicks = 0 };
+        Assert.Equal(outside, Assert.IsType<Snapshot>(Protocol.Read(Protocol.Write(new Snapshot(9, 1, 1, [outside], Self: 3)))).Players[0]);
+        var deadOutside = Protocol.Write(new Snapshot(9, 1, 1, [outside with { Alive = false }], Self: 3));
+        Assert.Null(Protocol.Read(deadOutside));                 // a knockback on a dead player outside a reaction
     }
 
     [Fact]

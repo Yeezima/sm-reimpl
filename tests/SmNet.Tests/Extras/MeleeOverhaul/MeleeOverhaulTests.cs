@@ -39,7 +39,7 @@ public class MeleeOverhaulTests(ITestOutputHelper output)
 
     static readonly WeaponSpec Pistol = new("pistol", WeaponSlot.Pistol, TriggerKind.SemiAuto, 20f, 0.2f, 10, 50, 1.3f, 100f, 100f, 100f, 1f, 2.5f, 1f, 0.5f, 0.5f);
 
-    const int Tactical = 0, StunHeavy = 1, StaggerHeavy = 2, Stomper = 3;
+    const int Tactical = 0, StunHeavy = 1, StaggerHeavy = 2, Stomper = 3, Hopper = 4, Charger = 5;
 
     static readonly IReadOnlyList<MeleeStep> Lights = [Light, Light, Light with { StringEnd = true }];
 
@@ -53,7 +53,10 @@ public class MeleeOverhaulTests(ITestOutputHelper output)
             new ClassLoadout("stun_heavy", 0, 0, Lights) { MeleeHeavy = [HeavyStep(Stun)], Side = Team.Chaos },
             new ClassLoadout("stagger_heavy", 0, 0, Lights) { MeleeHeavy = [HeavyStep(Stagger)], Side = Team.SpaceMarines },
             new ClassLoadout("stomper", 0, 0, [Light]) { MeleeHeavy = [HeavyStep(default, StompBlast)], Side = Team.SpaceMarines },
+            new ClassLoadout("hopper", -1, 0, Lights) { MeleeHeavy = [HeavyStep(Stun)], JumpPack = 0, Side = Team.Chaos },
+            new ClassLoadout("charger", 0, -1, Lights) { MeleeHeavy = [HeavyStep(Stun)], MeleeRush = RushTests.Spec, Side = Team.Chaos },
         ],
+        JumpPacks = [JumpPackTests.Pack],
         Reactions = Reaction.Placeholders,
         MeleeRange = 4f, MeleeConeDegrees = 60f, MeleeVerticalReach = 1.5f,
         HealthMax = 1000f, ShieldMax = 0f, HealthRegenDelay = 1e6f,
@@ -181,7 +184,7 @@ public class MeleeOverhaulTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_light_hit_pushes_its_target_about_three_quarters_of_a_metre_and_still_flinches_it()
+    public void A_light_hit_pushes_its_target_about_three_quarters_of_a_metre_and_only_flinches_it()
     {
         var faithful = Strike(Faithful, Tactical, InputButtons.Melee);
         Assert.Empty(faithful.Reactions);                      // sim/light-melee-flinch: no reaction, no push
@@ -193,11 +196,87 @@ public class MeleeOverhaulTests(ITestOutputHelper output)
 
         var overhaul = Strike(Overhaul, Tactical, InputButtons.Melee);
         Assert.Single(overhaul.Flinches);
-        var e = Assert.Single(overhaul.Reactions);
-        Assert.Equal((ReactionKind.Interrupt, 12), (e.Kind, e.PushDistance));   // 0.75 m in 1/16 m, carried by the light interrupt
+        Assert.Empty(overhaul.Reactions);                      // lead 65, 2026-12-21: the owner's 2026-11-01 rule stands: no interrupt, no stun, no stagger
         Assert.InRange(overhaul.Moved, 0.5f, 1f);
         Assert.Equal(0.75f, overhaul.Moved, 2);
         Assert.True(faithful.Flinches[0].Tick > overhaul.Flinches[0].Tick);  // and it lands sooner (the faster clock)
+        var none = Strike(Overhaul with { MeleeOverhaulTuning = MeleeOverhaulTuning.Default with { LightPush = 0f } }, Tactical, InputButtons.Melee);
+        Assert.Empty(none.Reactions);
+        Assert.Equal(0f, none.Moved, 4);                       // light_push 0: the flinch alone
+    }
+
+    /// <summary>
+    /// The victim (player 2, class <paramref name="victimClass"/>, its input <paramref name="victim"/> per tick) at <paramref name="at"/> while player 1 (Tactical at the origin, facing +Y)
+    /// presses the light attack at tick <paramref name="attackAt"/>: the victim's state after each tick and the tick index of the light hit's flinch (-1: none).
+    /// </summary>
+    static (List<PlayerState> States, int HitAt) LightHitOn(SimConfig c, int victimClass, Vector3 at, Func<int, PlayerInput> victim, int attackAt, int ticks = 40)
+    {
+        var w = new World(c, null, [new SpawnPoint(Vector3.Zero, 0f), new SpawnPoint(at, 0f)]);
+        w.Spawn(1, Tactical);
+        w.Spawn(2, victimClass);
+        var states = new List<PlayerState>();
+        int hitAt = -1;
+        for (int k = 0; k < ticks; k++)
+        {
+            int tick = k;
+            w.Step(id => id == 1 ? new PlayerInput((uint)tick, 0f, 0f, 0f, tick == attackAt ? InputButtons.Melee : InputButtons.None) : victim(tick) with { Tick = (uint)tick });
+            if (hitAt < 0 && w.LastFlinches.Any(f => f.Source == 1 && f.Target == 2)) hitAt = k;
+            Assert.DoesNotContain(w.LastReactions, r => r.Target == 2);   // a light hit starts no reaction
+            states.Add(w.Players[2]);
+        }
+        return (states, hitAt);
+    }
+
+    /// <summary>
+    /// A light hit on a victim in the middle of an action (lead 65's ruling, 2026-12-21): the action runs on exactly as it does with no push (light_push 0, the same clock), the victim is
+    /// pushed 0.5..1 m, and no reaction starts. <paramref name="action"/> is the action's state; <paramref name="running"/> holds at the hit tick.
+    /// </summary>
+    void LightHitKeepsAction(string what, int victimClass, Vector3 at, Func<int, PlayerInput> victim, int attackAt, Func<PlayerState, object> action, Func<PlayerState, bool> running)
+    {
+        var still = Overhaul with { MeleeOverhaulTuning = MeleeOverhaulTuning.Default with { LightPush = 0f } };
+        var pushed = LightHitOn(Overhaul, victimClass, at, victim, attackAt);
+        var control = LightHitOn(still, victimClass, at, victim, attackAt);
+        Assert.True(pushed.HitAt >= 0, $"{what}: the light strike never hit");
+        Assert.Equal(control.HitAt, pushed.HitAt);
+        Assert.True(running(pushed.States[pushed.HitAt]), $"{what}: the action was not running at the hit");
+        int end = Math.Min(pushed.States.Count - 1, pushed.HitAt + 10);
+        for (int k = 0; k <= end; k++)
+            Assert.True(Equals(action(control.States[k]), action(pushed.States[k])), $"{what}: tick {k}: {action(pushed.States[k])} with the push, {action(control.States[k])} without");
+        var a = pushed.States[end].Position;
+        var b = control.States[end].Position;
+        float moved = new Vector2(a.X - b.X, a.Y - b.Y).Length();
+        output.WriteLine($"{what}: hit at tick {pushed.HitAt}, pushed {moved:F3} m");
+        Assert.InRange(moved, 0.5f, 1f);
+    }
+
+    static PlayerInput Facing(float yaw, InputButtons buttons, float moveY = 0f) => new(0, 0f, moveY, yaw, buttons);
+
+    [Fact]
+    public void A_light_hit_on_a_victim_mid_combo_leaves_the_combo_running_and_pushes_it()
+    {
+        LightHitKeepsAction("combo", StunHeavy, new Vector3(0, 2, 0), t => Facing(MathF.PI, t is 0 or 9 or 18 ? InputButtons.Melee : InputButtons.None), 6,
+            s => (s.MeleeStep, s.MeleeTime, s.MeleeQueued), s => s.MeleeStep > 0);
+    }
+
+    [Fact]
+    public void A_light_hit_on_a_victim_mid_hop_leaves_the_jump_running_and_pushes_it()
+    {
+        LightHitKeepsAction("hop", Hopper, new Vector3(0, 2, 0), t => Facing(MathF.PI, t < 3 ? InputButtons.Jump : InputButtons.None), 2,
+            s => (s.Jump, s.JumpTicks, s.Position.Z, s.Velocity.Z), s => s.Jump is not JumpPhase.None);
+    }
+
+    [Fact]
+    public void A_light_hit_on_a_victim_mid_charge_leaves_the_charge_running_and_pushes_it()
+    {
+        LightHitKeepsAction("charge", Charger, new Vector3(0, 1.5f, 0), t => Facing(0f, t <= 2 ? InputButtons.Sprint | (t == 2 ? InputButtons.MeleeHeavy : InputButtons.None) : InputButtons.None, t <= 2 ? 1f : 0f), 0,
+            s => (s.Rush, s.RushTicks), s => s.Rush is not RushPhase.None);
+    }
+
+    [Fact]
+    public void A_light_hit_on_a_shooting_victim_leaves_it_shooting_and_pushes_it()
+    {
+        LightHitKeepsAction("shooting", StunHeavy, new Vector3(0, 2, 0), t => Facing(MathF.PI, t % 7 == 0 ? InputButtons.Fire : InputButtons.None), 0,
+            s => (s.Clip, s.Cooldown, s.ReadyTicks), s => s.Clip < 10);
     }
 
     [Fact]
@@ -236,7 +315,7 @@ public class MeleeOverhaulTests(ITestOutputHelper output)
         Assert.True(Push(MeleeHitClass.Finisher) > Push(MeleeHitClass.Heavy));
         Assert.True(Push(MeleeHitClass.Blast) > Push(MeleeHitClass.Finisher));
         Assert.Equal(Push(MeleeHitClass.Blast) * 0.5f, Push(MeleeHitClass.Blast, 0.5f), 4);   // a blast's push falls off with its intensity
-        Assert.Equal(ReactionKind.Interrupt, MeleeOverhaulRules.Push(t, MeleeHitClass.Light, 1f, default).Kind);
+        Assert.Equal(ReactionKind.None, MeleeOverhaulRules.Push(t, MeleeHitClass.Light, 1f, default).Kind);   // a light strike's push starts no reaction (the owner's 2026-11-01 rule)
         Assert.Equal(ReactionKind.Stagger, MeleeOverhaulRules.Push(t, MeleeHitClass.Heavy, 1f, Stagger with { Backward = 0f }).Kind);
         Assert.Equal(Stagger with { Backward = 9f }, MeleeOverhaulRules.Push(t, MeleeHitClass.Heavy, 1f, Stagger with { Backward = 9f }));   // the data's farther push untouched
         Assert.Equal(default, MeleeOverhaulRules.Push(t with { LightPush = 0f }, MeleeHitClass.Light, 1f, default));                       // 0: the light strike only flinches

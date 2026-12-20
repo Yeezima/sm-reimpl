@@ -1305,6 +1305,8 @@ public static class Combat
             s = s with { Position = glided.Position, Velocity = glided.Velocity, Yaw = glided.Yaw, Grounded = glided.Grounded };
             sprintStopping = slowed != Vector2.Zero;
         }
+        // Melee overhaul M1 g2 (LightPush): a light strike's push without a reaction moves the body on top of this tick's own motion; the action runs on (never in the faithful game).
+        if (!reacting && LightPush.Active(s)) s = LightPush.Move(s, c, world);
         if (wallHit) evading = false;   // a wall within the hit angle ends the evade (after this tick's motion)
         // Move fire (review IMP-1): a move that ended inside this tick's step (an evade into a wall, a charge held off a ledge or the aerial tackle landing) has no exit tick of its own, and a move
         // may end in the air (a dash stopped by a wall in its flight, an evade carried off a ledge), where no sprint pull runs. With the trigger still engaged after the tick and a weapon that could

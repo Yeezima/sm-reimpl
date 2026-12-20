@@ -48,7 +48,8 @@ public static class MeleeOverhaulRules
 
     /// <summary>
     /// The reaction of a melee hit of class <paramref name="hit"/> under the overhaul: <paramref name="entry"/> (the data's; none for a light strike) pushed at least the class's distance (a
-    /// blast's x <paramref name="intensity"/>) over at least the class's time; a hit without a reaction kind carries it in the light interrupt. An entry whose push is already as far is unchanged.
+    /// blast's x <paramref name="intensity"/>) over at least the class's time; a heavy hit without a reaction kind carries it in the light interrupt. A light strike's push keeps its kind none (lead 65,
+    /// 2026-12-21: the owner's 2026-11-01 rule stands): the world carries it during the flinch without a reaction (<see cref="LightPush"/>). An entry whose push is already as far is unchanged.
     /// </summary>
     public static ReactionEntry Push(MeleeOverhaulTuning t, MeleeHitClass hit, float intensity, ReactionEntry entry)
     {
@@ -64,7 +65,7 @@ public static class MeleeOverhaulRules
         if (!(distance > 0f) || entry.Backward >= distance) return entry;
         return entry with
         {
-            Kind = entry.Kind == ReactionKind.None ? ReactionKind.Interrupt : entry.Kind,
+            Kind = entry.Kind == ReactionKind.None && hit != MeleeHitClass.Light ? ReactionKind.Interrupt : entry.Kind,
             Backward = distance,
             Duration = MathF.Max(float.IsFinite(entry.Duration) ? entry.Duration : 0f, MathF.Max(time, 1e-3f)),
         };

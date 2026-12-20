@@ -66,7 +66,8 @@ public class MusouIsolationTests(ITestOutputHelper output)
     // sim/holstered-cooldown and sim/string-reset (protocol 62, stream B, 2026-11-07): each weapon keeping its own shot cooldown (the replay's states carry the holstered ones) moved both together (F6EC1813… before).
     // charge-melee-chain (protocol 70, 2026-11-12): a light press ends a charge at once and a melee start lifts the spacing; the script's melee and charges moved both together (7F4A657B... before; faithful and extended still equal).
     // sprint-ramp-1213 (protocol 100): the own record's sprint ramp byte (always 0 here: the fixtures have no ramp) moved both together; with that byte left out of the writer the replay still gave 8A5833FD... (checked 2026-12-13), so no state changed.
-    const string FaithfulReplay = "1D31ED52C53B2851EEC934255C9FEC4DAF0979103A588045D533D76BB9E4ABD3", ExtendedReplay = "4973A5E1F92ABBB6AB8B6E1730056888E4C859630898FD3D13CE1191990E3182";
+    // melee-1221 M1 g2: the extended replay's light hits push during the flinch without a reaction (the victim's action runs on): extended moved (4973A5E1... before, the M1 g1 value); faithful unchanged.
+    const string FaithfulReplay = "1D31ED52C53B2851EEC934255C9FEC4DAF0979103A588045D533D76BB9E4ABD3", ExtendedReplay = "A4DA2B3FDA1792261A27F5516FFEF2E367E805FDAF65C0C4FA45267B73ED0E3D";
     // melee-1221 M1 (2026-12-21): the melee overhaul (MeleeOverhaul, in extended: the 1.5x melee clock and a push on every melee hit) moved the extended replay alone (it was the faithful one, 1D31ED52...); the faithful replay is unchanged.
 
     [Fact]

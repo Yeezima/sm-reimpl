@@ -46,7 +46,8 @@ public class ClassicMatchPin(ITestOutputHelper output)
     // Recaptured 2026-12-05 with the owner's 12-05 cancel default (the fixture's presses during swings and charges now play by its cells); B6C5C2A9DBFC81A4... before.
     // None and All hash identically: the fixture has no weapon, class or rule that an extended flag changes (the Classic extras only add content that this fixture lacks).
     // sprint-ramp-1213 (protocol 100): moved by the own record's ramp byte only (with it left out of the writer the old 8ECCE16D... still held, checked 2026-12-13).
-    const string NoneReplay = "E214779316233A8A66805AB98F5E099B4501ED8D0DF0E963E21200D11945B8A7", AllReplay = "90554232BE3F70FD6E9A0A40F7C660BCCF910F76FD04AAB9B7B25396E5BB2636";
+    // melee-1221 M1 g2: light hits push during the flinch without a reaction (the victim's action runs on): All moved (90554232... before, the M1 g1 value).
+    const string NoneReplay = "E214779316233A8A66805AB98F5E099B4501ED8D0DF0E963E21200D11945B8A7", AllReplay = "260B36EA08F1DFA4CA768502152CA3C2BA87519C0D9B7A159C9216F66A6C49B2";
     // melee-1221 M1 (2026-12-21): None and All no longer hash identically: the melee overhaul (in All) speeds the fixture's strikes and pushes its targets; All was E2147793... (as None).
 
     [Fact]
