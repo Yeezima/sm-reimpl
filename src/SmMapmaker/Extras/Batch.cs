@@ -53,6 +53,7 @@ internal sealed partial class Batch(MapDocument doc, MapLibrary library, ISm1Sou
                 var m = Json.Str(op["sm1Map"], "sm1Map", "bad-op", nullable: true);
                 if (m is not null && !MapLook.IsMapName(m)) throw new MapException("bad-op", $"'{m}' is not an SM1 multiplayer map name (mp_ and lowercase letters, digits, '_').");
                 if (m is not null && Doc.Sky is not null) throw new MapException("bad-op", "The map has its own sky picture; clear it (set-sky {image: null}) before choosing a Classic look.");
+                if (m is not null && Doc.Lighting is not null) throw new MapException("bad-op", "The map has its own lighting; clear it (set-lighting {lighting: null}) before choosing a Classic look.");
                 Doc.Look = m is null ? null : new MapLook(m);
                 break;
             }
@@ -65,6 +66,17 @@ internal sealed partial class Batch(MapDocument doc, MapLibrary library, ISm1Sou
                 var sky = MapSky.FromNode(op, "bad-op", Doc.Sky);
                 if (Doc.Images.All(i => i.Id != sky.Image)) throw new MapException("unknown-image", $"The map has no image '{sky.Image}' (image-add it first).", sky.Image);
                 Doc.Sky = sky;
+                break;
+            }
+            case "set-lighting":
+            {
+                // set-lighting {lighting: {environment?, sun?, fill?}} or {lighting: null}: the map's own lighting and screen effects, replaced whole (format 6, game-visible;
+                // docs/mapmaker.md "Map lighting"). The editor sends the scene's WorldEnvironment and directional lights on save. An empty lighting clears it.
+                if (!op.ContainsKey("lighting")) throw new MapException("bad-op", "set-lighting needs lighting: an object, or null to clear it.");
+                if (op["lighting"] is null) { Doc.Lighting = null; break; }
+                if (Doc.Look is not null) throw new MapException("bad-op", "The map is drawn with a Classic look, which brings its own lighting; choose None as the look before giving it lighting.");
+                var lighting = MapLighting.FromNode(op["lighting"], "bad-op");
+                Doc.Lighting = lighting.IsEmpty ? null : lighting;
                 break;
             }
             case "set-grid": Doc.Grid = Doc.Grid.Apply(op); break;   // editor only: the 3D view's grid (docs/mapmaker.md "Grid")

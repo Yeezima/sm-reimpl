@@ -286,7 +286,7 @@ public sealed record MapGroup(string Id, string Name, IReadOnlyList<string> Memb
 }
 
 /// <summary>
-/// A <c>.smmap</c> document (formatVersion 3, 4, 5 or 6 (6: the map's <c>sky</c>); older files are read through <see cref="MapUpgrade"/>; the optional <c>groups</c> list needs no version step; 3: the optional object <c>src</c> and map <c>look</c>). Mutable; sessions edit a clone and swap it in when a batch succeeds.
+/// A <c>.smmap</c> document (formatVersion 3, 4, 5 or 6 (6: the map's <c>sky</c> and <c>lighting</c>); older files are read through <see cref="MapUpgrade"/>; the optional <c>groups</c> list needs no version step; 3: the optional object <c>src</c> and map <c>look</c>). Mutable; sessions edit a clone and swap it in when a batch succeeds.
 /// </summary>
 public sealed class MapDocument
 {
@@ -301,7 +301,7 @@ public sealed class MapDocument
     /// instead of dropping the marks on its next save); 4 only when a piece carries an edited shape or a material, or the map has materials or images; else 3, so an unedited map is never
     /// rewritten on open and stays openable by a build that reads format 3. Part of the canonical text (and so of the hash).
     /// </summary>
-    public int WriteVersion => Sky is not null ? 6   // mapmaker-custom-sky-1221: only a map with its own sky picture; an older Mapmaker refuses it instead of dropping the sky
+    public int WriteVersion => Sky is not null || Lighting is not null ? 6   // mapmaker-custom-sky-1221: only a map with its own sky picture or lighting; an older Mapmaker refuses it instead of dropping them
         : Objects.Any(o => o.ShootThrough) ? 5
         : Materials.Count > 0 || Images.Count > 0 || Objects.Any(o => o.Mesh is not null || o.Material is not null) ? 4 : BaseFormatVersion;
 
@@ -328,6 +328,8 @@ public sealed class MapDocument
     public MapLook? Look { get; set; }
     /// <summary>The map's own sky picture (format 6; game-visible, in the hash; docs/mapmaker.md "Sky picture"). Null: the plain daylight look (or the Classic look). Never set together with <see cref="Look"/>.</summary>
     public MapSky? Sky { get; set; }
+    /// <summary>The map's own lighting and screen effects (format 6; game-visible, in the hash; docs/mapmaker.md "Map lighting"), taken from the editor scene's WorldEnvironment and lights on save. Null: the game's own. Never empty, never set together with <see cref="Look"/>.</summary>
+    public MapLighting? Lighting { get; set; }
     /// <summary>Classic items the owner deleted (editor only, not in the hash; written only when not empty). See <see cref="SrcKey"/>.</summary>
     public List<SrcKey> RemovedSrc { get; set; } = [];
     /// <summary>The map's materials (format 4; game-visible, in the hash; written only when there are any). See <see cref="MaterialGraph"/>.</summary>
@@ -459,6 +461,7 @@ public sealed class MapDocument
         o["objects"] = new JsonArray(Objects.Select(x => (JsonNode)x.ToNode(editorOnly)).ToArray());
         if (Look is not null) o["look"] = Look.ToNode();
         if (Sky is not null) o["sky"] = Sky.ToNode();
+        if (Lighting is not null) o["lighting"] = Lighting.ToNode();
         if (Materials.Count > 0) o["materials"] = new JsonArray(Materials.Select(m => (JsonNode)m.ToNode()).ToArray());
         if (Images.Count > 0) o["images"] = new JsonArray(Images.OrderBy(i => i.Id, StringComparer.Ordinal).Select(i => (JsonNode)i.ToNode()).ToArray());
         if (EmbeddedPrefabs.Count > 0) o["prefabs"] = new JsonArray(EmbeddedPrefabs.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => (JsonNode)p.ToNode()).ToArray());
@@ -475,7 +478,7 @@ public sealed class MapDocument
 
     public MapDocument Clone()
     {
-        var d = new MapDocument { Name = Name, NextId = NextId, Modes = [..Modes], EmbeddedPrefabs = [..EmbeddedPrefabs], Grid = Grid, Look = Look, Sky = Sky, RemovedSrc = [..RemovedSrc], Materials = [..Materials], Images = [..Images] };
+        var d = new MapDocument { Name = Name, NextId = NextId, Modes = [..Modes], EmbeddedPrefabs = [..EmbeddedPrefabs], Grid = Grid, Look = Look, Sky = Sky, Lighting = Lighting, RemovedSrc = [..RemovedSrc], Materials = [..Materials], Images = [..Images] };
         d.Objects.AddRange(Objects);
         d.Groups.AddRange(Groups);
         return d;
@@ -548,6 +551,12 @@ public sealed class MapDocument
             d.Sky = MapSky.FromNode(skyNode);
             if (d.Images.All(x => x.Id != d.Sky.Image)) throw new MapException("bad-file", $"The map's sky uses image {d.Sky.Image}, which the map does not list.");
             if (d.Look is not null) throw new MapException("bad-file", "The map has both a sky picture and a Classic look; it can have only one.");
+        }
+        if (o["lighting"] is { } lightingNode)
+        {
+            d.Lighting = MapLighting.FromNode(lightingNode);
+            if (d.Lighting.IsEmpty) throw new MapException("bad-file", "The map's lighting is empty; leave the key out instead.");
+            if (d.Look is not null) throw new MapException("bad-file", "The map has both its own lighting and a Classic look; it can have only one.");
         }
         if (o["materials"] is { } materialNodes)
         {
