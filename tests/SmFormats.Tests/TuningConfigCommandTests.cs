@@ -114,4 +114,20 @@ public class TuningConfigCommandTests
         var doc = TuningFile.Parse(File.ReadAllText(Path.Combine(root!, "config", "tuning-default.json")));
         Assert.Empty(doc.Changes);
     }
+
+    /// <summary>tuning-panel M3-P (review N17): smtool reads the panel's own export folder, so a test run's <c>SM_TUNING_CONFIGS</c> moves both.</summary>
+    [Fact]
+    public void The_tool_reads_the_panels_export_folder_and_follows_the_test_run_variable()
+    {
+        string? before = Environment.GetEnvironmentVariable("SM_TUNING_CONFIGS");
+        try
+        {
+            Environment.SetEnvironmentVariable("SM_TUNING_CONFIGS", null);
+            Assert.EndsWith(Path.Combine("sm-reimpl", "tuning-configs"), TuningConfigCommand.Folder());
+            string mine = Folder();
+            Environment.SetEnvironmentVariable("SM_TUNING_CONFIGS", mine);
+            Assert.Equal(Path.GetFullPath(mine), TuningConfigCommand.Folder());
+        }
+        finally { Environment.SetEnvironmentVariable("SM_TUNING_CONFIGS", before); }
+    }
 }
