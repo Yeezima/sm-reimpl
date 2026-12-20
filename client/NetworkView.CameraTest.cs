@@ -22,13 +22,14 @@ namespace SmClient;
 /// largest step per frame not explained by the rig's own move, how often the pull-in changed its mind, and how far the crosshair's world point lay from the uncollided rig's.
 /// playtest-fixes-1221: also the pull-in (the uncollided rig camera's distance from the head less the camera's) and, in the summary, its largest value and the largest step of the camera's
 /// distance from the head in one frame (the per-frame pull-in or release).
+/// pf-int g3: whether the head is seen (a thin line from the head reaches the camera) on each CAMTEST line, and the frames with it hidden in the summary.
 /// </summary>
 public partial class NetworkView
 {
     static readonly string? CameraTestMode = CmdArg("camera-test");
     static readonly float CameraTestPitchArg = CmdFloat("camera-test-pitch");
     static bool CameraTest => CameraTestMode is not null;
-    /// <summary>playtest-fixes-1221: metres a frame at 60 fps the rear pull-in may move the camera toward the head (two lines at <see cref="CameraBoom.RearPullMaxSpeed"/>, a margin for the rig's own move).</summary>
+    /// <summary>playtest-fixes-1221: metres a frame at 60 fps the rear pull-in may move the camera toward the head (the hard guard's capped cut, <see cref="RearPullRig.GuardCutMaxSpeed"/>, and 2 cm for the rig's own move).</summary>
     static readonly float CameraTestPullStepLimit = RearPullRig.GuardCutMaxSpeed / 60f + 0.02f;
     float CameraTestPitch => float.IsFinite(CameraTestPitchArg) ? CameraTestPitchArg : CameraTestMode == "hop" ? -1.4f : -0.1f;
 
@@ -189,7 +190,7 @@ public partial class NetworkView
 
     // ---- the measurements ----
     float _ctMaxOff, _ctMaxStep, _ctMinDist = float.MaxValue, _ctMaxDist, _ctMaxAimShift, _ctPrevDist = -1f, _ctPrevSign, _ctMaxPull, _ctMaxDistStep, _ctMaxPullStep60, _ctMaxGuard, _ctMaxStepChange60, _ctPrevStep60 = float.NaN;
-    int _ctPullStepsOver, _ctGuardInstant, _ctGuardCapped;
+    int _ctPullStepsOver, _ctGuardInstant, _ctGuardCapped, _ctHeadHidden;
     Vector3 _ctPrevPos, _ctPrevWanted;
     bool _ctPrevValid;
     int _ctReversals, _ctFrames;
@@ -208,6 +209,10 @@ public partial class NetworkView
         float dist = position.DistanceTo(feet + Vector3.Up * _config.EyeHeight);
         float pull = wanted.DistanceTo(feet + Vector3.Up * _config.EyeHeight) - dist;   // playtest-fixes-1221: how far the camera is pulled in from the uncollided rig's distance
         _ctMaxPull = MathF.Max(_ctMaxPull, pull);
+        // pf-int g3 (review-2 R2-B1): whether a thin line from the head reaches the camera (no level geometry between them: the player is seen)
+        var eye = feet + Vector3.Up * _config.EyeHeight;
+        bool seen = CastClear(eye, position, 0.01f) >= eye.DistanceTo(position) - 2e-3f;
+        if (!seen) _ctHeadHidden++;
         _ctFrames++;
         _ctMaxOff = MathF.Max(_ctMaxOff, off);
         _ctMinDist = MathF.Min(_ctMinDist, dist); _ctMaxDist = MathF.Max(_ctMaxDist, dist);
@@ -244,13 +249,13 @@ public partial class NetworkView
         if (_connectedFor - _ctLogAt >= 0.5)
         {
             _ctLogAt = _connectedFor;
-            GD.Print($"t {_connectedFor:F2} s: CAMTEST {CameraTestMode} pitch {_pitch:F2} evading {Evade.Evading(me)} head {dist:F2} m, chest {off:F1} deg off axis, cam up {position.Y - feet.Y:F2}, hidden {_ownHidden}, aim shift {aimShift:F2} m, pull {pull:F2} m{(RearPull ? $" (route {(_rearRig?.ShoulderFirst == true ? "shoulder" : "rear")} first, back {_rigFractionA.Fraction:F2} of soft {_rigFractionA.LastSoft:F2}, lateral {_rigFraction.Fraction:F2} of soft {_rigFraction.LastSoft:F2})" : "")}, at {me.Position.X:F1},{me.Position.Y:F1},{me.Position.Z:F1}");
+            GD.Print($"t {_connectedFor:F2} s: CAMTEST {CameraTestMode} pitch {_pitch:F2} evading {Evade.Evading(me)} head {dist:F2} m, chest {off:F1} deg off axis, cam up {position.Y - feet.Y:F2}, hidden {_ownHidden}, aim shift {aimShift:F2} m, pull {pull:F2} m{(RearPull ? $" (route {(_rearRig?.ShoulderFirst == true ? "shoulder" : "rear")} first, back {_rigFractionA.Fraction:F2} of soft {_rigFractionA.LastSoft:F2}, lateral {_rigFraction.Fraction:F2} of soft {_rigFraction.LastSoft:F2})" : "")}, head seen {(seen ? "yes" : "no")}, at {me.Position.X:F1},{me.Position.Y:F1},{me.Position.Z:F1}");
         }
         if (_connectedFor - _ctSumAt >= 5.0)
         {
             _ctSumAt = _connectedFor;
-            GD.Print($"t {_connectedFor:F2} s: CAMSUM {CameraTestMode} {_ctFrames} frames: chest off axis at most {_ctMaxOff:F1} deg, collision step at most {_ctMaxStep:F3} m, head distance {_ctMinDist:F2}..{_ctMaxDist:F2} m, {_ctReversals} reversals, aim shift at most {_ctMaxAimShift:F2} m, pull-in at most {_ctMaxPull:F2} m, head distance step at most {_ctMaxDistStep:F3} m, pull-in step at 60 fps at most {_ctMaxPullStep60:F3} m ({_ctPullStepsOver} frames over {CameraTestPullStepLimit:F2} m), step change at 60 fps at most {_ctMaxStepChange60 * 100f:F2} cm, guard moves {_ctGuardCapped} capped and {_ctGuardInstant} instant (largest {_ctMaxGuard:F3} m), casts {_ctCostTotal * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(_ctFrames, 1):F3} ms a frame, at most {_ctCostMax * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms");
-            _ctMaxOff = _ctMaxStep = _ctMaxDist = _ctMaxAimShift = _ctMaxPull = _ctMaxDistStep = _ctMaxPullStep60 = _ctMaxGuard = _ctMaxStepChange60 = 0f; _ctPullStepsOver = _ctGuardInstant = _ctGuardCapped = 0; _ctMinDist = float.MaxValue; _ctReversals = 0; _ctFrames = 0; _ctCostTotal = 0; _ctCostMax = 0;
+            GD.Print($"t {_connectedFor:F2} s: CAMSUM {CameraTestMode} {_ctFrames} frames: chest off axis at most {_ctMaxOff:F1} deg, collision step at most {_ctMaxStep:F3} m, head distance {_ctMinDist:F2}..{_ctMaxDist:F2} m, {_ctReversals} reversals, aim shift at most {_ctMaxAimShift:F2} m, pull-in at most {_ctMaxPull:F2} m, head distance step at most {_ctMaxDistStep:F3} m, pull-in step at 60 fps at most {_ctMaxPullStep60:F3} m ({_ctPullStepsOver} frames over {CameraTestPullStepLimit:F2} m), step change at 60 fps at most {_ctMaxStepChange60 * 100f:F2} cm, guard moves {_ctGuardCapped} capped and {_ctGuardInstant} instant (largest {_ctMaxGuard:F3} m), {_ctHeadHidden} frames with the head hidden, casts {_ctCostTotal * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(_ctFrames, 1):F3} ms a frame, at most {_ctCostMax * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms");
+            _ctMaxOff = _ctMaxStep = _ctMaxDist = _ctMaxAimShift = _ctMaxPull = _ctMaxDistStep = _ctMaxPullStep60 = _ctMaxGuard = _ctMaxStepChange60 = 0f; _ctPullStepsOver = _ctGuardInstant = _ctGuardCapped = _ctHeadHidden = 0; _ctMinDist = float.MaxValue; _ctReversals = 0; _ctFrames = 0; _ctCostTotal = 0; _ctCostMax = 0;
         }
     }
 }
