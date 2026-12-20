@@ -19,6 +19,7 @@ public sealed class ProjectAgentsTests
         { "swarm-reviewer", "fable", "high", "readonly" },
         { "swarm-architect", "opus", "high", "readonly" },
         { "swarm-designer", "opus", "medium", "base" },
+        { "swarm-clerk", "sonnet", "low", "clerk" },
     };
 
     static string Root()
@@ -106,7 +107,7 @@ public sealed class ProjectAgentsTests
     public void The_guard_script_has_the_three_modes_and_its_self_test()
     {
         string guard = File.ReadAllText(Path.Combine(Root(), ".claude", "hooks", "agent_guard.py"));
-        foreach (string mode in new[] { "\"base\"", "\"tester\"", "\"readonly\"" }) Assert.Contains(mode, guard);
+        foreach (string mode in new[] { "\"base\"", "\"tester\"", "\"readonly\"", "\"clerk\"" }) Assert.Contains(mode, guard);
         Assert.Contains("--self-test", guard);
         Assert.Contains("return 2", guard);   // exit code 2 refuses the tool call
     }
