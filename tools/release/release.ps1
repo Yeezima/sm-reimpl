@@ -283,6 +283,25 @@ function Is-Inside([string]$path, [string]$folder) {
     return $p.StartsWith($f, [StringComparison]::OrdinalIgnoreCase)
 }
 
+# perf-1221 P2: whether a managed DLL carries ReadyToRun code (its CLI header names a managed native header). Plain PE parsing, so Windows PowerShell 5.1
+# needs no System.Reflection.Metadata.
+function Test-ReadyToRun([string]$path) {
+    $b = [System.IO.File]::ReadAllBytes($path)
+    $pe = [BitConverter]::ToInt32($b, 0x3C)
+    if ([BitConverter]::ToUInt32($b, $pe) -ne 0x4550) { return $false }
+    $sections = [BitConverter]::ToUInt16($b, $pe + 6); $optSize = [BitConverter]::ToUInt16($b, $pe + 20); $opt = $pe + 24
+    $dirs = $opt + $(if ([BitConverter]::ToUInt16($b, $opt) -eq 0x20b) { 112 } else { 96 })
+    $cliRva = [BitConverter]::ToUInt32($b, $dirs + 14 * 8)
+    if ($cliRva -eq 0) { return $false }
+    $table = $opt + $optSize
+    for ($i = 0; $i -lt $sections; $i++) {
+        $s = $table + 40 * $i
+        $va = [BitConverter]::ToUInt32($b, $s + 12); $raw = [BitConverter]::ToUInt32($b, $s + 16); $ptr = [BitConverter]::ToUInt32($b, $s + 20)
+        if ($cliRva -ge $va -and $cliRva -lt $va + $raw) { return [BitConverter]::ToUInt32($b, [int]($cliRva - $va + $ptr) + 68) -gt 0 }   # ManagedNativeHeader.Size
+    }
+    return $false
+}
+
 # ---- Godot and export templates -------------------------------------------------------------------------------------
 function Get-Sums([string]$base) {
     $c = (Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA512-SUMS.txt").Content
@@ -1337,6 +1356,13 @@ if (-not $SkipBuild) {
         }
         if (-not (Test-Path -LiteralPath (Join-Path $exportDir 'sm-reimpl.exe'))) { Fail 'The export produced no sm-reimpl.exe.' }
         Get-ChildItem -LiteralPath $exportDir -Recurse -File | Where-Object { $_.Extension -in '.pdb', '.xml' } | Remove-Item -Force
+        # perf-1221 P2: the client and the Sm* libraries are exported ReadyToRun (client/SmClient.csproj, PublishReadyToRun). Say so, and warn when
+        # Godot's publish left them JIT-only (the game still runs, its first match is slower), so a silent change of the export is seen.
+        $clientDll = Get-ChildItem -LiteralPath $exportDir -Recurse -File -Filter 'SmClient.dll' | Select-Object -First 1
+        if ($clientDll) {
+            if (Test-ReadyToRun $clientDll.FullName) { Step "Client code exported ReadyToRun (SmClient.dll $('{0:N1}' -f ($clientDll.Length / 1MB)) MB)" }
+            else { Write-Warning 'SmClient.dll in the export is not ReadyToRun: the first match will compile the client code on the main thread (perf-1221 P2).' }
+        }
 
         # The owner's menu background, the loading screen's picture (2026-11-10), the main menu's video (menu-concept-loop.ogv, 11.5 MB, the default since 2026-11-15; the older 20 MB menu-loop.ogv stays out of the release since 2026-11-14) and the hub planet
         # are loaded as plain files, outside the Godot export (export_presets.cfg leaves them out): beside the exe.

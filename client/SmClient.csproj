@@ -5,6 +5,10 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <Nullable>enable</Nullable>
     <RootNamespace>SmClient</RootNamespace>
+    <!-- perf-1221 P2: the exported game (Godot's export runs `dotnet publish -r <rid>`) is compiled ahead of time (ReadyToRun): the client and the Sm*
+         libraries it references start with native code, so the first match no longer waits for the JIT on the main thread (tiered compilation
+         still re-jits the hot methods). Editor and `dotnet build` runs are unaffected; -p:SmReadyToRun=false exports JIT-only as before. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != '' and '$(SmReadyToRun)' != 'false'">true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>
