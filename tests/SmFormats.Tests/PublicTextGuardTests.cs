@@ -12,6 +12,7 @@ namespace SmFormats.Tests;
 /// machine name of whoever runs the tests (read from the environment, so this file names nobody). A finding prints the file, the line and the rule, never the text it matched.
 /// The release scan (<see cref="PackageScanner"/>, smtool scan-package) checks the packages; this test checks the tree before anything is committed or shipped.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class PublicTextGuardTests
 {
     /// <summary>

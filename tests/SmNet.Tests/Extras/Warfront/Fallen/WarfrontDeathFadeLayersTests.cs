@@ -23,6 +23,7 @@ public class WarfrontDeathFadeLayersTests
     }
 
     /// <summary>Review finding 1: the XP box and LEVEL banner hide under the squad panel and the held map, else go dark with the fade; one place writes their modulate.</summary>
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void The_XP_HUD_modulate_has_one_writer()
     {

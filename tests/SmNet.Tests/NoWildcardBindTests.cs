@@ -7,6 +7,7 @@ namespace SmNet.Tests;
 /// the test host, Godot or the server. This scans the repository's C# sources so a new wildcard bind fails `dotnet test` before it can prompt.
 /// The real server may still listen on every interface when an operator starts it without --bind; those files are listed below.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class NoWildcardBindTests
 {
     // Files where IPAddress.Any is the server's own default bind for operators (never used by tests, which pass 127.0.0.1).

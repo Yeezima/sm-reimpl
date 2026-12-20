@@ -15,6 +15,7 @@ namespace SmNet.Tests;
 /// <c>ArsenalBaseTests</c> (SmFormats.Tests) checks that <c>Arsenal.Append</c> returns a Musou config itself while every arsenal entry is a stub.
 /// </para>
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class ConfigHashPinTests(ITestOutputHelper output)
 {
     /// <summary>The faithful profile's match config (Annihilation and Seize Ground, no added content), captured on main 61c152b7.</summary>

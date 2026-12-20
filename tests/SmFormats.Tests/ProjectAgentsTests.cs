@@ -9,6 +9,7 @@ namespace SmFormats.Tests;
 /// and the hook allows the call when the script is missing (review 2026-12-11). No agent can start other agents. Text only: nothing is started; the guard's behaviour
 /// is checked by its own self-test (python -I .claude/hooks/agent_guard.py --self-test, run by the CI job).
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public sealed class ProjectAgentsTests
 {
     public static TheoryData<string, string, string, string> Agents => new()

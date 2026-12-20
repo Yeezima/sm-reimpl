@@ -578,6 +578,7 @@ public class TuningPanelModelTests
     /// The client's input guard sees the tools (lead 62's condition for folding them into <c>TunerOpen</c>): <c>PickerBusy</c> includes <c>TunerOpen</c>, <c>TunerOpen</c> includes
     /// <see cref="ToolsMenuModel.TakesInput"/>, F7 goes to the tools menu first, and F8 opens nothing in a match any more (only the Musou kit view's own F8 remains).
     /// </summary>
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void Client_input_guard_includes_the_tools_menu_and_F8_is_freed()
     {

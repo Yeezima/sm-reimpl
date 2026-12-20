@@ -9,6 +9,7 @@ namespace SmNet.Tests.Extras.Executions;
 /// lines) are exactly <see cref="Hooks"/>, and every call of one there carries <c>// EXECUTIONS-HOOK</c>. The core <c>Extras*</c> hooks are pinned in <c>ExtrasBoundaryTests</c>.
 /// A task that adds a hook line (X4's <c>MusouSim.Ai.cs</c> and <c>MusouSim.cs</c>, X5's <c>CrowdView.cs</c>) adds it here.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class ExecutionsBoundaryTests
 {
     /// <summary>The executions hooks declared outside <c>Extras/Executions/</c>: (file, hook).</summary>

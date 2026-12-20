@@ -8,6 +8,7 @@ namespace SmFormats.Tests;
 /// a non-empty <c>description</c> of at most 1024 characters that starts with "Use when", and <c>metadata.version</c>. A malformed skill
 /// is not offered by the Skill tool, so a dispatched stage would silently run without it. Text only: nothing is started.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public sealed class ProjectSkillsTests
 {
     /// <summary>The stage skills the dispatch routing index names (agent-coordination operations/routing.md).</summary>

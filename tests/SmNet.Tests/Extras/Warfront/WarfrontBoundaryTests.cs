@@ -8,6 +8,7 @@ namespace SmNet.Tests.Extras.Warfront;
 /// <c>WarfrontRules.Version</c> under <c>#if SM_WARFRONT</c>, is the one exception), and the list of Warfront hooks is pinned (W3's sixteen, W3b's fifteen more).
 /// A slice that adds a hook (W3, W5) adds it to <see cref="Hooks"/> here.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class WarfrontBoundaryTests
 {
     /// <summary>The Warfront hooks core or Musou code may declare: (file, hook): W3's.</summary>

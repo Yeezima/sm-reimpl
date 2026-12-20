@@ -36,6 +36,7 @@ public class FxDustShareTests
         Assert.Equal(500, kept);
     }
 
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void Only_the_autocannons_extras_files_set_the_share()
     {

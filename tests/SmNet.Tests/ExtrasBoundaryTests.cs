@@ -16,6 +16,7 @@ namespace SmNet.Tests;
 /// This is a text guard that catches mistakes early; the real gate is <c>faithful-build.cmd</c>, which compiles everything without the
 /// <c>Extras/</c> folders. A new hook goes on <see cref="Hooks"/>; a file that must test the build symbol goes on <see cref="SymbolFiles"/>.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class ExtrasBoundaryTests
 {
     /// <summary>The hooks core code may declare: (file relative to the repository with forward slashes, hook name).</summary>

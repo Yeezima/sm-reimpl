@@ -76,6 +76,7 @@ public class WeatherStormLayersTests
         Assert.Equal(1f, WeatherStormLayers.Ease(0f, 1f, 100.0));   // a long frame lands on the target
     }
 
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void Only_warfront_and_weather_client_code_dims_the_storm()
     {

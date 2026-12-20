@@ -1,6 +1,7 @@
 namespace SmNet.Tests;
 
 /// <summary>perf/lean-bots (ours): only a headless test bot without <c>--bot-full-load</c> or a presentation test aid skips the presentation's loads.</summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class LeanBotTests
 {
     static readonly string[] BotArgs = ["--connect", "127.0.0.1:27370", "--bot", "--no-sound", "--no-hud", "--class", "tactical", "--side", "chaos"];

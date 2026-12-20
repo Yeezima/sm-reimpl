@@ -9,6 +9,7 @@ namespace SmNet.Tests;
 /// <c>const int ...Layer = n</c>) must sit at or under <see cref="DeathFadeLayers.TopPresentation"/> or at or over <see cref="DeathFadeLayers.LowestMenu"/>, so a layer moved or added across the fade fails
 /// here (review b10 finding 4). Added content's own layers are pinned by name in <c>Extras/Warfront/Fallen/WarfrontDeathFadeLayersTests</c> and <c>Extras/Musou/MusouDeathFadeLayersTests</c>.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class DeathFadeLayersTests
 {
     static readonly string Client = Path.Combine(HudRedrawTests.RepoRoot(), "client");

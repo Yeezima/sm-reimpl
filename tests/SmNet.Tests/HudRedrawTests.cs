@@ -7,6 +7,7 @@ namespace SmNet.Tests;
 /// perf-variants-1130, variant 1 (the HUD redrawn only where its draw calls changed): the engine-free dirty check (<see cref="HudDrawList"/>, <see cref="HudSegmentLists"/>) and
 /// source checks that every CanvasItem draw method the HUD calls goes through the recording wrappers of client/HudRedraw.cs.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class HudRedrawTests
 {
     static HudDrawList List(params object[] items)

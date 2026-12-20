@@ -3,6 +3,7 @@ using SmTool;
 namespace SmFormats.Tests;
 
 /// <summary>The refine register generator (smtool refine-register): synthetic markdown only, no repository files.</summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class RefineRegisterTests
 {
     static RegisterModel Analyse(string md) => RefineRegister.Analyse(md);

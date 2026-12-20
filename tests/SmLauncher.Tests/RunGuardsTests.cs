@@ -124,6 +124,7 @@ public sealed class RunGuardsTests : IDisposable
         Assert.Contains("WHO=quiet-launch:" + System.Text.RegularExpressions.Regex.Replace(checkout, @"[^\w.-]", "_"), o);
     }
 
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void The_Godot_cap_is_ten_and_can_only_be_lowered()
     {

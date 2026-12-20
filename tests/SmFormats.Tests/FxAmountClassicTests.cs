@@ -45,6 +45,7 @@ public class FxAmountClassicTests
         Assert.Contains("public bool GammaColours;", player);
     }
 
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void Only_musous_files_set_the_amount_or_keep_the_smoke()
     {
@@ -62,6 +63,7 @@ public class FxAmountClassicTests
     /// grenade-effects (owner 2026-11-17, card G1 "Smoke on frags only"): the one sanctioned core exception to the no-smoke rule. <c>FxEffect.KeepGrenadeSmoke</c> (FxPlayer.cs) sets <c>KeepSmoke</c> for the
     /// frag blasts; exactly one place outside FxPlayer.cs and Musou's files may call it (<c>FxDetonation</c>, behind <c>GrenadeFx.KeepsSmoke</c>), so a second Classic path cannot lift the rule unseen.
     /// </summary>
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void Exactly_one_core_caller_lifts_the_no_smoke_rule_for_the_frag_blasts()
     {

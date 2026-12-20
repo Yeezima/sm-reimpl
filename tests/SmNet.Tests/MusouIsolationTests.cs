@@ -14,6 +14,7 @@ namespace SmNet.Tests;
 /// own full record), the match's state and scores, and the kill log. Core folder (not <c>Extras/</c>), so it also runs in <c>faithful-build.cmd</c>.
 /// Synthetic fixtures defined here only (do not change them: the goldens depend on every value).
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public class MusouIsolationTests(ITestOutputHelper output)
 {
     // ---------------------------------------------------------------- the fixture (do not change: pinned)

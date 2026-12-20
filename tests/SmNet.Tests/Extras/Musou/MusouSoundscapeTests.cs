@@ -143,6 +143,7 @@ public class MusouSoundscapeTests
         Assert.True(MusouSoundOff.All.HasFlag(MusouSoundOff.Soundscape));
     }
 
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void The_sound_systems_new_hooks_default_to_the_old_behaviour_and_only_musous_files_set_them()
     {

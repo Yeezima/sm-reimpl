@@ -9,6 +9,7 @@ namespace SmFormats.Tests;
 /// that loads a skill without its SOP link, or an entry point without the routing index, would run its stage without the procedure.
 /// Text only: nothing is started.
 /// </summary>
+[Trait("Category", "Guard")]   // the fast guard set: guards.cmd (dotnet test --filter Category=Guard)
 public sealed class WorkflowEntryTests
 {
     /// <summary>The stage skills and the SOP file each one must name (agent-coordination operations/routing.md).</summary>

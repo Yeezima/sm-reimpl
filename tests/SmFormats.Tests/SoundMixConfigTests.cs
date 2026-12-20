@@ -245,6 +245,7 @@ public class SoundMixConfigTests
         Assert.Equal(8, SoundMixCatalog.Groups.Select(SoundMixCatalog.GroupLabel).Distinct().Count());
     }
 
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void The_events_the_source_posts_are_all_mapped_and_few_are_Other()
     {

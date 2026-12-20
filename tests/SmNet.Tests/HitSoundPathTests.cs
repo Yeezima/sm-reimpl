@@ -32,6 +32,7 @@ public class HitSoundPathTests
         return d?.FullName ?? throw new DirectoryNotFoundException("SmReimpl.slnx not found above the test assembly");
     }
 
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void Every_core_hit_sound_call_passes_what_was_struck_or_is_a_marked_old_path()
     {

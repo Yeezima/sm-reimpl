@@ -80,6 +80,7 @@ public class MusouSoundAbTests
         Assert.Contains("public const int Max3D = 48, Max2D = 16;", sound);
     }
 
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void Only_musous_files_set_the_switches()
     {

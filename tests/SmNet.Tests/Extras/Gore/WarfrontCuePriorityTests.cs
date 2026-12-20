@@ -671,6 +671,7 @@ public class WarfrontCuePriorityTests
     }
 
     // T19
+    [Trait("Category", "Guard")]   // guards.cmd
     [Fact]
     public void Switch_and_aid_names_are_the_documented_strings()
     {
