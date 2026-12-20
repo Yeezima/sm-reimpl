@@ -126,6 +126,7 @@ bool weatherCarried = false;
 if (cli.Weather is not null && !weatherCarried) Console.WriteLine($"--weather {cli.Weather}: ignored, this profile has no weather (Classic weather needs --content weather or extended)");
 else if (weatherCarried) Console.WriteLine($"weather: capable (presentation only), preset {cli.Weather ?? "none"}{(cli.Weather is "random" ? $", random seed {weatherSeed}, map load {cli.WeatherDraw}" : "")}; developer tools (F6) can preview any preset on a loopback server");
 // Ork O5: the Ork Boy plays (class 6) when the profile has it, in the owner's Tactical parity unless --ork-data (test aid; clients need the same flag).
+if (cli.VengeanceLauncher) SmSim.VengeanceLauncher.Restore();   // launcher-off restore switch (owner 2026-12-21): this process and the bots it starts
 var tuning = GameplayTuning.LoadForMatch(install, contentExtras, cli.OrkData, cli.OldBolterPerks, cli.OldStimLifetime, cli.OldTuning);   // tuning-panel: --old-tuning loads no promoted default   // b4: --old-bolter-perks (the Extended bolter's restore switch; clients need it too); stims-1213: --old-stim-lifetime (likewise)
 if (!contentExtras.HasFlag(ContentExtras.Orks))
     Console.WriteLine("ork: not in this profile (no Ork class; an Ork request falls back to the default class)");
@@ -192,6 +193,8 @@ if (cli.OldStimUse) config = config with { StimReliable = false };
 if (cli.AerialTackleRestored) config = config with { AerialTackleRestored = true };
 // musou/ork-swing-commit (owner 2026-11-12): --musou-ork-swing-tracking (restore switch) keeps the Orks' wind-up facing the target to the blow (config hash).
 if (cli.MusouOrkSwingTracking) config = config with { MusouOrkSwingTracking = true };
+Console.WriteLine(SmSim.VengeanceLauncher.Hidden(config) ? "vengeance launcher: OFF in every mode (owner 2026-12-21, temporary): no loadout, perk or Grenadier bot (--vengeance-launcher restores; clients need it too)"
+    : "vengeance launcher: on (--vengeance-launcher / SM_VENGEANCE_LAUNCHER=1)");
 Console.WriteLine(SmSim.SprintRamp.Active(config) ? "sprint ramp: the sprint climbs to 1.5x over 2 s of unbroken sprinting (owner 2026-12-13)" : config.SprintRamp is not null ? "sprint ramp: not in Musou Mode" : "sprint ramp: OLD (--old-sprint-ramp or SM_OLD_SPRINT_RAMP=1, restore switch; clients need it too): today's sprint");
 Console.WriteLine(SmSim.BarrelShots.Active(config) ? "barrel shots: every gun shot leaves the barrel toward the crosshair's aim point; cover at the barrel takes it (owner 2026-12-13; the crosshair picks who, the barrel picks cover; measured muzzle table, no Ork rows)" : config.BarrelShots ? "barrel shots: not in Musou Mode (camera-ray shots)" : "barrel shots: OLD (--old-camera-ray-shots, restore switch; clients need it too): shots leave from the camera ray near the eye");
 Console.WriteLine(config.StimReliable ? "stim use: reliable (the press kept 0.5 s, no hit cancel before the release; owner 2026-11-12)" : "stim use: OLD (--old-stim-use, restore switch; clients need --old-stim-use too): the press kept 0.3 s, a hit before the release cancels");

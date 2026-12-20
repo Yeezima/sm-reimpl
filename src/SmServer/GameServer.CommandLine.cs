@@ -128,6 +128,8 @@ public sealed record ServerArguments
     public bool OldCameraRayShots { get; init; }
     /// <summary>stims-1213 (restore switch <c>--old-stim-lifetime</c>): the data's 5 s / 7 s stims in Classic Extended instead of 10 s / 12 s (<see cref="SimConfig.OldStimLifetime"/>, a load parameter of <c>GameplayTuning.LoadForMatch</c>; config hash: clients need it too).</summary>
     public bool OldStimLifetime { get; init; }
+    /// <summary>launcher-off (owner 2026-12-21, temporary; restore switch <c>--vengeance-launcher</c>): the Vengeance Launcher, its perks and the Grenadier bot preset back in every mode (<c>SmSim.VengeanceLauncher</c>; config hash: clients need it too; sets <c>SM_VENGEANCE_LAUNCHER=1</c> for the server's own bots and children).</summary>
+    public bool VengeanceLauncher { get; init; }
     /// <summary>sprint-ramp-1213 (restore switch <c>--old-sprint-ramp</c>): no sprint ramp, today's sprint (<see cref="SimConfig.SprintRamp"/> null; config hash: clients need it too).</summary>
     public bool OldSprintRamp { get; init; }
     /// <summary>sim/plasma-cannon-auto-release (restore switch): the cannon holds its charge until release (<see cref="SimConfig.PlasmaCannonAutoRelease"/>; config hash: clients need it too).</summary>
@@ -270,6 +272,7 @@ public static class ServerCommandLine
           --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge, and a held trigger fires on after them (clients need --old-move-fire-evades too)
           --old-camera-ray-shots       switch: restore: shots leave from the camera ray near the eye, not the gun's barrel (clients need --old-camera-ray-shots too)
           --old-stim-lifetime          switch: restore the data's 5 s / 7 s combat stims in Classic Extended instead of 10 s / 12 s (clients need --old-stim-lifetime too; passed on to the server's own bots)
+          --vengeance-launcher         switch: restore the Vengeance Launcher, its perks and the Grenadier bot preset (off in every mode since 2026-12-21, temporarily; clients need --vengeance-launcher too; SM_VENGEANCE_LAUNCHER=1 does both)
           --old-sprint-ramp            switch: restore: no sprint ramp, today's sprint (clients need --old-sprint-ramp too; SM_OLD_SPRINT_RAMP=1 does both)
           --old-tuning                 switch: restore: no promoted tuning default (config/tuning-default.json; clients need SM_OLD_TUNING=1, which does both)
           --tuning <file>              with --dev-tools on a loopback bind: start with this tuning panel export as the live tuning set (ignored otherwise)
@@ -303,7 +306,7 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-camera-ray-shots", "--old-stim-lifetime", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces", "--old-grenade-reliability", "--old-sprint-ramp", "--old-tuning"];
+    static readonly HashSet<string> Switches = ["--vengeance-launcher", "--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-camera-ray-shots", "--old-stim-lifetime", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces", "--old-grenade-reliability", "--old-sprint-ramp", "--old-tuning"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--map-vote", "--vote-maps", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction",
@@ -360,6 +363,7 @@ public static class ServerCommandLine
                     "--old-camera-ray-shots" => a with { OldCameraRayShots = true },
                     "--old-stim-lifetime" => a with { OldStimLifetime = true },
                     "--old-sprint-ramp" => a with { OldSprintRamp = true },
+                    "--vengeance-launcher" => a with { VengeanceLauncher = true },
                     "--old-tuning" => a with { OldTuning = true },
                     "--old-cannon-hold" => a with { OldCannonHold = true },
                     "--musou-melee-cooldown" => a with { MusouMeleeCooldown = true },
