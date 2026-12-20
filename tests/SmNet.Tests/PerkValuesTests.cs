@@ -167,7 +167,8 @@ public class PerkValuesTests(ITestOutputHelper output)
     // ---- the install ----
 
     static readonly Lazy<string?> Game = new(() => GameInstall.TryLocate()?.Dir);
-    static readonly Lazy<SimConfig?> Tuned = new(() => Game.Value is { } g ? GameplayTuning.LoadForMatch(g, ContentExtras.None).Config : null);
+    // launcher-off (2026-12-21): with the restore switch, so the launcher's two perks (no class offers them by default, inert and hidden from every list) keep their values lines here.
+    static readonly Lazy<SimConfig?> Tuned = new(() => Game.Value is { } g ? GameplayTuning.LoadForMatch(g, ContentExtras.None, vengeanceLauncher: true).Config : null);
 
     public sealed class InstallFactAttribute : FactAttribute
     {

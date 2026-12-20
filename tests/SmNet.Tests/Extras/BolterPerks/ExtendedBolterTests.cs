@@ -176,7 +176,7 @@ public class ExtendedBolterTests(ITestOutputHelper output)
         string dir = GameInstall.TryLocate()!.Dir;
         var faithful = GameplayTuning.LoadForMatch(dir, ContentExtras.None).Config;
         var extended = GameplayTuning.LoadForMatch(dir, ContentExtras.All).Config;
-        var old = GameplayTuning.LoadForMatch(dir, ContentExtras.All, oldBolterPerks: true, oldStimLifetime: true).Config;   // stims-1213: with the stims' restore switch too, so the tree before the Extended bolter hashes as pinned
+        var old = GameplayTuning.LoadForMatch(dir, ContentExtras.All, oldBolterPerks: true, oldStimLifetime: true, vengeanceLauncher: true).Config;   // launcher-off (2026-12-21): its restore switch too   // stims-1213: with the stims' restore switch too, so the tree before the Extended bolter hashes as pinned
         WeaponSpec Of(SimConfig c, string name) => c.Weapons.Single(w => w.Name == name);
         foreach (var name in ExtendedBolter.Bolters)
         {
