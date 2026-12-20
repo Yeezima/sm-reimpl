@@ -292,6 +292,38 @@ public class NavJumpTests(ITestOutputHelper output)
         Assert.Equal(0, Crossing(Team.SpaceMarines));
     }
 
+    /// <summary>
+    /// perf-1221 P1: a bot's jump-link build runs its worker threads at <see cref="NavJumpOptions.BuildPriority"/> (Lowest for a bot, so the build never
+    /// takes cores from the game's own threads) and gives each thread its old priority back; the set and its cache key are the same as at Normal.
+    /// </summary>
+    [Fact]
+    public void A_low_priority_jump_build_runs_its_threads_at_that_priority_restores_them_and_finds_the_same_set()
+    {
+        var (world, graph) = Make(Gap());
+        var low = Options with { BuildPriority = ThreadPriority.Lowest, Threads = 2 };
+        var seen = new System.Collections.Concurrent.ConcurrentBag<(int Thread, ThreadPriority During)>();
+        var restored = new System.Collections.Concurrent.ConcurrentBag<(int Thread, ThreadPriority After)>();
+        NavJumpSet.BuildThreadProbe = (options, during, after) =>
+        {
+            if (!ReferenceEquals(options, low)) return;   // another test's build
+            if (after is null) seen.Add((Environment.CurrentManagedThreadId, during)); else restored.Add((Environment.CurrentManagedThreadId, after.Value));
+        };
+        var callerBefore = Thread.CurrentThread.Priority;
+        NavJumpSet lowSet;
+        try { lowSet = NavJumpSet.Build(graph, world, Team.None, Config, Assault, low); }
+        finally { NavJumpSet.BuildThreadProbe = null; }
+        Assert.NotEmpty(seen);
+        Assert.All(seen, s => Assert.Equal(ThreadPriority.Lowest, s.During));
+        Assert.Equal(seen.Count, restored.Count);
+        Assert.All(restored, r => Assert.Equal(ThreadPriority.Normal, r.After));
+        Assert.Equal(callerBefore, Thread.CurrentThread.Priority);
+        var normal = NavJumpSet.Build(graph, world, Team.None, Config, Assault, Options);
+        Assert.Equal(NavJumpSet.KeyFor(graph, Config, Assault, Options), NavJumpSet.KeyFor(graph, Config, Assault, low));
+        Assert.Equal(normal.Key, lowSet.Key);
+        Assert.Equal(normal.LinkCount, lowSet.LinkCount);
+        for (int n = 0; n < graph.NodeCount; n++) Assert.Equal(normal.From(n).ToList(), lowSet.From(n).ToList());
+    }
+
     [Fact]
     public void The_jump_set_round_trips_through_its_file_and_the_key_follows_the_graph_the_pack_and_the_options()
     {

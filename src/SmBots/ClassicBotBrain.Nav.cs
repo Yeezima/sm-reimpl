@@ -28,6 +28,8 @@ public sealed partial class ClassicBotBrain
 {
     /// <summary><c>--bot-old-jump-build</c> (test aid, before/after): a jump-pack bot's graph arrives whole, jump links included (the bot walks straight until then).</summary>
     bool BotOldJumpBuild => CmdFlag("bot-old-jump-build");
+    /// <summary>perf-1221 P1: a bot's jump-link build runs at the lowest thread priority (it never takes cores from the player's game or the bot's own frame loop); <c>--no-priority</c> keeps Normal.</summary>
+    System.Threading.ThreadPriority JumpBuildPriority => CmdFlag("no-priority") ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.Lowest;
     /// <summary>
     /// Threads a bot client's jump-link build may use (<see cref="SmNet.LeanBot.JumpBuildThreadsFor"/>, ours): <c>--bot-jump-threads n</c>; else one for a lean bot on a small machine
     /// (bots/a1-perf); else a third of the cores (at least 1, always one core free), so the build does not starve the frame loop or the other bots on the machine. Read on the main thread.
@@ -157,12 +159,13 @@ public sealed partial class ClassicBotBrain
                     // bots/new-maps: on a Classic PvP map a jump-pack bot walks on the plain graph at once and takes the jump links when they are ready (a first build on a big map takes
                     // minutes, and the old order left the bot on its straight walk for all of them); Manufactorum, Musou Mode's maps and --bot-old-jump-build keep the old one-step build (BotNavigation.NewMapRules).
                     bool walkFirst = pack != "" && !BotOldJumpBuild && BotNavigation.NewMapRules(map.Name);
+                    var jumpPriority = JumpBuildPriority;   // read here, not on the build's thread
                     slot.Task = MapJob($"nav {slot.Key}", () =>
                     {
                         string walkNote;
                         var graph = walkFirst
                             ? BotNavigation.LoadOrBuildWalk(map, world, config, team, BotNavigation.CacheDirectory, out walkNote, oldDrops)
-                            : BotNavigation.LoadOrBuild(map, world, config, team, playerClass, BotNavigation.CacheDirectory, out walkNote, cancel, oldDrops);
+                            : BotNavigation.LoadOrBuild(map, world, config, team, playerClass, BotNavigation.CacheDirectory, out walkNote, cancel, oldDrops, jumpPriority);
                         return ((NavGraph?)graph, $"side {team}{(pack == "" ? "" : ", pack " + pack)}: {walkNote}{(walkFirst ? "; jump links follow" : "")}");
                     }, cancel);
                     if (walkFirst) slot.JumpStart = (map, world, config, team, playerClass);
@@ -184,9 +187,10 @@ public sealed partial class ClassicBotBrain
                     var jumpCancel = _navCancel.Token;
                     var walk = slot.Graph;
                     int jumpThreads = BotJumpBuildThreads;   // read here, not on the build's thread
+                    var jumpPriority = JumpBuildPriority;
                     slot.JumpTask = MapJob($"jump {slot.Key}", () =>
                     {
-                        var g = BotNavigation.WithJumpLinks(walk, js.Map, js.World, js.Config, js.Team, js.PlayerClass, BotNavigation.CacheDirectory, out string jumpNote, jumpThreads, jumpCancel);
+                        var g = BotNavigation.WithJumpLinks(walk, js.Map, js.World, js.Config, js.Team, js.PlayerClass, BotNavigation.CacheDirectory, out string jumpNote, jumpThreads, jumpCancel, priority: jumpPriority);
                         return ((NavGraph?)g, jumpNote);
                     }, jumpCancel);
                 }

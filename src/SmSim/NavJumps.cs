@@ -162,6 +162,12 @@ public sealed record NavJumpOptions
     /// = at most that many. A bot client sets it low so a build on a big map does not starve its own frame loop (and the other bots' on the same machine).
     /// </summary>
     public int Threads { get; init; }
+    /// <summary>
+    /// The priority of the build's worker threads (perf-1221 P1; not part of the cache key: it changes when the build gets the cores, not what it finds). A bot
+    /// client builds at <see cref="ThreadPriority.Lowest"/> so that a long first build on a big map does not take cores from the player's game or its own
+    /// frame loop (the P0 report: about 2 cores for minutes); each thread gets its old priority back when its part ends. Default Normal: as before.
+    /// </summary>
+    public ThreadPriority BuildPriority { get; init; } = ThreadPriority.Normal;
 
     internal ulong Hash(ulong h)
     {
@@ -326,8 +332,11 @@ public sealed class NavJumpSet
         };
         return set;
 
-        void BuildRange(int from, int to) => Parallel.For(from, to, parallel, () => new NavGraph.DijkstraScratch(graph.NodeCount), (i, _, scratch) =>
+        // perf-1221 P1: each worker thread (the calling thread too, which runs one part itself) runs at o.BuildPriority and gets its own priority back at its part's
+        // end (Parallel.For calls localFinally on the same thread, also when cancelled or failed). Normal: the threads are not touched, as before.
+        void BuildRange(int from, int to) => Parallel.For(from, to, parallel, () => (Scratch: new NavGraph.DijkstraScratch(graph.NodeCount), Before: EnterPriority(o)), (i, _, local) =>
         {
+            var scratch = local.Scratch;
             int a = takeOffs[i];
             var start = graph.Position(a);
             var cands = new List<(int To, float Flat, byte Direction, byte Hold, float Power)>();
@@ -373,8 +382,28 @@ public sealed class NavJumpSet
                 }
             }
             perNode[i] = kept;
-            return scratch;
-        }, _ => { });
+            return local;
+        }, local => LeavePriority(o, local.Before));
+    }
+
+    /// <summary>Test seam (perf-1221 P1): called on each build thread with the options, the priority it runs at and, at its part's end, the priority it got back.</summary>
+    internal static Action<NavJumpOptions, ThreadPriority, ThreadPriority?>? BuildThreadProbe;
+
+    static ThreadPriority? EnterPriority(NavJumpOptions o)
+    {
+        if (o.BuildPriority == ThreadPriority.Normal) return null;
+        var thread = Thread.CurrentThread;
+        var before = thread.Priority;
+        try { thread.Priority = o.BuildPriority; } catch (ThreadStateException) { return null; }
+        BuildThreadProbe?.Invoke(o, thread.Priority, null);
+        return before;
+    }
+
+    static void LeavePriority(NavJumpOptions o, ThreadPriority? before)
+    {
+        if (before is not { } old) return;
+        try { Thread.CurrentThread.Priority = old; } catch (ThreadStateException) { }
+        BuildThreadProbe?.Invoke(o, o.BuildPriority, Thread.CurrentThread.Priority);
     }
 
     /// <summary>Take-off cells a checkpointed build (<see cref="INavJumpCheckpoint"/>) finishes and saves at a time (bots/a1-perf; ours: measured 1024 at about 5 min of a bot's build on mp_tdm_17, so a match's end lost up to that much; 128 measured about 18.5 s at 4 threads and about 53 s at 1 thread with one builder).</summary>

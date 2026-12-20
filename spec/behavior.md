@@ -4216,6 +4216,15 @@ Merged with perf/lean-bots (integrate/2026-10-29): perf/pass-1's `--bot-lean` fl
 | Human client GC mode | `GCLatencyMode.SustainedLowLatency` for a client that is not a bot (no blocking full collection unless memory runs low); `--gc-default` keeps the runtime's default | — | per process | `ModelViewer.StartNetwork` | ours | engineering rule (was ours) | none |
 | Probe (`--perf-probe`) | every 5 s and at the end: frame times, the renderer's CPU and GPU time, draw calls, objects, primitives, physics step, video memory, node, light (with shadows), decal, particle and mesh counts, managed heap, bytes allocated per frame, collections, working set | ms, counts, MB | per 5 s | `client/PerfProbe.cs` | test aid | - | - |
 
+### Process priority (perf-1221 P1; client, front end and bot clients; no protocol, config-hash or gameplay change)
+
+| Parameter | Value | Units | Timing basis | Where | Source | Kind | Confidence |
+|---|---|---|---|---|---|---|---|
+| Player client's process priority in a match | **AboveNormal** while in a match (from `OptionsHost.SetInMatch(true)`: a Join, a `--connect` or `--play-demo` launch), **Normal** again in the front end; only from Normal, and only lowered again when this rule raised it (a class someone else set is left as it is); never a bot (`--bot`) or a headless client; `--no-priority` keeps the system's default | Windows priority class | at a match's start and end | `ProcessPriority.OwnTarget`, `ProcessPriority.SetInMatch` (client) | ours (the P0 report of perf-1221: on a busy PC other programs took the cores the main and render threads need) | engineering rule (ours) | none |
+| Hosted bots' process priority | the bots a front end hosts start at **BelowNormal** (behind the hosted server and the player); `--no-priority` on the client keeps Normal | Windows priority class | at each bot's start | `ProcessPriority.LowerHostedBot`, `HostedBots.StartOne` | ours | engineering rule (ours) | none |
+| Hosted server's process priority | **Normal** (unchanged): the server of the player's own match must not wait behind other programs; the raised client already comes first | Windows priority class | at the server's start | `ProcessPriority.HostedServerTarget`, `HostedServer.Start` | ours | engineering rule (ours) | none |
+| Bot jump-link build thread priority | a bot client's jump-link build (walk-first and one-step) runs its worker threads at **Lowest** and gives each its old priority back at the end of its part; `--no-priority` keeps Normal; not part of the cache key (the set is the same) | thread priority | per build | `NavJumpOptions.BuildPriority`, `ClassicBotBrain.JumpBuildPriority` | ours | engineering rule (ours) | none |
+
 ### The Ork Boy on the wire and in the server (Ork O5; protocol 28)
 
 Since O5 the Ork plays: `smserver` and the networked client both load `GameplayTuning.LoadForMatch` (the Ork Boy as class 6 in Parity; `--ork-data` on both

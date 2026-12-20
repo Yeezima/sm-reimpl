@@ -75,12 +75,12 @@ public static class BotNavigation
     /// Throws when the map has nothing to build around (see <see cref="Setup"/>), or <see cref="OperationCanceledException"/> when
     /// <paramref name="cancel"/> is cancelled during the jump-link build (a graph build is short and runs to its end).
     /// </summary>
-    public static NavGraph LoadOrBuild(MapContent map, CollisionWorld world, SimConfig config, Team side, int playerClass, string cacheDirectory, out string note, CancellationToken cancel = default, bool oldDrops = false)
+    public static NavGraph LoadOrBuild(MapContent map, CollisionWorld world, SimConfig config, Team side, int playerClass, string cacheDirectory, out string note, CancellationToken cancel = default, bool oldDrops = false, ThreadPriority jumpBuildPriority = ThreadPriority.Normal)
     {
         var graph = LoadOrBuildWalk(map, world, config, side, cacheDirectory, out note, oldDrops);
         if (Loadouts.JumpPack(config, playerClass) is not null)
         {
-            graph = WithJumpLinks(graph, map, world, config, side, playerClass, cacheDirectory, out string jumpNote, cancel: cancel, lockPerKey: true);   // bots/a1-perf: the one-step build keeps per-key exclusion
+            graph = WithJumpLinks(graph, map, world, config, side, playerClass, cacheDirectory, out string jumpNote, cancel: cancel, lockPerKey: true, priority: jumpBuildPriority);   // bots/a1-perf: the one-step build keeps per-key exclusion
             note += "; " + jumpNote;
         }
         return graph;
@@ -89,11 +89,12 @@ public static class BotNavigation
     /// <summary>
     /// <paramref name="walk"/> (the side's walking graph) with the jump links of <paramref name="playerClass"/>'s pack, read from the cache or built and cached (a build is slow on a
     /// big map: minutes; one process builds a key while the others wait for its file). bots/new-maps: a bot client calls this after it already walks on the plain graph and swaps
-    /// the result in when it is ready; <paramref name="threads"/> (0 = all cores but one) caps the build's threads (<see cref="NavJumpOptions.Threads"/>).
+    /// the result in when it is ready; <paramref name="threads"/> (0 = all cores but one) caps the build's threads (<see cref="NavJumpOptions.Threads"/>) and <paramref name="priority"/>
+    /// sets their priority (<see cref="NavJumpOptions.BuildPriority"/>; perf-1221 P1: a bot client builds at Lowest).
     /// </summary>
-    public static NavGraph WithJumpLinks(NavGraph walk, MapContent map, CollisionWorld world, SimConfig config, Team side, int playerClass, string cacheDirectory, out string note, int threads = 0, CancellationToken cancel = default, bool lockPerKey = false)
+    public static NavGraph WithJumpLinks(NavGraph walk, MapContent map, CollisionWorld world, SimConfig config, Team side, int playerClass, string cacheDirectory, out string note, int threads = 0, CancellationToken cancel = default, bool lockPerKey = false, ThreadPriority priority = ThreadPriority.Normal)
     {
-        var options = new NavJumpOptions { Threads = threads };
+        var options = new NavJumpOptions { Threads = threads, BuildPriority = priority };   // perf-1221 P1: the priority is not part of the key
         ulong jumpKey = NavJumpSet.KeyFor(walk, config, playerClass, options);
         var set = NavCache.LoadOrBuildJumps(cacheDirectory, map.Name, jumpKey, walk.NodeCount,
             () => NavJumpSet.Build(walk, world, side, config, playerClass, options, cancel, NavCache.JumpParts(cacheDirectory, map.Name, jumpKey, walk.NodeCount, options.MaxPerNode)), out note, cancel, lockPerKey);   // bots/a1-perf: resumable; the map's build lock (walk-first) or the key's (one-step, lockPerKey)

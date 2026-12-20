@@ -110,8 +110,9 @@ public static class HostedBots
             var p = Process.Start(info);
             if (p is null) return false;
             WindowsJob.TryAssign(p);   // dies with the front end, like the hosted server
+            string? priority = ProcessPriority.LowerHostedBot(p, Godot.OS.GetCmdlineUserArgs());   // perf-1221 P1: BelowNormal, behind the hosted server and the player (--no-priority: unchanged)
             _bots.Add((p, slot));
-            Godot.GD.Print($"host: bot started (pid {p.Id}): --side {slot.Side} --class '{slot.Class}' on UDP {launch.Port}; log {logFile ?? "(Godot's default)"}");
+            Godot.GD.Print($"host: bot started (pid {p.Id}): --side {slot.Side} --class '{slot.Class}' on UDP {launch.Port}; log {logFile ?? "(Godot's default)"}{(priority is null ? "" : "; " + priority)}");
             return true;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)

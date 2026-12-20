@@ -89,6 +89,7 @@ public static class HostedServer
             return "The server could not be started: " + e.Message;
         }
         bool guarded = WindowsJob.TryAssign(process);
+        if (ProcessPriority.SetHostedServer(process, Godot.OS.GetCmdlineUserArgs()) is { } priority) Godot.GD.Print("host: server " + priority);   // perf-1221 P1: today no change (Normal), see ProcessPriority
         lock (_lock)
         {
             _process = process;

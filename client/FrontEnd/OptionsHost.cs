@@ -104,6 +104,8 @@ public sealed partial class OptionsHost : CanvasLayer
         if (_inMatch == inMatch) return;
         _inMatch = inMatch;
         ApplyFpsCap();
+        // perf-1221 P1: a player's client runs AboveNormal in a match and Normal in the front end (never a bot's or a headless client's; --no-priority keeps it)
+        if (SmClient.ProcessPriority.SetInMatch(inMatch, Bot, DisplayServer.GetName() == "headless", OS.GetCmdlineUserArgs()) is { } note) GD.Print(note);
     }
 
     /// <summary>The frame cap the rule gives now for the FPS CAP <paramref name="fpsCap"/> (<see cref="GameOptions.FpsCapInForce"/>, with the vsync mode requested and the main window's screen's refresh rate).</summary>
