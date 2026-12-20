@@ -147,4 +147,37 @@ public readonly record struct SoundLoudness(float GainDb, float RangeScale, floa
         yield return a with { Value = value };
         yield return a with { Reset = true, Value = 0f, Delay = a.Delay + a.Fade + ClassicBusHoldSeconds, Fade = ClassicBusReleaseSeconds };
     }
+
+    // ---- audio-1220 W2 g3 (lead 64 decision 2026-12-20, option 1; ours): the own player's flat voices on a limiter of their own, and Classic's -1.5 dB ceilings ----
+
+    /// <summary>
+    /// The bus the own player's flat voices take in Classic PvP's loudness pass (ours, audio-1220): a sibling of the sound bus with its own reverb (following the map's) and its own hard
+    /// limiter, straight into Master. Measured on the branch before it (a recorded bot fight): the own player's stacked flat gunfire drove the sound bus up to +11.6 dBFS ahead of its
+    /// limiter, which then took up to 12 dB off every other sound, the enemy's killing fire included (the "silence before death"). On its own bus the own fire's peaks only limit the own fire.
+    /// </summary>
+    public const string OwnBusName = "SmSfxOwn";
+
+    /// <summary>
+    /// Whether a voice takes <see cref="OwnBusName"/>: in the Classic loudness pass (<paramref name="classicLoudness"/>: a Classic PvP match without <c>--old-classic-loudness</c>) the own
+    /// player's flat voice that is not low-passed (<paramref name="lpfLevel"/> 0) and not on the on-hit high-pass buses (<paramref name="hitFilter"/>: the hit confirm keeps those). Every other
+    /// voice keeps its bus.
+    /// </summary>
+    public static bool OnOwnBus(bool classicLoudness, bool own, bool positioned, int lpfLevel, bool hitFilter) =>
+        classicLoudness && own && !positioned && lpfLevel == 0 && !hitFilter;
+
+    /// <summary>
+    /// The hard limiters' ceiling in the Classic loudness pass (dBFS, ours, audio-1220): on the sound bus, the own bus and Master. The limiters are sample-peak; the recorded fights reached a true
+    /// peak of 0.0 dBFS with sample peaks at -0.3, so 1.5 dB keeps the true peak at or under -1 dBFS (the lead's target, about -16 LUFS integrated).
+    /// </summary>
+    public const float ClassicCeilingDb = -1.5f;
+
+    /// <summary>The sound bus's (and the own bus's) hard limiter ceiling: <see cref="ClassicCeilingDb"/> in the Classic loudness pass, else -0.5 dBFS as before.</summary>
+    public static float SfxCeilingDb(bool classicLoudness) => classicLoudness ? ClassicCeilingDb : -0.5f;
+
+    /// <summary>
+    /// Master's hard limiter ceiling in the Classic loudness pass: the lower of <paramref name="ceilingDb"/> (the one in force without the pass: -0.3 dB less a positive bus volume, or the
+    /// clip guard's) and <see cref="ClassicCeilingDb"/> less a positive <paramref name="busDb"/> (Godot applies the bus volume after the effects). Outside the pass <paramref name="ceilingDb"/>.
+    /// </summary>
+    public static float MasterCeilingDb(float ceilingDb, float busDb, bool classicLoudness) =>
+        classicLoudness ? Math.Min(ceilingDb, ClassicCeilingDb - Math.Max(0f, busDb)) : ceilingDb;
 }
