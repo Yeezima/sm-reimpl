@@ -12,20 +12,24 @@ internal sealed class AddedEquipmentTimeline
     // Two 1 Hz refresh intervals plus half an interval for jitter after an early field end or a lost shield clear.
     public const double ListLeaseSeconds = 2.5 / AddedEquipmentWire.ResendHz;
     public const double FlashSeconds = 0.6;
-    const double HiddenKeepSeconds = AddedEquipmentRules.StealthSeconds + 1.0;
+    /// <summary>How long after an enemy's activation his missing record is kept hidden: the field's length in force plus 1 s (tuning-panel M3e: set by <see cref="Advance"/>).</summary>
+    double HiddenKeepSeconds => _stealthSeconds + 1.0;
 
     readonly uint?[] _listTicks = new uint?[AddedEquipmentWire.OvershieldKind + 1];
     readonly Dictionary<int, uint> _activationTicks = new();
     readonly Dictionary<int, uint> _inactiveThrough = new();
     double _now;
     int _rate = 1;
+    double _stealthSeconds = AddedEquipmentRules.DefaultStealthSeconds;
 
     public double ServerTick => _now;
 
-    public void Advance(double tick, int tickRate)
+    /// <summary>Moves the clock to <paramref name="tick"/>; <paramref name="stealthSeconds"/> is the stealth field's length in force (the config's <c>AddedEquipmentTuning.StealthSeconds</c>).</summary>
+    public void Advance(double tick, int tickRate, float stealthSeconds = AddedEquipmentRules.DefaultStealthSeconds)
     {
         _now = Math.Max(_now, tick);
         _rate = Math.Max(1, tickRate);
+        _stealthSeconds = Math.Max(0f, stealthSeconds);
     }
 
     /// <summary>Record only decoded lists. A duplicate or late packet cannot extend their lifetime or replace a clear.</summary>
@@ -68,9 +72,13 @@ internal sealed class AddedEquipmentTimeline
 
     public float ShieldShare(int player, float share) => ListInLife(AddedEquipmentWire.OvershieldKind, player) ? share : 0f;
 
-    public static float OwnStealthSeconds(bool listed, float remainingFromEndTick, in PlayerState state)
+    /// <summary>
+    /// The own stealth field's seconds left: the end tick's count, capped by what the item's cooldown says (<paramref name="cooldown"/>, the item's <c>ThrownSpec.Cooldown</c>, less the field's
+    /// <paramref name="stealthSeconds"/>; tuning-panel M3e: both from the config, not the constants), 0 when the field is not listed or the item is not spent.
+    /// </summary>
+    public static float OwnStealthSeconds(bool listed, float remainingFromEndTick, in PlayerState state, float cooldown, float stealthSeconds)
     {
-        float remainingFromCooldown = state.GrenadeCooldown - (AddedEquipmentRules.StealthCooldown - AddedEquipmentRules.StealthSeconds);
+        float remainingFromCooldown = state.GrenadeCooldown - (cooldown - stealthSeconds);
         return listed && Spent(state) ? MathF.Max(0f, MathF.Min(remainingFromEndTick, remainingFromCooldown)) : 0f;
     }
 
@@ -86,5 +94,6 @@ internal sealed class AddedEquipmentTimeline
         _inactiveThrough.Clear();
         _now = 0d;
         _rate = 1;
+        _stealthSeconds = AddedEquipmentRules.DefaultStealthSeconds;
     }
 }

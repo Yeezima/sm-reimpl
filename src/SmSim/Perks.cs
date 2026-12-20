@@ -226,10 +226,23 @@ public static class Perks
         Loadouts.RapidDeploymentPerk, Loadouts.SecondWeaponPerk, Loadouts.TeleportHomerPerk, Loadouts.TacticalReadoutPerk, Loadouts.SignumLinkPerk,
     };
 
+    /// <summary>
+    /// Rapid Deployment's values line, from the build's default spawn-time values (tuning-panel M3 integration: the text follows the data, not the other way round): the home and Teleport Homer time
+    /// (<see cref="SpawnTimes.DefaultRapidHomeFactor"/>) and a control point's (<see cref="SpawnTimes.DefaultPointExtraSeconds"/>, <see cref="SpawnTimes.DefaultRapidPointFactor"/>) on the default 5 s
+    /// respawn time: "5 s → 3 s; at a control point 10 s → 7 s". Build defaults only: a developer tuning-panel edit of the factors does not change this text.
+    /// </summary>
+    public static readonly string RapidDeploymentText = RapidText(5f);   // SimConfig.RespawnTime's default (pinned by TuningScoringTests)
+
+    static string RapidText(float b)
+    {
+        static string S(float v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        float point = b + SpawnTimes.DefaultPointExtraSeconds;
+        return $"Respawn time {S(b)} s → {S(b * SpawnTimes.DefaultRapidHomeFactor)} s; at a control point {S(point)} s → {S(point * SpawnTimes.DefaultRapidPointFactor)} s.";
+    }
     /// <summary>The values line of a server-rule perk (see <see cref="ServerRulePerks"/>), or null.</summary>
     public static string? RuleText(string perkName) => perkName.ToLowerInvariant() switch
     {
-        Loadouts.RapidDeploymentPerk => "Respawn time 5 s → 3 s.",
+        Loadouts.RapidDeploymentPerk => RapidDeploymentText,
         Loadouts.SecondWeaponPerk => "A third weapon slot on key 3 (Tactical Marine only): a second primary.",
         Loadouts.TeleportHomerPerk => "Allies may choose to respawn next to you while you live.",
         Loadouts.TacticalReadoutPerk => "Shows enemies' health and armour bars (no names).",

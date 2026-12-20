@@ -14,7 +14,7 @@ namespace SmClient;
 /// that differ from the original, EXPORT, the export list, IMPORT, RESET ALL. Tabs in the owner's order with their change counts; a list tab has its targets on the left. Each group: a blue
 /// heading (with the twin link line and UNLINK / LINK where the target has Loyalist, Chaos or relic twins), then rows of name, value, unit, original, the Applies tag (NEXT SPAWN, ...) and
 /// RESET; a read-only mirror of a host rule shows its value without an editor. The Advanced rows sit in a lighter box with a 1 px grey border, aligned to the columns above. Footer: the
-/// sync state and the This PC only note. Pad: LB / RB tabs, D-pad rows, A edit, X reset row, Y Changed only, B back. The logic is <see cref="TuningPanelModel"/>; edits go through
+/// sync state and the This PC only note. Pad: LB / RB tabs, D-pad left / right items (M3-P P6), D-pad up / down rows, UNLINK / LINK and the top bar, A press or edit, X reset row, Y Changed only, B back. The logic is <see cref="TuningPanelModel"/>; edits go through
 /// <see cref="ITuneLink"/> (M1-T2's client state, or <see cref="LocalTuneLink"/>'s preview). Client only.
 /// </summary>
 public partial class TuningPanel : CanvasLayer
@@ -32,7 +32,8 @@ public partial class TuningPanel : CanvasLayer
     PanelContainer? _panel;
     LineEdit? _search;
     CheckBox? _changedOnly, _advanced;
-    Label? _count, _status, _message, _heading, _info;
+    Label? _count, _status, _audience, _refusal, _message, _heading, _headingSide;
+    HBoxContainer? _info;
     OptionButton? _imports;
     Button? _export, _import, _resetAll;
     HBoxContainer? _tabs;
@@ -44,7 +45,9 @@ public partial class TuningPanel : CanvasLayer
     bool _building;
     string _say = "";
     readonly List<(TunePanelRow Row, SpinBox? Spin, PanelContainer Box)> _padRows = [];
-    int _padAt = -1;
+    // M3-P (P6): the pad's stops in screen order (the model's TunePad), each with the control it highlights and what A does there
+    IReadOnlyList<TunePadStop> _padStops = [];
+    readonly List<(Control Control, Action? Press)> _padTargets = [];
 
     public TuningPanel(Func<ITuneLink?> link, ITuneFiles? files, Action close, Func<string, string>? label = null)
     {
@@ -66,7 +69,7 @@ public partial class TuningPanel : CanvasLayer
     /// <summary>The value rows drawn now, in order (the self-test counts them).</summary>
     public IReadOnlyList<TunePanelRow> DrawnRows => _padRows.Select(r => r.Row).ToArray();
     /// <summary>The status line's text.</summary>
-    public string StatusText => _status?.Text ?? "";
+    public string StatusText => string.Join("  ", new[] { _status?.Text, _audience?.Text, _refusal?.Text }.Where(t => t is { Length: > 0 }));
 
     public override void _Ready()
     {
@@ -77,7 +80,13 @@ public partial class TuningPanel : CanvasLayer
         var outer = new VBoxContainer();
         outer.AddThemeConstantOverride("separation", 6);
         panel.AddChild(outer);
-        outer.AddChild(new Label { Text = "GAMEPLAY TUNING   (F7 menu, Esc closes)  -  Classic PvP, local test server only, edits apply live", Modulate = ToolsMenu.TitleGold });
+        // the title (mockup v2's line, in the front end's short texts: M3-P text audit)
+        var title = new HBoxContainer(); title.AddThemeConstantOverride("separation", 10); outer.AddChild(title);
+        for (int i = 0; i < TuningPanelModel.TitleParts.Count; i++)
+        {
+            if (i >= 2) title.AddChild(new Label { Text = "-", Modulate = ToolsMenu.TitleGold });
+            title.AddChild(new Label { Text = TuningPanelModel.TitleParts[i], Modulate = ToolsMenu.TitleGold });
+        }
 
         var bar = new HBoxContainer(); bar.AddThemeConstantOverride("separation", 10); outer.AddChild(bar);
         _search = new LineEdit { PlaceholderText = "Search all tabs", CustomMinimumSize = new Vector2(250, 0), Name = "Search" };
@@ -103,7 +112,7 @@ public partial class TuningPanel : CanvasLayer
         {
             var t = tab;
             var b = new Button { ToggleMode = true, ButtonGroup = group, FocusMode = Control.FocusModeEnum.None, Name = "Tab" + tab };
-            b.Pressed += () => { _model.Tab = t; _model.Item = 0; _padAt = -1; Redraw(true); };
+            b.Pressed += () => { _model.SelectTab(t); Redraw(true); };
             _tabs.AddChild(b);
         }
 
@@ -119,9 +128,12 @@ public partial class TuningPanel : CanvasLayer
         var right = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         right.AddThemeConstantOverride("separation", 4);
         body.AddChild(right);
+        var headLine = new HBoxContainer(); headLine.AddThemeConstantOverride("separation", 12); right.AddChild(headLine);
         _heading = new Label { Modulate = ToolsMenu.Blue };
-        right.AddChild(_heading);
-        _info = new Label { Modulate = Colors.White };
+        headLine.AddChild(_heading);
+        _headingSide = new Label { Modulate = ToolsMenu.Blue, MouseFilter = Control.MouseFilterEnum.Pass };   // "(Loyalist; Chaos twin: ...)": its own label (text audit)
+        headLine.AddChild(_headingSide);
+        _info = new HBoxContainer(); _info.AddThemeConstantOverride("separation", 14);
         right.AddChild(_info);
         var header = new HBoxContainer(); header.AddThemeConstantOverride("separation", 0); right.AddChild(header);
         Cell(header, "", ColDot); Cell(header, "", ColLabel);
@@ -135,12 +147,20 @@ public partial class TuningPanel : CanvasLayer
 
         outer.AddChild(new HSeparator());
         var foot = new HBoxContainer(); outer.AddChild(foot);
-        _status = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, MouseFilter = Control.MouseFilterEnum.Pass };   // M2: a long refusal does not widen the panel (the tooltip has it all)
+        foot.AddThemeConstantOverride("separation", 14);
+        _status = new Label { MouseFilter = Control.MouseFilterEnum.Pass };   // M3-P: the sync state, who the set goes to and a refusal are three short labels (text audit); the tooltip has the whole line
         foot.AddChild(_status);
+        _audience = new Label { Modulate = ToolsMenu.Grey, MouseFilter = Control.MouseFilterEnum.Pass };
+        foot.AddChild(_audience);
+        // the server's refusal: a refusal line, which the front end's text rule lets run long (UiKit.TextKind "refusal"); cut at the panel's width, the tooltip has it all
+        _refusal = SmClient.Customizer.UiKit.TextKind(new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, MouseFilter = Control.MouseFilterEnum.Pass, Modulate = new Color(1f, 0.6f, 0.3f) }, "refusal");
+        foot.AddChild(_refusal);
         Btn(foot, "CLOSE", () => _close(), "Closes the panel (Esc).");
-        _message = new Label { Modulate = ToolsMenu.Grey };
+        _message = SmClient.Customizer.UiKit.TextKind(new Label { Modulate = ToolsMenu.Grey }, "progress");   // the panel's progress line (what the last edit sent)
         outer.AddChild(_message);
-        outer.AddChild(new Label { Text = "This PC only (--dev-tools on 127.0.0.1). Public, LAN and Internet servers never take edits. Exports hold changed values only.", Modulate = ToolsMenu.Grey });
+        var note = new HBoxContainer(); note.AddThemeConstantOverride("separation", 14); outer.AddChild(note);
+        note.TooltipText = "Public, LAN and Internet servers never take edits. Exports hold changed values only.";
+        foreach (var part in TuningPanelModel.FooterNotes) note.AddChild(new Label { Text = part, Modulate = ToolsMenu.Grey });
         RefreshImports();
     }
 
@@ -197,7 +217,7 @@ public partial class TuningPanel : CanvasLayer
         if (_link() is not { } link || _rows is null) return;
         var baseline = link.TuneBaseline;
         var set = link.TuneSet;
-        string sig = $"{set.Hash:x8}/{set.Count}/{_model.Tab}/{_model.Item}/{_model.Search}/{_model.ChangedOnly}/{_model.Advanced}/{_linkVersion}/{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(baseline)}/{link.TuneLive}/{link.TuneCanEdit}";
+        string sig = $"{set.Hash:x8}/{set.Count}/{_model.Tab}/{_model.List}/{_model.Item}/{_model.Search}/{_model.ChangedOnly}/{_model.Advanced}/{_linkVersion}/{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(baseline)}/{link.TuneLive}/{link.TuneCanEdit}";
         _model.ReadOnly = !link.TuneCanEdit;   // review P4: a spectator's panel shows the values and edits nothing
         if (force || sig != _drawn)
         {
@@ -227,28 +247,39 @@ public partial class TuningPanel : CanvasLayer
             bool searching = _model.Search.Trim().Length > 0;
             var items = searching ? [] : _model.ItemList(baseline);
             _itemsFrame!.Visible = items.Count > 0;
-            if (items.Count > 0 && !items.Any(i => i.Target == _model.Item)) _model.Item = items[0].Target;   // a twin folded back under its Loyalist entry, or a new tab
+            if (items.Count > 0 && !items.Any(i => _model.IsSelected(i, items))) _model.Select(items[0]);   // a twin folded back under its Loyalist entry, or a new tab
             foreach (var item in items)
             {
                 var it = item;
-                // the count covers the family: a linked edit changes the twins too, and they sit under this entry
-                var family = it.Target == TuningPanelModel.GeneralItem ? [] : items.Any(x => it.Twins.Contains(x.Target)) ? new[] { it.Target } : it.Twins.Append(it.Target).ToArray();
-                int changed = set.Entries.Count(e => _model.Catalog.Row(e.Row) is { } r && r.Tab == _model.Tab && (r.IsList ? family.Contains(e.Target) : it.Target == TuningPanelModel.GeneralItem));
-                var b = new Button { Text = it.Label + (changed > 0 ? $"  ({changed})" : ""), ToggleMode = true, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(ItemsWidth - 14, 0), TooltipText = it.Name };
-                b.SetPressedNoSignal(it.Target == _model.Item);
-                b.Pressed += () => { _model.Item = it.Target; _padAt = -1; Redraw(true); };
+                int changed = _model.ChangedInItem(it, items, set, baseline);   // M3-P: per list (a strike and a charge of one wargear count apart), a perk its copies
+                var b = new Button { Text = it.Label, ToggleMode = true, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(ItemsWidth - 14, 0), TooltipText = it.Name, ClipText = true };
+                if (changed > 0)   // the count is its own label at the button's right (text audit: "Combat knife: light 1  (2)" would be one long text)
+                {
+                    var n = new Label { Text = $"({changed})", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+                    n.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+                    n.OffsetRight = -8;
+                    b.AddChild(n);
+                }
+                b.SetPressedNoSignal(_model.IsSelected(it, items));
+                b.Pressed += () => { _model.Select(it); Redraw(true); };
                 _items.AddChild(b);
             }
 
-            var shown = items.FirstOrDefault(i => i.Target == _model.Item);
-            _heading!.Text = searching ? "SEARCH: EVERY TAB" : shown is not null ? _model.ItemHeading(shown, baseline) : TuningPanelModel.TabName(_model.Tab).ToUpperInvariant();
-            _info!.Text = searching ? "Matches in every tab.  Blank Applies = from the next tick." : TabNote(_model.Tab);
+            var shown = items.FirstOrDefault(i => _model.IsSelected(i, items));
+            var (head, side) = searching || shown is null ? (searching ? "SEARCH: EVERY TAB" : TuningPanelModel.TabName(_model.Tab).ToUpperInvariant(), "") : _model.ItemHeadingShort(shown, baseline);
+            _heading!.Text = head;
+            _headingSide!.Text = side.Length > 0 ? $"({side})" : "";
+            _headingSide.TooltipText = shown is not null && !searching ? _model.ItemHeading(shown, baseline) : "";
+            foreach (var c in _info!.GetChildren()) { _info.RemoveChild(c); c.QueueFree(); }
+            foreach (var part in searching ? TuningPanelModel.SearchNote : TuningPanelModel.TabNote(_model.Tab)) _info.AddChild(new Label { Text = part, Modulate = Colors.White });
 
             foreach (var c in _rows!.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
             _padRows.Clear();
+            _padTargets.Clear();
+            _padTargets.Add((_export!, Export)); _padTargets.Add((_import!, Import)); _padTargets.Add((_resetAll!, ResetAll));   // the top bar's stops (TunePad.Stops order)
             var groups = _model.View(baseline, set);
             if (groups.Count == 0)
-                _rows.AddChild(new Label { Text = searching ? "No value matches." : _model.ChangedOnly ? "No changed values here." : "No values on this tab yet.", Modulate = ToolsMenu.Grey });
+                _rows.AddChild(new Label { Text = searching ? "No value matches." : _model.ChangedOnly ? "No changed values here." : "No values here yet.", Modulate = ToolsMenu.Grey });
             foreach (var g in groups)
             {
                 Control into = _rows;
@@ -269,19 +300,12 @@ public partial class TuningPanel : CanvasLayer
                 GroupHeading(into, g, searching, baseline, set);
                 foreach (var r in g.Rows) Row(into, r, baseline);
             }
-            if (_padAt >= _padRows.Count) _padAt = _padRows.Count - 1;
+            _padStops = TunePad.Stops(groups);
+            _model.Pad.Clamp(_padStops);
             PadHighlight();
         }
         finally { _building = false; }
     }
-
-    static string TabNote(TuneTab tab) => tab switch
-    {
-        TuneTab.BodyRegen => "The marine's body: every class without a body of its own.  Blank Applies = from the next tick.",
-        TuneTab.Scoring => "Values the host rules set are shown read-only: change them in the host rules.",
-        TuneTab.Weapons or TuneTab.Equipment => "Every class that carries it.  Blank Applies = from the next tick.",
-        _ => "Blank Applies = from the next tick.",
-    };
 
     void GroupHeading(Control into, TunePanelGroup g, bool searching, SimConfig baseline, TuningSet set)
     {
@@ -289,21 +313,33 @@ public partial class TuningPanel : CanvasLayer
         into.AddChild(line);
         string heading = searching || g.Advanced ? g.Heading : g.Rows[0].Group;
         if (!searching && g.Advanced) heading = TuningPanelModel.AdvancedHeading;
-        Cell(line, heading, g.Twins.Count > 0 ? ColDot + ColLabel - 150 : ColDot + ColLabel + ColValue + ColUnit, ToolsMenu.Blue);
+        int width = g.Twins.Count > 0 ? ColDot + ColLabel - 150 : ColDot + ColLabel + ColValue + ColUnit;
+        if (searching)
+        {
+            // a search heading names tab, item and group: one short label each (text audit)
+            var pieces = heading.Split(" - ");
+            var holder = new HBoxContainer { CustomMinimumSize = new Vector2(width, 0) };
+            holder.AddThemeConstantOverride("separation", 10);
+            for (int i = 0; i < pieces.Length; i++) holder.AddChild(new Label { Text = (i > 0 ? "- " : "") + pieces[i], Modulate = ToolsMenu.Blue });
+            line.AddChild(holder);
+        }
+        else Cell(line, heading, width, ToolsMenu.Blue);
         if (g.Twins.Count == 0) return;
         line.AddChild(new LinkIcon { Linked = g.Linked, CustomMinimumSize = new Vector2(40, 20) });
-        string twins = string.Join(", ", g.Twins.Select(_model.TwinLabel));
-        string who = g.Twins.Count > 1 ? $"its {g.Twins.Count} twins" : twins;   // the heading above names them all
-        Cell(line, g.Linked ? $"linked with {who}: an edit changes {(g.Twins.Count > 1 ? "all" : "both")}" : $"unlinked: {who} {(g.Twins.Count > 1 ? "keep their" : "keeps its")} own values", 150 + ColValue + ColUnit + ColOriginal - 40, ToolsMenu.Grey).TooltipText = twins;
-        var b = Btn(line, g.Linked ? "UNLINK" : "LINK", () =>
+        var twinLabels = g.Twins.Select(_model.TwinLabel).ToArray();
+        string twins = string.Join(", ", twinLabels);
+        Cell(line, TuningPanelModel.LinkLine(twinLabels, g.Linked), 150 + ColValue + ColUnit + ColOriginal - 40, ToolsMenu.Grey).TooltipText = TuningPanelModel.LinkTooltip(twinLabels, g.Linked);
+        Action toggle = () =>
         {
             var edits = _model.SetLinked(g, !g.Linked, baseline, set);
             if (edits.Count > 0) _link()?.SendTuneApply(edits);
             Say(g.Linked ? $"unlinked {g.Heading}" : $"linked {g.Heading}: {edits.Count} value(s) copied to {twins}");
             _linkVersion++;
             Redraw(true);
-        }, g.Linked ? "Edit this side alone; the twins keep their own values." : "Link again: copies this side's values to the twins.");
+        };
+        var b = Btn(line, g.Linked ? "UNLINK" : "LINK", toggle, g.Linked ? "Edit this side alone; the twins keep their own values." : "Link again: copies this side's values to the twins.");
         b.CustomMinimumSize = new Vector2(ColApplies - 10, 0);
+        _padTargets.Add((b, toggle));   // P6: the pad reaches UNLINK / LINK
     }
 
     void Row(Control into, TunePanelRow r, SimConfig baseline)
@@ -314,9 +350,9 @@ public partial class TuningPanel : CanvasLayer
         box.AddChild(line);
         into.AddChild(box);
         Cell(line, r.Changed ? "•" : "", ColDot, ToolsMenu.Gold);
-        var name = Cell(line, r.Row.Label, ColLabel);
+        var name = Cell(line, TuningPanelModel.ShortLabel(r.Row, r.Group), ColLabel);   // M3-P text audit: the heading's words are not repeated; the tooltip has the whole label
         bool editable = _model.CanEdit(r);
-        name.TooltipText = (r.Row.Note ?? r.Row.Key) + (editable ? $"\nRange {TuningPanelModel.Format(r.Row, r.Row.Min)} to {TuningPanelModel.Format(r.Row, r.Row.Max)}" : "");
+        name.TooltipText = r.Row.Label + "\n" + (r.Row.Note ?? r.Row.Key) + (editable ? $"\nRange {TuningPanelModel.Format(r.Row, r.Row.Min)} to {TuningPanelModel.Format(r.Row, r.Row.Max)}" : "");
         SpinBox? spin = null;
         if (editable)
         {
@@ -338,7 +374,7 @@ public partial class TuningPanel : CanvasLayer
             line.AddChild(holder);
         }
         else Cell(line, TuningPanelModel.Format(r.Row, r.Value), ColValue, ToolsMenu.Grey).TooltipText = r.Row.Note ?? "";
-        Cell(line, r.Row.Unit, ColUnit, ToolsMenu.Grey);
+        Cell(line, TuningPanelModel.ShortUnit(r.Row.Unit), ColUnit, ToolsMenu.Grey).TooltipText = r.Row.Unit;
         var original = Cell(line, TuningPanelModel.OriginalText(r), ColOriginal, ToolsMenu.Grey);
         if (r.DataValue is not null) original.TooltipText = "The build's value, then the SM1 data value (before the owner's balance changes).";
         string tag = TuningPanelModel.TimingTag(r.Row.Timing);
@@ -360,6 +396,8 @@ public partial class TuningPanel : CanvasLayer
             if (!r.Changed) reset.Modulate = new Color(1, 1, 1, 0.45f);
         }
         _padRows.Add((r, spin, box));
+        var spinNow = spin;
+        _padTargets.Add((box, spinNow is null ? null : () => spinNow.GetLineEdit().GrabFocus()));   // P6: A edits the value
     }
 
     static double ArrowStep(TunePanelRow r)
@@ -372,12 +410,16 @@ public partial class TuningPanel : CanvasLayer
 
     void UpdateStatus(ITuneLink link, TuningSet set)
     {
-        int n = TuningPanelModel.ChangedCount(set);
-        _count!.Text = n == 0 ? "no value differs from the original" : $"{n} value{(n == 1 ? "" : "s")} differ{(n == 1 ? "s" : "")} from the original";
-        var (footer, good) = TuningPanelModel.Footer(link);   // M2: the server's refusal (review N1) and who the set goes to
-        _status!.Text = footer;
-        _status.TooltipText = footer;
-        _status.Modulate = good ? ToolsMenu.Green : new Color(1f, 0.6f, 0.3f);
+        _count!.Text = TuningPanelModel.CountText(TuningPanelModel.ChangedCount(set));
+        var (footer, _) = TuningPanelModel.Footer(link);   // M2: the server's refusal (review N1) and who the set goes to; the whole sentence is the tooltip
+        var parts = TuningPanelModel.FooterParts(link);
+        _status!.Text = parts.Sync;
+        _status.TooltipText = footer + (link.TuneLive ? "" : "\n" + link.TuneStatus);
+        _status.Modulate = parts.Good || (link.TuneLive && link.TuneInSync) ? ToolsMenu.Green : new Color(1f, 0.6f, 0.3f);
+        _audience!.Text = parts.Audience;
+        _audience.TooltipText = footer;
+        _refusal!.Text = parts.Refusal;
+        _refusal.TooltipText = parts.Refusal;
         _message!.Text = _say;
         bool files = _files is not null;
         _export!.Disabled = !files || set.IsEmpty;
@@ -442,7 +484,8 @@ public partial class TuningPanel : CanvasLayer
         Say($"imported {name}: {set.Count} value(s)" + (note.Length > 0 ? "; " + note : ""));
     }
 
-    // ---- the pad (mockup v1 pad plan: LB / RB tabs, A edit, X reset row, Y Changed only, B back) ----
+    // ---- the pad (mockup v1 pad plan: LB / RB tabs, A edit, X reset row, Y Changed only, B back; M3-P P6, decision 2026-12-20: D-pad left / right pick the item, up / down walk the rows,
+    // UNLINK / LINK and the top bar's EXPORT, IMPORT and RESET ALL; the cursor is the model's TunePad) ----
 
     /// <summary>A pad button while the panel is open; true when used. B is the caller's (back to the game, as Esc).</summary>
     public bool PadPress(JoyButton button)
@@ -451,20 +494,22 @@ public partial class TuningPanel : CanvasLayer
         {
             case JoyButton.LeftShoulder or JoyButton.RightShoulder:
                 int at = Math.Max(0, IndexOf(TuningPanelModel.Tabs, _model.Tab)) + (button == JoyButton.RightShoulder ? 1 : -1);
-                _model.Tab = TuningPanelModel.Tabs[(at + TuningPanelModel.Tabs.Count) % TuningPanelModel.Tabs.Count];
-                _model.Item = 0; _model.Search = ""; if (_search is not null) _search.Text = ""; _padAt = -1;
+                _model.SelectTab(TuningPanelModel.Tabs[(at + TuningPanelModel.Tabs.Count) % TuningPanelModel.Tabs.Count]);
+                _model.Search = ""; if (_search is not null) _search.Text = "";
                 Redraw(true);
                 return true;
+            case JoyButton.DpadLeft or JoyButton.DpadRight:
+                if (_link() is { } link && _model.Search.Trim().Length == 0 && _model.StepItem(button == JoyButton.DpadRight ? 1 : -1, link.TuneBaseline)) Redraw(true);
+                return true;
             case JoyButton.DpadDown or JoyButton.DpadUp:
-                if (_padRows.Count == 0) return true;
-                _padAt = Math.Clamp(_padAt + (button == JoyButton.DpadDown ? 1 : -1), 0, _padRows.Count - 1);
+                _model.Pad.Move(button == JoyButton.DpadDown ? 1 : -1, _padStops);
                 PadHighlight();
                 return true;
             case JoyButton.A:
-                if (_padAt >= 0 && _padRows[_padAt].Spin is { } spin) spin.GetLineEdit().GrabFocus();
+                if (PadTarget() is { Press: { } press } && !(PadTarget()!.Value.Control is Button { Disabled: true })) press();
                 return true;
             case JoyButton.X:
-                if (_padAt >= 0) Reset(_padRows[_padAt].Row);
+                if (_model.Pad.Current(_padStops) is { Kind: TunePadKind.Row } stop && PadRow(stop) is { } row) Reset(row);
                 return true;
             case JoyButton.Y:
                 _changedOnly?.SetPressed(!_changedOnly.ButtonPressed);
@@ -473,17 +518,45 @@ public partial class TuningPanel : CanvasLayer
         return false;
     }
 
+    /// <summary>The pad cursor's stop as the panel draws it (the self-test and the proof read it): "EXPORT", "UNLINK FIRE", "row 201", or "" for none.</summary>
+    public string PadFocus => _model.Pad.Current(_padStops) is not { } stop ? "" : stop.Kind switch
+    {
+        TunePadKind.Export => "EXPORT",
+        TunePadKind.Import => "IMPORT",
+        TunePadKind.ResetAll => "RESET ALL",
+        TunePadKind.Link => (PadTarget()?.Control is Button b ? b.Text : "LINK") + " group " + stop.Group,
+        _ => PadRow(stop) is { } r ? "row " + r.Row.Id : "row",
+    };
+
+    (Control Control, Action? Press)? PadTarget() => _model.Pad.At >= 0 && _model.Pad.At < _padTargets.Count ? _padTargets[_model.Pad.At] : null;
+
+    TunePanelRow? PadRow(TunePadStop stop)
+    {
+        int i = _model.Pad.At;
+        return i >= 0 && i < _padTargets.Count ? _padRows.FirstOrDefault(r => ReferenceEquals(r.Box, _padTargets[i].Control)).Row : null;
+    }
+
     static int IndexOf(IReadOnlyList<TuneTab> list, TuneTab tab) { for (int i = 0; i < list.Count; i++) if (list[i] == tab) return i; return -1; }
+
+    static StyleBoxFlat PadFocusStyle() => new() { BgColor = new Color(0.12f, 0.13f, 0.16f), BorderColor = Colors.White, BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1, ContentMarginLeft = 0, ContentMarginRight = 0 };
 
     void PadHighlight()
     {
-        for (int i = 0; i < _padRows.Count; i++)
+        for (int i = 0; i < _padTargets.Count; i++)
         {
-            var box = _padRows[i].Box;
-            if (i == _padAt) box.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.12f, 0.13f, 0.16f), BorderColor = Colors.White, BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1, BorderWidthBottom = 1, ContentMarginLeft = 0, ContentMarginRight = 0 });
-            else box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+            bool on = i == _model.Pad.At;
+            switch (_padTargets[i].Control)
+            {
+                case PanelContainer box:
+                    if (on) box.AddThemeStyleboxOverride("panel", PadFocusStyle()); else box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+                    break;
+                case Button button:   // the v2 menu's pad focus outline on a button
+                    if (on) { var st = PadFocusStyle(); st.ContentMarginLeft = st.ContentMarginRight = 8; button.AddThemeStyleboxOverride("normal", st); button.AddThemeStyleboxOverride("disabled", st); }
+                    else { button.RemoveThemeStyleboxOverride("normal"); button.RemoveThemeStyleboxOverride("disabled"); }
+                    break;
+            }
         }
-        if (_padAt >= 0 && _rows?.GetParent() is ScrollContainer scroll) { var b = _padRows[_padAt].Box; Callable.From(() => { if (IsInstanceValid(b)) scroll.EnsureControlVisible(b); }).CallDeferred(); }
+        if (PadTarget() is { Control: PanelContainer row } && _rows?.GetParent() is ScrollContainer scroll) Callable.From(() => { if (IsInstanceValid(row)) scroll.EnsureControlVisible(row); }).CallDeferred();
     }
 
     // ---- test aids ----
@@ -499,7 +572,7 @@ public partial class TuningPanel : CanvasLayer
         string verb = colon < 0 ? word : word[..colon], arg = colon < 0 ? "" : word[(colon + 1)..];
         switch (verb)
         {
-            case "tab" when Enum.TryParse<TuneTab>(arg, out var tab): _model.Tab = tab; _model.Item = 0; Redraw(true); return true;
+            case "tab" when Enum.TryParse<TuneTab>(arg, out var tab): _model.SelectTab(tab); Redraw(true); return true;
             case "search": _model.Search = arg; if (_search is not null) _search.Text = arg; Redraw(true); return true;
             case "changed": _changedOnly?.SetPressed(arg == "on"); return true;
             case "advanced": _advanced?.SetPressed(arg == "on"); return true;
@@ -518,13 +591,16 @@ public partial class TuningPanel : CanvasLayer
                 if (_link() is not { } l2) return false;
                 var items = _model.ItemList(l2.TuneBaseline);
                 if (n < 0 || n >= items.Count) return false;
-                _model.Item = items[n].Target; Redraw(true); return true;
+                _model.Select(items[n]); Redraw(true); return true;
             case "setrow":   // M2 test aid: setrow:ID=VALUE on the shown item's row with that id
                 int eq2 = arg.IndexOf('=');
                 if (eq2 <= 0 || !ushort.TryParse(arg[..eq2], out ushort id) || !float.TryParse(arg[(eq2 + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out float v2)) return false;
                 if (_padRows.FirstOrDefault(r => r.Row.Row.Id == id).Row is not { } shownRow) return false;
                 Edit(shownRow, v2);
                 return true;
+            case "pad":   // M3-P test aid: pad:left|right|up|down|a|x, a pad button as the pad presses it
+                var button = arg switch { "left" => JoyButton.DpadLeft, "right" => JoyButton.DpadRight, "up" => JoyButton.DpadUp, "down" => JoyButton.DpadDown, "a" => JoyButton.A, "x" => JoyButton.X, _ => JoyButton.Invalid };
+                return button != JoyButton.Invalid && PadPress(button);
             case "unlink" or "link":   // M2 test aid: unlink:GROUP / link:GROUP on the shown item
                 if (_link() is not { } l3) return false;
                 var g = _model.View(l3.TuneBaseline, l3.TuneSet).FirstOrDefault(x => x.Twins.Count > 0 && x.Rows[0].Group == arg);

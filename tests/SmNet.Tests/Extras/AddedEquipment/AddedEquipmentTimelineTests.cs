@@ -43,7 +43,7 @@ public sealed class AddedEquipmentTimelineTests
         view.Advance(LiveTick + AddedEquipmentTimeline.FlashSeconds * Rate, Rate);
         Assert.True(view.FlashAge(first) >= AddedEquipmentTimeline.FlashSeconds);
         Assert.True(view.KeepAbsent(first.Player));
-        view.Advance(LiveTick + (AddedEquipmentRules.StealthSeconds + 1) * Rate, Rate);
+        view.Advance(LiveTick + (AddedEquipmentRules.DefaultStealthSeconds + 1) * Rate, Rate);
         Assert.False(view.KeepAbsent(first.Player));
         Assert.False(view.AcceptFlash(first with { Player = 4 }));
     }
@@ -145,10 +145,10 @@ public sealed class AddedEquipmentTimelineTests
     public void Own_stealth_rejects_a_reset_or_ended_field_and_caps_time_at_the_end_tick()
     {
         var me = new PlayerState(Player, Vector3.Zero, Vector3.Zero, 0f, true) { Alive = true, GrenadeCooldown = 28f };
-        Assert.Equal(3f, AddedEquipmentTimeline.OwnStealthSeconds(true, 3f, me));
-        Assert.Equal(6f, AddedEquipmentTimeline.OwnStealthSeconds(true, 8f, me));
-        Assert.Equal(0f, AddedEquipmentTimeline.OwnStealthSeconds(false, 3f, me));
-        Assert.Equal(0f, AddedEquipmentTimeline.OwnStealthSeconds(true, 3f, me with { Grenades = 1, GrenadeCooldown = 0f }));
-        Assert.Equal(0f, AddedEquipmentTimeline.OwnStealthSeconds(true, 3f, me with { GrenadeCooldown = 22f }));
+        Assert.Equal(3f, AddedEquipmentTimeline.OwnStealthSeconds(true, 3f, me, AddedEquipmentRules.StealthCooldown, AddedEquipmentRules.DefaultStealthSeconds));
+        Assert.Equal(6f, AddedEquipmentTimeline.OwnStealthSeconds(true, 8f, me, AddedEquipmentRules.StealthCooldown, AddedEquipmentRules.DefaultStealthSeconds));
+        Assert.Equal(0f, AddedEquipmentTimeline.OwnStealthSeconds(false, 3f, me, AddedEquipmentRules.StealthCooldown, AddedEquipmentRules.DefaultStealthSeconds));
+        Assert.Equal(0f, AddedEquipmentTimeline.OwnStealthSeconds(true, 3f, me with { Grenades = 1, GrenadeCooldown = 0f }, AddedEquipmentRules.StealthCooldown, AddedEquipmentRules.DefaultStealthSeconds));
+        Assert.Equal(0f, AddedEquipmentTimeline.OwnStealthSeconds(true, 3f, me with { GrenadeCooldown = 22f }, AddedEquipmentRules.StealthCooldown, AddedEquipmentRules.DefaultStealthSeconds));
     }
 }

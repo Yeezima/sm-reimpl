@@ -206,7 +206,9 @@ public class TuningPanelModelTests
         var m = new TuningPanelModel(TuneCatalog.Default) { Tab = TuneTab.BodyRegen };
         Assert.Equal(6, m.View(c, TuningSet.Empty).Sum(g => g.Rows.Count));
         m.Tab = TuneTab.Scoring;
-        Assert.All(m.View(c, TuningSet.Empty).SelectMany(g => g.Rows), r => Assert.False(r.Editable));
+        var shown = m.View(c, TuningSet.Empty).SelectMany(g => g.Rows).ToList();
+        Assert.All(shown.Where(r => r.Row.Mirrors is not null), r => Assert.False(r.Editable));
+        Assert.All(shown.Where(r => r.Row.Mirrors is null), r => Assert.True(r.Row.Id >= TuneCatalog.ScoringFirstId && r.Editable));   // M3d: savior, long shot, point extra (pickup rows hidden without pickups)
     }
 
     [Fact]
