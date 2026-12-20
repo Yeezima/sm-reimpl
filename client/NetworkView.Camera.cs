@@ -16,7 +16,8 @@ namespace SmClient;
 /// (<see cref="CameraTuning.For"/>); each names a curve of the original camera rig (<see cref="CameraRig"/>) that gives the
 /// camera's and its collision pivot's place relative to the feet for the view's pitch. The camera is the yaw-rotated offset
 /// from the feet, pulled in by sphere casts along head to shoulder, to pivot, to camera with a damped pull-in (M40-T6, camera/hop-and-walls: <see cref="CastClear"/>,
-/// <see cref="DampFraction"/>; the rig's pivot is an interpretation: the inner bone), and looks along the view direction; exploration and aim are blended over the aim set's <c>blend_in_time</c>
+/// <see cref="DampFraction"/>; the rig's pivot is an interpretation: the inner bone; since playtest-fixes-1221 only under <c>--old-camera-pullin</c>: by default the camera pulls in only for
+/// what is behind the player, <see cref="RearPullPlace"/>), and looks along the view direction; exploration and aim are blended over the aim set's <c>blend_in_time</c>
 /// (position and field of view; the aim blend follows <see cref="PlayerState.Aiming"/> of the predicted state), the view's
 /// pitch is clamped to the sets' lower limit and to 89.9 degrees up (sim/roll-fire-pitch; above a set's upper limit the camera keeps that limit's place), and the mouse look is scaled by the sets' <c>speed_mouse</c> / 100 (aim 0.6, sniper
 /// zoom 0.2). Field of view is taken as vertical (interpretation). Relax delay and speed, aim blend speed and distance and
@@ -432,145 +433,152 @@ public partial class NetworkView
             head = new Vector3(blocked.X, blocked.Y, blocked.Z);
         }
         if (!_cameraPlaced) CamProbeCut();
-        // Lookahead: the same two legs cast for where the player will be in 0.12 s and 0.25 s (its velocity, stopped by walls) and
-        // looking where the view is turning, so a wall corner that is about to cross the camera's line starts the pull-in early
-        // instead of meeting the hard cast all at once.
-        // camera/hop-and-walls: a shoulder leg first. The rig's pivot is beside, above and behind the head; a single leg from the head to it shrank all three together, so a wall behind
-        // the character took the camera into the head and across the view (0.07 m from it, the world sliding sideways and down). Now the side and height come first (head to shoulder) and
-        // only the way back meets the wall behind. The shoulder is the pivot's place without its distance along the facing.
-        // Review pass: the height comes before the side (a pillar at the right shoulder took the height too). camera/right-shoulder-fov (owner 2026-11-02): the camera stays on the right shoulder, a blocked side only pulls it in.
-        var shoulderRig = new System.Numerics.Vector3(pivot.X, 0f, pivot.Z);
-        var legStart = head;
-        Vector3 raisedAt = head, sideRight = Vector3.Zero;   // feel/flight-camera: the chain coupling's inputs
-        if (!OldCameraCollision)
-        {
-            if (!_cameraPlaced) _rigFocus = 0f;   // a respawn or first frame: nothing carries over
-            var heightRig = new System.Numerics.Vector3(0f, 0f, pivot.Z);
-            // feel/flight-camera: the legs pull in with an acceleration limit and without their own instant hard clamp (the single guard below keeps the camera out of walls).
-            bool hc = !NewBoomPull; float pa = NewBoomPull ? RigPullAccel : float.PositiveInfinity;
-            var raised = DampFraction(_rigFractionU, _cameraPlaced, head, head + (ToWorld(heightRig) - drawnHead), delta, hardClamp: hc, pullAccel: pa);
-            sideRight = ToWorld(shoulderRig) - ToWorld(heightRig);
-            raisedAt = raised;
-            // No lookahead on these short legs: a head foreseen against a wall starts inside the soft radius, and its leg read 0 for the frames of every wall contact.
-            legStart = DampFraction(_rigFractionS, _cameraPlaced, raised, raised + sideRight, delta, hardClamp: hc, pullAccel: pa);
-        }
-        int ahead = 0;
+        // The view's turn rate (both pulls' lookahead).
         float yawStep = _rigYawInit ? Mathf.Wrap(_yaw - _rigYaw, -MathF.PI, MathF.PI) : 0f;
         _rigYaw = _yaw; _rigYawInit = true;
         _rigYawRate = Mathf.Lerp(_rigYawRate, delta > 1e-4f ? Math.Clamp(yawStep / delta, -4f, 4f) : 0f, 1f - MathF.Exp(-15f * delta));
-        if (_client?.Collision is not null && me.Alive)
+        Vector3 damped;
+        if (RearPull) damped = RearPullPlace(me, cam, head, wanted, sin, cos, delta, out pivotWorld);   // playtest-fixes-1221: the rear-only pull-in (NetworkView.Camera.cs, CameraBoom.cs RearPullRig)
+        else
         {
-            var velocity = new Vector3(me.Velocity.X, me.Velocity.Y, me.Velocity.Z);
-            foreach (float t in RigLookAheadSeconds)
+            // --old-camera-pullin (and --old-boom-pull, --old-camera-collision): the legs as before playtest-fixes-1221.
+            // Lookahead: the same two legs cast for where the player will be in 0.12 s and 0.25 s (its velocity, stopped by walls) and
+            // looking where the view is turning, so a wall corner that is about to cross the camera's line starts the pull-in early
+            // instead of meeting the hard cast all at once.
+            // camera/hop-and-walls: a shoulder leg first. The rig's pivot is beside, above and behind the head; a single leg from the head to it shrank all three together, so a wall behind
+            // the character took the camera into the head and across the view (0.07 m from it, the world sliding sideways and down). Now the side and height come first (head to shoulder) and
+            // only the way back meets the wall behind. The shoulder is the pivot's place without its distance along the facing.
+            // Review pass: the height comes before the side (a pillar at the right shoulder took the height too). camera/right-shoulder-fov (owner 2026-11-02): the camera stays on the right shoulder, a blocked side only pulls it in.
+            var shoulderRig = new System.Numerics.Vector3(pivot.X, 0f, pivot.Z);
+            var legStart = head;
+            Vector3 raisedAt = head, sideRight = Vector3.Zero;   // feel/flight-camera: the chain coupling's inputs
+            if (!OldCameraCollision)
             {
-                var step = _gameSpace.Basis * (velocity * t);
-                float stepLength = step.Length();
-                if (stepLength > 0.05f) step *= CastClear(head, head + step, CameraSoftRadius) / stepLength;
-                float turned = _yaw + _rigYawRate * t;
-                float s2 = MathF.Sin(turned), c2 = MathF.Cos(turned);
-                Vector3 AtAhead(System.Numerics.Vector3 v)
-                {
-                    var g = me.Position + new System.Numerics.Vector3(v.X * c2 - v.Y * s2, v.X * s2 + v.Y * c2, v.Z);
-                    return _gameSpace.Transform * new Vector3(g.X, g.Y, g.Z) + step;
-                }
-                _aheadHead[ahead] = head + step; _aheadShoulder[ahead] = AtAhead(shoulderRig); _aheadPivot[ahead] = AtAhead(pivot); _aheadEye[ahead] = AtAhead(cam);
-                ahead++;
+                if (!_cameraPlaced) _rigFocus = 0f;   // a respawn or first frame: nothing carries over
+                var heightRig = new System.Numerics.Vector3(0f, 0f, pivot.Z);
+                // feel/flight-camera: the legs pull in with an acceleration limit and without their own instant hard clamp (the single guard below keeps the camera out of walls).
+                bool hc = !NewBoomPull; float pa = NewBoomPull ? RigPullAccel : float.PositiveInfinity;
+                var raised = DampFraction(_rigFractionU, _cameraPlaced, head, head + (ToWorld(heightRig) - drawnHead), delta, hardClamp: hc, pullAccel: pa);
+                sideRight = ToWorld(shoulderRig) - ToWorld(heightRig);
+                raisedAt = raised;
+                // No lookahead on these short legs: a head foreseen against a wall starts inside the soft radius, and its leg read 0 for the frames of every wall contact.
+                legStart = DampFraction(_rigFractionS, _cameraPlaced, raised, raised + sideRight, delta, hardClamp: hc, pullAccel: pa);
             }
-        }
-        if (!OldCameraCollision)
-            for (int i = 0; i < ahead; i++) _aheadHead[i] += (_aheadShoulder[i] - _aheadHead[i]) * _rigFractionS.Fraction;
-        _aheadFrom.Clear(); _aheadTo.Clear();
-        for (int i = 0; i < ahead; i++) { _aheadFrom.Add(_aheadHead[i]); _aheadTo.Add(_aheadPivot[i]); }
-        var pivotWanted = pivotWorld;   // feel/flight-camera: before the pivot leg's damping (the chain coupling)
-        bool newPull = NewBoomPull;
-        float legAccel = newPull ? RigPullAccel : float.PositiveInfinity;
-        pivotWorld = DampFraction(_rigFractionA, _cameraPlaced, legStart, pivotWorld, delta, _aheadFrom, _aheadTo, hardClamp: !newPull, pullAccel: legAccel);
-        _aheadFrom.Clear(); _aheadTo.Clear();
-        for (int i = 0; i < ahead; i++)
-        {
-            _aheadFrom.Add(_aheadHead[i] + (_aheadPivot[i] - _aheadHead[i]) * _rigFractionA.Fraction);
-            _aheadTo.Add(_aheadEye[i]);
-        }
-        // feel/flight-camera, the chain coupling: while the side or the pivot leg is still falling, the outer leg's soft target also takes the cast from where the pivot is heading,
-        // so it starts in on the frame they begin to fall instead of after the pivot has arrived (one extra cast, only on those frames).
-        float softCap = 1f;
-        if (newPull && _cameraPlaced && (Falling(_rigFractionS) || Falling(_rigFractionA)))
-        {
-            var settledStart = raisedAt + sideRight * _rigFractionS.LastSoft;
-            var settledPivot = settledStart + (pivotWanted - settledStart) * _rigFractionA.LastSoft;
-            float d = settledPivot.DistanceTo(wanted);
-            if (d > 1e-3f) softCap = CastClear(settledPivot, wanted, CameraSoftRadius) / d;
-        }
-        var damped = DampFraction(_rigFraction, _cameraPlaced, pivotWorld, wanted, delta, _aheadFrom, _aheadTo, hardClamp: !newPull, pullAccel: legAccel, softCap: softCap);
-        // feel/flight-camera, the single guard: one swept sphere of the hard radius from the head to the damped camera; instant in, held and eased back out as every boom releases.
-        // The only instant move left in the rig camera; the legs can leave the camera inside a wall's soft radius for a few frames, never inside the hard one (with Depenetrate).
-        _rigGuardCut = 0f;
-        if (newPull && GuardLegs)
-        {
-            // The legs' path: the first point a hard sphere cannot pass is the guard's soft (and hard) place, as a fraction of the path's length.
-            _guardPath[0] = head; _guardPath[1] = raisedAt; _guardPath[2] = legStart; _guardPath[3] = pivotWorld; _guardPath[4] = damped;
-            float total = 0f, free = -1f;
-            for (int k = 0; k < _guardPath.Length - 1; k++)
+            int ahead = 0;
+            if (_client?.Collision is not null && me.Alive)
             {
-                float seg = _guardPath[k].DistanceTo(_guardPath[k + 1]);
-                if (seg < 1e-4f) continue;
-                if (free < 0f && _client?.Collision is not null)
+                var velocity = new Vector3(me.Velocity.X, me.Velocity.Y, me.Velocity.Z);
+                foreach (float t in RigLookAheadSeconds)
                 {
-                    float c = CastClear(_guardPath[k], _guardPath[k + 1], CameraHardRadius);
-                    if (c < seg - 1e-3f) free = total + MathF.Max(c, 0f);
+                    var step = _gameSpace.Basis * (velocity * t);
+                    float stepLength = step.Length();
+                    if (stepLength > 0.05f) step *= CastClear(head, head + step, CameraSoftRadius) / stepLength;
+                    float turned = _yaw + _rigYawRate * t;
+                    float s2 = MathF.Sin(turned), c2 = MathF.Cos(turned);
+                    Vector3 AtAhead(System.Numerics.Vector3 v)
+                    {
+                        var g = me.Position + new System.Numerics.Vector3(v.X * c2 - v.Y * s2, v.X * s2 + v.Y * c2, v.Z);
+                        return _gameSpace.Transform * new Vector3(g.X, g.Y, g.Z) + step;
+                    }
+                    _aheadHead[ahead] = head + step; _aheadShoulder[ahead] = AtAhead(shoulderRig); _aheadPivot[ahead] = AtAhead(pivot); _aheadEye[ahead] = AtAhead(cam);
+                    ahead++;
                 }
-                total += seg;
             }
-            if (total > 1e-3f)
+            if (!OldCameraCollision)
+                for (int i = 0; i < ahead; i++) _aheadHead[i] += (_aheadShoulder[i] - _aheadHead[i]) * _rigFractionS.Fraction;
+            _aheadFrom.Clear(); _aheadTo.Clear();
+            for (int i = 0; i < ahead; i++) { _aheadFrom.Add(_aheadHead[i]); _aheadTo.Add(_aheadPivot[i]); }
+            var pivotWanted = pivotWorld;   // feel/flight-camera: before the pivot leg's damping (the chain coupling)
+            bool newPull = NewBoomPull;
+            float legAccel = newPull ? RigPullAccel : float.PositiveInfinity;
+            pivotWorld = DampFraction(_rigFractionA, _cameraPlaced, legStart, pivotWorld, delta, _aheadFrom, _aheadTo, hardClamp: !newPull, pullAccel: legAccel);
+            _aheadFrom.Clear(); _aheadTo.Clear();
+            for (int i = 0; i < ahead; i++)
             {
-                if (_cameraPlaced) _rigGuard.HoldLength(_rigGuardLength, total);   // held in metres on every frame (review fix 1 as first made; this test aid keeps it)
-                _rigGuardLength = total;
+                _aheadFrom.Add(_aheadHead[i] + (_aheadPivot[i] - _aheadHead[i]) * _rigFractionA.Fraction);
+                _aheadTo.Add(_aheadEye[i]);
+            }
+            // feel/flight-camera, the chain coupling: while the side or the pivot leg is still falling, the outer leg's soft target also takes the cast from where the pivot is heading,
+            // so it starts in on the frame they begin to fall instead of after the pivot has arrived (one extra cast, only on those frames).
+            float softCap = 1f;
+            if (newPull && _cameraPlaced && (Falling(_rigFractionS) || Falling(_rigFractionA)))
+            {
+                var settledStart = raisedAt + sideRight * _rigFractionS.LastSoft;
+                var settledPivot = settledStart + (pivotWanted - settledStart) * _rigFractionA.LastSoft;
+                float d = settledPivot.DistanceTo(wanted);
+                if (d > 1e-3f) softCap = CastClear(settledPivot, wanted, CameraSoftRadius) / d;
+            }
+            damped = DampFraction(_rigFraction, _cameraPlaced, pivotWorld, wanted, delta, _aheadFrom, _aheadTo, hardClamp: !newPull, pullAccel: legAccel, softCap: softCap);
+            // feel/flight-camera, the single guard: one swept sphere of the hard radius from the head to the damped camera; instant in, held and eased back out as every boom releases.
+            // The only instant move left in the rig camera; the legs can leave the camera inside a wall's soft radius for a few frames, never inside the hard one (with Depenetrate).
+            _rigGuardCut = 0f;
+            if (newPull && GuardLegs)
+            {
+                // The legs' path: the first point a hard sphere cannot pass is the guard's soft (and hard) place, as a fraction of the path's length.
+                _guardPath[0] = head; _guardPath[1] = raisedAt; _guardPath[2] = legStart; _guardPath[3] = pivotWorld; _guardPath[4] = damped;
+                float total = 0f, free = -1f;
+                for (int k = 0; k < _guardPath.Length - 1; k++)
+                {
+                    float seg = _guardPath[k].DistanceTo(_guardPath[k + 1]);
+                    if (seg < 1e-4f) continue;
+                    if (free < 0f && _client?.Collision is not null)
+                    {
+                        float c = CastClear(_guardPath[k], _guardPath[k + 1], CameraHardRadius);
+                        if (c < seg - 1e-3f) free = total + MathF.Max(c, 0f);
+                    }
+                    total += seg;
+                }
+                if (total > 1e-3f)
+                {
+                    if (_cameraPlaced) _rigGuard.HoldLength(_rigGuardLength, total);   // held in metres on every frame (review fix 1 as first made; this test aid keeps it)
+                    _rigGuardLength = total;
+                    float before = _rigGuard.Fraction;
+                    float frac = free < 0f ? 1f : Math.Clamp(free / total, 0f, 1f);
+                    _rigGuard.Step(frac, frac, total, delta, _cameraPlaced);
+                    _rigGuard.ClearResidual(total);   // as the straight-line guard: no stalled residual held into a growing path
+                    if (_cameraPlaced && frac < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * total;
+                    damped = GuardPathPoint(_rigGuard.Fraction * total);
+                }
+                else _rigGuard.Reset();
+            }
+            else if (newPull)
+            {
                 float before = _rigGuard.Fraction;
-                float frac = free < 0f ? 1f : Math.Clamp(free / total, 0f, 1f);
-                _rigGuard.Step(frac, frac, total, delta, _cameraPlaced);
-                _rigGuard.ClearResidual(total);   // as the straight-line guard: no stalled residual held into a growing path
-                if (_cameraPlaced && frac < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * total;
-                damped = GuardPathPoint(_rigGuard.Fraction * total);
+                float previousPlace = _rigGuard.Fraction * _rigGuardLength;   // fix 6: last frame's place in metres (the capped cut moves on from it)
+                float guardLength = head.DistanceTo(damped);
+                // The held place stays in metres: while the guard holds, the legs keep pulling the camera in, and a fraction of the shrinking line would sink it toward the head.
+                // Only while the way from the head is clear up to that place (fix 4): when the clear distance is short of it, the fraction rides the legs, so the camera is not held against an
+                // edge that closes on the head (route 2: a run of per-frame re-clamps). Riding ends at the clear place only when the ridden place is beyond it (the step then cuts); when the
+                // ridden place is already nearer, the camera dips below the clear place by at most this frame's legs' share, once (CameraBoom.HoldLengthIfClear). --guard-hold-always: every frame.
+                // The one hard cast of this line serves both the hold test and the guard's step (DampFraction's knownClear).
+                float guardClear = _client?.Collision is not null && guardLength >= 1e-3f ? CastClear(head, damped, CameraHardRadius) : float.NaN;
+                if (_cameraPlaced && _rigGuard.Fraction < 1f)
+                {
+                    if (GuardHoldAlways) _rigGuard.HoldLength(_rigGuardLength, guardLength);
+                    else _rigGuard.HoldLengthIfClear(_rigGuardLength, guardLength, float.IsNaN(guardClear) ? float.PositiveInfinity : guardClear, delta);
+                    before = _rigGuard.Fraction;
+                }
+                _rigGuardLength = guardLength;
+                var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius, knownClear: guardClear);
+                // Fix 6, the capped cut: a cut deeper than this frame's share of the legs' pull (20 /s, at most GuardCutMaxSpeed) stops at that share while the rig's pivot sees the capped place (one
+                // hard cast, only on such frames): the line from the head is blocked by an edge the camera itself is clear of (route 2's spawn-wall dash cut 3 m in one frame, then held 0.5 m inside
+                // where the legs settled). Behind geometry as the pivot sees it (the old camera's own hard clamp), the cut is instant but stops at the farthest place on the line the pivot still sees
+                // (CameraBoom.FarthestSeen: 4 more casts, only on such frames), never nearer than the line's free distance. --old-guard-cut: always instant to the free distance (fix 5).
+                // Review fix M1: only with a validated pivot (hard casts along the legs, head -> height leg -> shoulder -> pivot, clear; 3 casts, only on such frames): a swept sphere that starts
+                // overlapping shrinks to almost a ray, so a pivot flicked past a wall plane would see through the wall and hold the camera behind it. Otherwise the instant cut stands.
+                if (_cameraPlaced && !OldGuardCut)
+                {
+                    var lineFrom = head; var lineTo = damped; float lineLength = guardLength; var pivotAt = pivotWorld; var heightAt = raisedAt; var shoulderAt = legStart;
+                    bool Clear(Vector3 a, Vector3 b) { float d = a.DistanceTo(b); return d < 1e-3f || CastClear(a, b, CameraHardRadius) >= d - 1e-3f; }
+                    bool PivotValid() => Clear(lineFrom, heightAt) && Clear(heightAt, shoulderAt) && Clear(shoulderAt, pivotAt);
+                    bool PivotSees(float at) => Clear(pivotAt, lineFrom + (lineTo - lineFrom) * (at / lineLength));
+                    if (_rigGuard.CapGuardCut(before, previousPlace, guardClear, guardLength, delta, PivotValid, PivotSees, out float place)) guarded = head + (damped - head) * (place / guardLength);
+                }
+                if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
+                // A released guard's stalled residual (under 1 mm) is cleared, so a later growing line (an aim release) is not held back by HoldLength.
+                if (_rigGuard.Fraction < 1f) { _rigGuard.ClearResidual(guardLength); if (_rigGuard.Fraction >= 1f) guarded = damped; }
+                damped = guarded;
             }
-            else _rigGuard.Reset();
-        }
-        else if (newPull)
-        {
-            float before = _rigGuard.Fraction;
-            float previousPlace = _rigGuard.Fraction * _rigGuardLength;   // fix 6: last frame's place in metres (the capped cut moves on from it)
-            float guardLength = head.DistanceTo(damped);
-            // The held place stays in metres: while the guard holds, the legs keep pulling the camera in, and a fraction of the shrinking line would sink it toward the head.
-            // Only while the way from the head is clear up to that place (fix 4): when the clear distance is short of it, the fraction rides the legs, so the camera is not held against an
-            // edge that closes on the head (route 2: a run of per-frame re-clamps). Riding ends at the clear place only when the ridden place is beyond it (the step then cuts); when the
-            // ridden place is already nearer, the camera dips below the clear place by at most this frame's legs' share, once (CameraBoom.HoldLengthIfClear). --guard-hold-always: every frame.
-            // The one hard cast of this line serves both the hold test and the guard's step (DampFraction's knownClear).
-            float guardClear = _client?.Collision is not null && guardLength >= 1e-3f ? CastClear(head, damped, CameraHardRadius) : float.NaN;
-            if (_cameraPlaced && _rigGuard.Fraction < 1f)
-            {
-                if (GuardHoldAlways) _rigGuard.HoldLength(_rigGuardLength, guardLength);
-                else _rigGuard.HoldLengthIfClear(_rigGuardLength, guardLength, float.IsNaN(guardClear) ? float.PositiveInfinity : guardClear, delta);
-                before = _rigGuard.Fraction;
-            }
-            _rigGuardLength = guardLength;
-            var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius, knownClear: guardClear);
-            // Fix 6, the capped cut: a cut deeper than this frame's share of the legs' pull (20 /s, at most GuardCutMaxSpeed) stops at that share while the rig's pivot sees the capped place (one
-            // hard cast, only on such frames): the line from the head is blocked by an edge the camera itself is clear of (route 2's spawn-wall dash cut 3 m in one frame, then held 0.5 m inside
-            // where the legs settled). Behind geometry as the pivot sees it (the old camera's own hard clamp), the cut is instant but stops at the farthest place on the line the pivot still sees
-            // (CameraBoom.FarthestSeen: 4 more casts, only on such frames), never nearer than the line's free distance. --old-guard-cut: always instant to the free distance (fix 5).
-            // Review fix M1: only with a validated pivot (hard casts along the legs, head -> height leg -> shoulder -> pivot, clear; 3 casts, only on such frames): a swept sphere that starts
-            // overlapping shrinks to almost a ray, so a pivot flicked past a wall plane would see through the wall and hold the camera behind it. Otherwise the instant cut stands.
-            if (_cameraPlaced && !OldGuardCut)
-            {
-                var lineFrom = head; var lineTo = damped; float lineLength = guardLength; var pivotAt = pivotWorld; var heightAt = raisedAt; var shoulderAt = legStart;
-                bool Clear(Vector3 a, Vector3 b) { float d = a.DistanceTo(b); return d < 1e-3f || CastClear(a, b, CameraHardRadius) >= d - 1e-3f; }
-                bool PivotValid() => Clear(lineFrom, heightAt) && Clear(heightAt, shoulderAt) && Clear(shoulderAt, pivotAt);
-                bool PivotSees(float at) => Clear(pivotAt, lineFrom + (lineTo - lineFrom) * (at / lineLength));
-                if (_rigGuard.CapGuardCut(before, previousPlace, guardClear, guardLength, delta, PivotValid, PivotSees, out float place)) guarded = head + (damped - head) * (place / guardLength);
-            }
-            if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
-            // A released guard's stalled residual (under 1 mm) is cleared, so a later growing line (an aim release) is not held back by HoldLength.
-            if (_rigGuard.Fraction < 1f) { _rigGuard.ClearResidual(guardLength); if (_rigGuard.Fraction >= 1f) guarded = damped; }
-            damped = guarded;
         }
         var position = Depenetrate(ClearOfBodies(damped, me, includeOwn: false, pivotWorld, delta));   // an enemy in melee range is not in the lens
         _cameraPlaced = true;
@@ -607,6 +615,66 @@ public partial class NetworkView
         if (_local is not null) UpdateOwnHidden(position.DistanceTo(feet + Vector3.Up * _config.EyeHeight));
         _cameraInfo = (_evadeBlend > 0f ? $"evade {_evadeCameraNote}; " : "") + $"{ex.Name} / {aim.Name} blend {w:F2} fov {fov:F0}{(zoomSteps is { Count: > 1 } ? $" zoom step {_zoomStep.Index % zoomSteps.Count + 1}/{zoomSteps.Count}" : "")} mouse x{_mouseScale:F2} pitch {_pitchMin:F2}..{_pitchMax:F2} camera {cam.X:F2},{-cam.Y:F2} back,{cam.Z:F2} up";
         return true;
+    }
+
+    /// <summary>
+    /// playtest-fixes-1221 restore switch <c>--old-camera-pullin</c> (owner 2026-12-21, every mode): the rig camera's four legs, their lookahead and the single wall guard as before
+    /// (feel/flight-camera), so a crate or pillar in front of or beside the player pulls the camera in again. <c>--old-boom-pull</c> and <c>--old-camera-collision</c> imply it.
+    /// </summary>
+    static readonly bool OldCameraPullin = CmdFlag("old-camera-pullin");
+    /// <summary>playtest-fixes-1221: the rig camera pulls in only for what is behind the player (<see cref="RearPullPlace"/>).</summary>
+    static bool RearPull => NewBoomPull && !OldCameraPullin;
+    RearPullRig? _rearRig;
+    RearPullRig.Cast? _rearCast;
+    readonly System.Numerics.Vector3[] _rearAheadFrom = new System.Numerics.Vector3[2], _rearAheadTo = new System.Numerics.Vector3[2];
+
+    /// <summary>
+    /// playtest-fixes-1221 (owner 2026-12-21: "remove the zoom for objects from the front or side. also when the camera does pull in for rear obstruction, make the pull in smoother"):
+    /// the rig camera's place from <see cref="RearPullRig"/>: a rear line from the head straight back to the point behind the drawn head at the camera's distance (head height), then the
+    /// camera's side and height offset from there. Its booms are the pivot leg's (<c>_rigFractionA</c>, the rear line) and the outer leg's (<c>_rigFraction</c>, the lateral line), so every
+    /// reset of the rig (respawn, death, execution) resets them too; the height and side legs and the wall guard rest at their wanted place. The rear line's soft target also takes the
+    /// same line for the player 0.12 s and 0.25 s ahead (the backward part of its velocity, cut short by a soft sphere; the view turned by its turn rate): a wall the player backs toward starts the pull early;
+    /// a crate the player walks into crosses no rear line. Returns the camera (Godot space); <paramref name="rearAt"/> is where it sits on the rear line (the body push's "away from").
+    /// </summary>
+    Vector3 RearPullPlace(PlayerState me, System.Numerics.Vector3 cam, Vector3 head, Vector3 wanted, float sin, float cos, float delta, out Vector3 rearAt)
+    {
+        _rearRig ??= new RearPullRig(_rigFractionA, _rigFraction);
+        _rearCast ??= (a, b, r) => CastClear(new Vector3(a.X, a.Y, a.Z), new Vector3(b.X, b.Y, b.Z), r);
+        if (!_cameraPlaced) _rigFocus = 0f;   // a respawn or first frame: nothing carries over (as on the legs path)
+        _rigFractionU.Reset(); _rigFractionS.Reset(); _rigGuard.Reset(); _rigGuardCut = 0f; _rigGuardLength = 0f;
+        static System.Numerics.Vector3 N(Vector3 v) => new(v.X, v.Y, v.Z);
+        var rearLocal = new System.Numerics.Vector3(0f, cam.Y, _config!.EyeHeight);
+        var feet = me.Position;
+        Vector3 At(System.Numerics.Vector3 v, float s, float c)
+        {
+            var g = feet + new System.Numerics.Vector3(v.X * c - v.Y * s, v.X * s + v.Y * c, v.Z);
+            return _gameSpace!.Transform * new Vector3(g.X, g.Y, g.Z);
+        }
+        var rear = At(rearLocal, sin, cos);
+        int ahead = 0;
+        if (_client?.Collision is not null && me.Alive)
+        {
+            // Only the move backward along the rear line counts (live probe: a sideways move carried the foreseen head against a pillar at the shoulder and its rear line grazed the
+            // pillar, which pulled the camera in for a side object). Walking forward or strafing moves nothing ahead; the view's turn still turns the foreseen line.
+            var back = rear - head;
+            float backLength = back.Length();
+            var velocity = _gameSpace!.Basis * new Vector3(me.Velocity.X, me.Velocity.Y, me.Velocity.Z);
+            var backward = backLength > 1e-3f ? back / backLength * MathF.Max(0f, velocity.Dot(back / backLength)) : Vector3.Zero;
+            foreach (float t in RigLookAheadSeconds)
+            {
+                var step = backward * t;
+                float stepLength = step.Length();
+                if (stepLength > 0.05f) step *= CastClear(head, head + step, CameraSoftRadius) / stepLength;
+                float turned = _yaw + _rigYawRate * t;
+                _rearAheadFrom[ahead] = N(head + step);
+                _rearAheadTo[ahead] = N(At(rearLocal, MathF.Sin(turned), MathF.Cos(turned)) + step);
+                ahead++;
+            }
+        }
+        var placed = _rearRig.Place(N(head), N(rear), N(wanted), _rearAheadFrom.AsSpan(0, ahead), _rearAheadTo.AsSpan(0, ahead), _rearCast, CameraSoftRadius, CameraHardRadius,
+            delta, _cameraPlaced, out var rearAtNum);
+        rearAt = new Vector3(rearAtNum.X, rearAtNum.Y, rearAtNum.Z);
+        return new Vector3(placed.X, placed.Y, placed.Z);
     }
 
     /// <summary>

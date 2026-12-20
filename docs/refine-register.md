@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1023 rows of the changes document.
+Scanned 5447 spec table rows: **4156 tagged**, 834 not tagged (read from data with high confidence), 457 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1024 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -39,7 +39,7 @@ Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data wi
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
-| Camera (critical) | 85 | 78 | 67 | 25 | 0 |
+| Camera (critical) | 91 | 84 | 73 | 25 | 0 |
 | HUD and hit feedback (critical) | 162 | 156 | 101 | 20 | 0 |
 | Sound mix (critical) | 366 | 347 | 264 | 81 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
@@ -53,15 +53,15 @@ Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4150** | 3812 | 2719 | 1221 | 37 |
+| **All areas** | **4156** | 3818 | 2725 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2864 |
+| kind: ours | 2870 |
 | confidence: medium | 1386 |
-| confidence: low | 1213 |
+| confidence: low | 1219 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
@@ -2159,7 +2159,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-4FF3ABD9` | Light melee flinch | a light melee hit (the whole normal combo, the knife's included) shows the graph's "Random Flinches" (`hkbWeightedRandomSelector`, read since this pass, entered on `Hit_Flinch`): `SM_REC_Flinch_L_High_01`, `_L_Mid_01`, `_M_High_01`, `_M_Mid_01`, `_R_High_01`… (s) | kind: ours; kind: user's knowledge; confidence: medium | graph (the clips and weights); the owner's recollection (no stagger, no interrupt); that light hits send `Hit_Flinch` is ours (the original's light hits name… | Light melee flinch: compare with SM1 by watching the reaction and timing it frame by frame. Ours: a light melee hit (the whole normal combo, the knife's included)… | ☐ |
 | `R-5A4C9742` | Flinches never block an action | no flinch is a simulated reaction: gunfire and light melee hits on a player in a reload, a melee combo, an evade or a weapon switch leave its whole action timeline tick for tick as unhit (`HitReactionNoBlockTests`, 8 cases) | notes: user's knowledge | the owner's recollection; tests | Flinches never block an action: compare with SM1 by watching the reaction and timing it frame by frame. Ours: no flinch is a simulated reaction: gunfire and light melee hits on a… | ☐ |
 
-### Camera (gameplay-critical) (85)
+### Camera (gameplay-critical) (91)
 
 *Spec section: Camera, aim mode, shot convergence and hit confirmation (M20; protocol 12)*
 
@@ -2247,6 +2247,17 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-5B1C839B` | Largest aim turn | 10 degrees (a focus closer than the pivot's offset allows keeps a remainder), less near straight up or down so a look never crosses the vertical; the fresh-aim turn moves the ray as a whole (`FreshAim.TurnRigid`), so the view's pitch limits do not bend a ray… (degrees) | kind: ours; confidence: low | ours | Largest aim turn: compare with SM1 with an overlaid screenshot taken from the same position. Ours: 10 degrees (a focus closer than the pivot's offset allows keeps a… | ☐ |
 | `R-D21F0853` | Own character near the camera | unchanged: hidden below 1.4 m, shown from 1.61 m, no fade (section above); a wall behind now always hides it because the shoulder is under 1.4 m from the head (m) | kind: ours; confidence: low | ours | Own character near the camera: compare with SM1 by measuring on a flat spot of the same map. Ours: unchanged: hidden below 1.4 m, shown from 1.61 m, no fade (section… | ☐ |
 | `R-D0B5019F` | Measured (`--camera-test`, Manufactorum, windowed at about 14 fps, old / new) | hop looking down: chest off axis 47 / 16 degrees, head distance 1.9 to 3.6 / 3.64 m. Wall: least head distance 0.20 / 0.93 m, aim shift 0.82 / 0 m. Corner, view sweeping: reversals in 15 s 38 / 16, least head distance 0.63 / 0.99 m, aim shift 0.45 / 0 m.… | confidence: medium | measured | Measured (--camera-test, Manufactorum, windowed at about 14…: compare with SM1 with an overlaid screenshot taken from the same position. Ours: hop looking down: chest off axis 47 / 16 degrees, head distance 1.9… | ☐ |
+
+*Spec section: The rig camera's rear-only pull-in (playtest-fixes-1221; client only, not simulated; every mode)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-16F4E18E` | Rear line and lateral line | the camera's place is cast on two lines: the rear line from the head straight back to the point behind the drawn head at the camera's distance and the head's height, then the lateral line from where the camera sits on it out by the camera's side and height… (m) | kind: ours; confidence: low | owner direction 2026-12-21; values ours | Rear line and lateral line: compare with SM1 by measuring on a flat spot of the same map. Ours: the camera's place is cast on two lines: the rear line from the head… | ☐ |
+| `R-05FE8DA5` | Rear pull-in speed | each line's pull moves at most **6 m/s** (0.1 m a frame at 60 fps; before 28 m/s, 0.47 m a frame); the camera's pull-in step relative to the rig is at most 0.2 m a frame at 60 fps when both lines pull at once. Measured in the test world, backing into a wall… (m/s) | kind: ours; confidence: low | owner direction ("smoother"); value ours | Rear pull-in speed: compare with SM1 by timing a run over a known distance. Ours: each line's pull moves at most 6 m/s (0.1 m a frame at 60 fps; before… | ☐ |
+| `R-A92276E7` | Rear pull-in acceleration and braking | the pull's speed changes by at most **60 m/s²** (before 280; 1.7 cm per frame² at 60 fps) and is capped at what can still stop at the soft place (√(2 × 60 × distance)), so it slows to a stop there instead of passing it; it never runs on once the soft place is… (m/s²) | kind: ours; confidence: low | owner direction ("smoother"); value ours | Rear pull-in acceleration and braking: compare with SM1 by timing a run over a known distance. Ours: the pull's speed changes by at most 60 m/s² (before 280; 1.7 cm per… | ☐ |
+| `R-5BD7DBC9` | Hard guard | each line also clamps at once to its hard cast (**0.13 m** sphere): the only instant move left, so the hard sphere always has a clear path head, rear line, camera and the camera never enters geometry. The soft target is the 0.28 m sphere as before (m) | kind: ours; confidence: low | ours | Hard guard: compare with SM1 by measuring on a flat spot of the same map. Ours: each line also clamps at once to its hard cast (0.13 m sphere): the… | ☐ |
+| `R-006F2081` | Rear lookahead | the rear line's soft target also takes the same line for the player 0.12 s and 0.25 s ahead: the head moved by the backward part of its velocity only (cut short where a 0.28 m sphere meets a wall), the line turned by the view's smoothed turn rate. Backing… (s) | kind: ours; confidence: low | ours | Rear lookahead: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the rear line's soft target also takes the same line for the player… | ☐ |
+| `R-733DE681` | Release | unchanged: a 0.2 s hold, a 0.15 m margin, then the eased release (3 /s ramped over 0.25 s, at most 5 m/s) | kind: ours; confidence: low | ours | Release: compare with SM1 with side-by-side screenshots in the same spot. Ours: unchanged: a 0.2 s hold, a 0.15 m margin, then the eased release (3… | ☐ |
 
 *Spec section: The weight pass: landing, recoil, flinch, strike entries, camera impulses (feel/weight-impact; client only, not simulated, no protocol or config-hash change)*
 
@@ -7312,6 +7323,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-4A2B0566` | No upper limit on aiming up (sim/roll-fire-pitch; protocol 51) | The camera sets stop the view at 70 degrees up exploring, 85 aiming with a rifle, 55 with the heavy bolter (rig degrees 160 / 175 / 145) | Every class looks and shoots up to 89.9 degrees (the simulation accepts 90) in hip fire and aim mode; above a set's limit the camera keeps that limit's place and only turns; the lower limits are the sets' as before; the aim poses keep their clips' range | Owner's decision 2026-11-01 ("all classes should be able to zoom directly upwards into the sky. there should be no upper bound to the Y axis angle"); spec "No upper limit on aiming up" | No upper limit on aiming up (sim/roll-fire-pitch; protocol…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-D1AEC24B` | The evade camera follows the view down (camera/hop-and-walls) | The evade sets name a pitch range of 80 to 125 file degrees; what the original does with a view outside it is not observed | The evade curves are read at the view's own pitch below the set's upper limit, so the character stays where the view has it through a roll, hop or dash looking down | The owner's report of 2026-11-01; `--old-hop-camera` restores the clamp | The evade camera follows the view down…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-1CD356A4` | Follow camera pull-in at speed (feel/flight-camera, 2026-11-30; all profiles) | The original's camera collision is not decoded | The rig camera's legs pull in with a 280 m/s² acceleration limit and no instant hard clamp of their own, the outer leg is coupled to where the pivot is heading, and one swept hard-radius guard from the head is the only instant pull-in; the drawn-head test uses the hard radius; a guard cut is held in metres while the… | Player feel batch item 4 (the camera dropped 1 to 5 m in a frame at flight speed near walls); `--old-boom-pull` restores the old legs (and the old drawn-head test), `--old-head-radius` the drawn-head test alone (also under `--old-flight-draw`); test aid `--guard-hold-always` the held place on every frame… | Follow camera pull-in at speed (feel/flight-camera…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-6494D229` | Follow camera pulls in only for what is behind the player (playtest-fixes-1221, 2026-12-21; client only; every mode) | The original's camera collision is not decoded | A crate, wall or pillar in front of the player or beside the head no longer moves the camera in (it may cover part of the view instead); a wall behind, or one where the camera itself would stand, still pulls it in, now braked at 6 m/s and 60 m/s² (0.1 m a frame at 60 fps per line), with an instant hard clamp only to… | The owner's request of 2026-12-21 ("remove the zoom for objects from the front or side. also when the camera does pull in for rear obstruction, make the pull in smoother"); `--old-camera-pullin` restores the legs | Follow camera pulls in only for what is behind the player…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-8F30BD09` | Follow camera at walls (camera/hop-and-walls) | The original's camera collision is not decoded | A swept sphere, height and side legs before the pivot leg, a 0.2 s hold and 0.15 m margin before easing back out; ours, spec "The follow camera at walls and in the hop" | The owner's request of 2026-11-01; `--old-camera-collision` restores M40-T6 | Follow camera at walls (camera/hop-and-walls): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-C22B142A` | Camera locked to the right shoulder (camera/right-shoulder-fov; camera-flip-1213) | The original's rig is never mirrored in the data; its collision is not decoded | The camera never crosses to the left shoulder on its own: the crossing added by camera/hop-and-walls is gone, a blocked right side only pulls the camera in. Since camera-flip-1213 the player can flip it by hand (FLIP CAMERA SHOULDER, next row) | The owner's request of 2026-11-02: "remove the left-shoulder fallback entirely"; spec "The follow camera at walls and in the hop" | Camera locked to the right shoulder…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-544C450B` | Camera shift at wider field of view (camera/right-shoulder-fov) | The original has no such shift, as far as known (the slider itself is ours) | Above the default field of view the camera moves right, up to 0.34 m at 120 degrees at 16:9 (at most 0.35 m, less where the server's shot origin limit needs it), the crosshair's ray and the shot with it; default field of view unchanged, scoped zoom unshifted. A player at a wide field of view sees slightly further… | The owner's request of 2026-11-02: the character covers the point of aim at high FOV; spec "Zoom levels of the scoped weapons" (row "Field-of-view camera shift") | Camera shift at wider field of view…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
@@ -8305,6 +8317,8 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-5E8C0649` | `--camera-probe` | Cameras that never clip or cut (M40-T6; client only, not simulated) |
 | `R-75B01C93` | `--old-boom-pull`, `--boom-pull-accel <m/s²>`, `--guard-legs`, `--guard-hold-always`, `--old-guard-cut`… | The follow camera at walls and in the hop (camera/hop-and-walls; client only, not simulated) |
 | `R-2DC2E2EB` | `--camera-test hop\|wall\|corner\|pillar [--camera-test-pitch r]`, `--old-camera-collision`, `--old-hop-camera` | The follow camera at walls and in the hop (camera/hop-and-walls; client only, not simulated) |
+| `R-7F2939A8` | `--old-camera-pullin` | The rig camera's rear-only pull-in (playtest-fixes-1221; client only, not simulated; every mode) |
+| `R-2CA2DEB5` | `--camera-test front\|side\|pass` | The rig camera's rear-only pull-in (playtest-fixes-1221; client only, not simulated; every mode) |
 | `R-EF54CD93` | GPU frame time, 1920x1080, a current high-end GPU, MSAA 4x + SMAA, views v1 / v4 / v5 | Lighting overhaul and god-ray blending (M42; client only, not simulated) |
 | `R-1D82F44E` | Lighting mockups (`--look <name>`: sm1, remaster, moody, forge; the owner's request of 2026-10-29, for his choice… | Lighting overhaul and god-ray blending (M42; client only, not simulated) |
 | `R-6DD888AA` | Cache | Low-poly look (lowpoly-mode-1213 B1; added content, client only, not simulated, no protocol, hash or save change) |
