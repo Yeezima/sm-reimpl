@@ -111,6 +111,8 @@
     <Compile Include="..\..\client\Extras\Gore\GoreStreakRules.cs" Link="ClientGore\GoreStreakRules.cs" />
     <!-- hit-signatures: the readable treatment's and the armour crunch's rules (gate, crunch sets, flash), engine-free. -->
     <Compile Include="..\..\client\Extras\HitSignature\HitSignatureRules.cs" Link="ClientHitSignature\HitSignatureRules.cs" />
+    <!-- melee-1221 M2: the death fling's rules (who flies, which way, how far), engine-free. -->
+    <Compile Include="..\..\client\Extras\MeleeOverhaul\DeathFlingRules.cs" Link="ClientMeleeOverhaul\DeathFlingRules.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SmExtras)' == 'true'">
