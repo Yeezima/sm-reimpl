@@ -49,6 +49,8 @@
     <Compile Include="..\..\client\HudDrawList.cs" Link="ClientHud\HudDrawList.cs" />
     <!-- devtools-mode-pick (protocol 96): the developer panel's MODE row choices and its mode: script word, engine-free (DevToolsPanel, the Godot side, is not linked). -->
     <Compile Include="..\..\client\DevModeWords.cs" Link="ClientDevTools\DevModeWords.cs" />
+    <!-- perf-1221 P4: the map's static batching rules (which placements MapView bakes into per-cell merged meshes), engine-free (MapView, the Godot side, is not linked). -->
+    <Compile Include="..\..\client\MapBatching.cs" Link="ClientMap\MapBatching.cs" />
     <!-- Move fire (player feel item 1b M5): the firing arm's engine-free correction; dropped with Extras by -p:SmExtras=false. -->
     <Compile Include="..\..\client\Extras\FirstShot\MoveFireAim.cs" Link="ClientFirstShot\MoveFireAim.cs" Condition="'$(SmExtras)' == 'true'" />
     <!-- plasma-vent-1206 pass 3: the vent-move capture aid's engine-free parser; dropped with Extras by -p:SmExtras=false. -->

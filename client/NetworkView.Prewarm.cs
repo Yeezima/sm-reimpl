@@ -90,20 +90,44 @@ public partial class NetworkView
     bool _weaponWarmBuilt;
     int _weaponWarmed;
 
+    /// <summary>The default loadouts' warm-up spread over frames (perf-1221 P4): the queue's size when it began, the work time so far (ms).</summary>
+    (int Total, double WorkMs)? _defaultsWarm;
+
+    /// <summary>Most work time the default loadouts' models get during the map load (ms); the rest follow in the first frames of play (<see cref="PrewarmWeaponsStep"/>).</summary>
+    const double WeaponDefaultsWarmMs = 600.0;
+
     /// <summary>
     /// <see cref="WeaponAssets.Get"/> reads a weapon's model from the install and builds its meshes on first use (2 to 24 ms each), which a character's first
     /// weapon rig paid on the main thread. The models of every class's default loadout are fetched during the map load (the handshake is waiting for that
     /// anyway, a few hundred ms); the rest of the models any loadout can pick follow one per frame (<see cref="PrewarmWeaponsStep"/>).
+    /// perf-1221 P4: in steps, so the asynchronous map load spreads it over frames behind the loading screen (it held one frame for up to 0.5 s, perf-1221 P0); the
+    /// synchronous load makes one call with no budget. Each call warms models until <paramref name="budgetMs"/> is used (at least one), the same models in the same
+    /// order, with the same <see cref="WeaponDefaultsWarmMs"/> of work in all. True when done (the line is printed then). <see cref="_defaultsWarm"/> null starts it.
     /// </summary>
-    void PrewarmWeaponDefaults()
+    bool PrewarmWeaponDefaultsStep(double budgetMs)
     {
-        StartAnimationPrefetch();
-        if (!HitchFixes || _weaponAssets is null || _config is null) return;
+        if (_defaultsWarm is null)
+        {
+            StartAnimationPrefetch();
+            if (!HitchFixes || _weaponAssets is null || _config is null) return true;
+            BuildWeaponWarmQueue();
+            _defaultsWarm = (_weaponWarm.Count, 0.0);
+        }
+        var (total, workMs) = _defaultsWarm.Value;
+        int defaults = _weaponWarmDefaults;
         var watch = Stopwatch.StartNew();
-        BuildWeaponWarmQueue();
-        int total = _weaponWarm.Count, defaults = _weaponWarmDefaults;
-        while (_weaponWarm.Count > total - defaults && _weaponWarm.Count > 0 && watch.ElapsedMilliseconds < 600) WarmOne();
-        GD.Print($"weapon models warmed for the default loadouts: {_weaponWarmed} of {defaults} in {watch.ElapsedMilliseconds} ms; {_weaponWarm.Count} more follow in the first frames");
+        bool done;
+        while (true)
+        {
+            done = !(_weaponWarm.Count > total - defaults && _weaponWarm.Count > 0 && workMs + watch.Elapsed.TotalMilliseconds < WeaponDefaultsWarmMs);
+            if (done || watch.Elapsed.TotalMilliseconds >= budgetMs) break;
+            WarmOne();
+        }
+        workMs += watch.Elapsed.TotalMilliseconds;
+        _defaultsWarm = (total, workMs);
+        if (!done) return false;
+        GD.Print($"weapon models warmed for the default loadouts: {_weaponWarmed} of {defaults} in {workMs:F0} ms; {_weaponWarm.Count} more follow in the first frames");
+        return true;
     }
 
     int _weaponWarmDefaults, _weaponWarmGap = 4;

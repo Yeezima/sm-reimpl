@@ -45,18 +45,28 @@ public partial class NetworkView
         public long ContentMs, WorldMs, SceneMs, WorkerMs, VisualsDoneMs;
         public int WarmupStep;
         public bool Async;
+        // perf-1221 P4: the main thread's build of the map's look in steps (Stage2Begin, Stage2Step)
+        public MapView.Builder? Builder;
+        public List<string>? VisualNotes;
+        public string? VisualsError;
+        public bool ExtrasDrawn;
+        public int VisualsPhase, VisualsFrames;
+        public bool WeaponsBegun;
+        public long ViewMs, LightingMs, ViewStartMs;
+        public string LightingNote = "lighting: provisional approximation (warm sun, fog, SSAO)";
         public MapAudio? Audio;
         public List<string>? AudioNotes;
         public required System.Diagnostics.Stopwatch Watch;
     }
 
     /// <summary>
-    /// The job <see cref="GameClient"/> polls: the worker's task, then one frame for the caption, then the main thread's build of the map (one frame), then the looks and
-    /// weapon warm-ups one a frame (each a few tens of ms), then the loaded map.
+    /// The job <see cref="GameClient"/> polls: the worker's task, then one frame for the caption, then the main thread's build of the map (perf-1221 P4: over frames, each
+    /// within <see cref="HeavyBudgetMs"/> of build work, <see cref="Stage2Step"/>; it held one frame for 0.6 to 1.1 s), then the looks and weapon warm-ups one a frame
+    /// (each a few tens of ms), then the loaded map.
     /// </summary>
     sealed class MapLoadJob(NetworkView view, Task<MapStage1> task) : IMapLoad
     {
-        bool _armed, _built;
+        bool _armed, _built, _drawn;
 
         public bool Poll(out LoadedMap? loaded, out string? error)
         {
@@ -81,7 +91,15 @@ public partial class NetworkView
                 _built = true;
                 if (view.Lean) { loaded = view.Stage2Visuals(s); return true; }
                 view.LoadDraws3D(false);   // P3: no 3D drawn between the build and the last warm-up (see LoadDraws3D)
-                try { view.Stage2Visuals(s); } catch { view.LoadDraws3D(true); throw; }
+                try { view.Stage2Begin(s); } catch { view.LoadDraws3D(true); throw; }
+                if (OldMapLoadFrame) _drawn = false;   // --old-map-load-frame: the whole build in this frame, as before perf-1221 P4
+                else return false;
+            }
+            if (!_drawn)
+            {
+                try { if (!view.Stage2Step(s, OldMapLoadFrame ? double.PositiveInfinity : view.LoadBuildBudgetMs())) return false; }
+                catch { view.LoadDraws3D(true); throw; }
+                _drawn = true;
                 view.SetLoadingCaption("PREPARING LOOKS AND WEAPONS");
                 return false;
             }
@@ -199,12 +217,53 @@ public partial class NetworkView
         catch (Exception e) when (e is not (StackOverflowException or AccessViolationException)) { stage.SceneError = $"{e.GetType().Name}: {e.Message}"; }
     }
 
+    /// <summary>perf-1221 P4: <c>--old-map-load-frame</c>: the asynchronous load builds the map's look in one frame, as before P4 (the before / after switch).</summary>
+    static readonly bool OldMapLoadFrame = CmdFlag("old-map-load-frame");
+
+    /// <summary>The loading screen's own share of a frame kept free of build work when the frame rate is capped (ms; perf-1221 P4, ours).</summary>
+    const double LoadFrameReserveMs = 3.0;
+
     /// <summary>
-    /// Builds what needs Godot (main thread, one frame): the ragdoll world's body, the navigation's start, added content's hub nodes, the map view with its lights (or added content's drawn
+    /// perf-1221 P4 (ours): the build work a frame of the asynchronous load does (the map view, its lighting and the default loadouts' models). At least the heavy-build budget
+    /// (<see cref="HeavyBudgetMs"/>); with a frame cap in force (the menu's cap at the screen's refresh rate under low-latency vsync, or the player's FPS CAP) as much of the
+    /// capped frame as the loading screen does not need, since the cap would wait out the rest of it anyway: the load takes no longer than before, and no frame holds the
+    /// loading screen for long.
+    /// </summary>
+    double LoadBuildBudgetMs() => Engine.MaxFps > 0 ? Math.Max(HeavyBudgetMs, 1000.0 / Engine.MaxFps - LoadFrameReserveMs) : HeavyBudgetMs;
+
+    /// <summary>perf-1221 P4: <c>--old-map-batching</c>: every map mesh group drawn instanced, nothing baked into cell meshes (the before / after switch).</summary>
+    static readonly bool OldMapBatching = CmdFlag("old-map-batching");
+
+    /// <summary>Hook for added content (perf-1221 P4): before the map's look is built, may turn the draw batching off for this map (the low-poly look converts the instanced map meshes one by one). Implemented in an <c>Extras/</c> folder.</summary>
+    partial void ExtrasMapBatching(ref bool batched);
+
+    /// <summary>
+    /// Whether this map's look bakes its static groups into cell meshes (<see cref="MapView.Begin"/>): on Forward+ only (the Compatibility and Mobile renderers light each node with
+    /// at most a few lights, so a merged node could lose lights a piece had), not with <c>--old-map-batching</c>, and not where added content turns it off.
+    /// </summary>
+    bool MapBatchingOn()
+    {
+        if (OldMapBatching || RenderingServer.GetCurrentRenderingMethod() != "forward_plus") return false;
+        bool batched = true;
+        ExtrasMapBatching(ref batched);   // EXTRAS-HOOK (perf-1221 P4): the low-poly look keeps every map mesh instanced (client/Extras/LowPoly)
+        return batched;
+    }
+
+    /// <summary>
+    /// Builds what needs Godot (main thread): the ragdoll world's body, the navigation's start, added content's hub nodes, the map view with its lights (or added content's drawn
     /// map), the collision debug mesh, the blockers and props; prints the map note. Returns the loaded map at once for a lean bot (nothing more to build), else null: the warm-ups
-    /// (<see cref="WarmupStep"/>) and <see cref="Finish"/> follow.
+    /// (<see cref="WarmupStep"/>) and <see cref="Finish"/> follow. The synchronous load (bots, replays, <c>--sync-map-load</c>) runs it all in its frame; the asynchronous load
+    /// runs <see cref="Stage2Begin"/> and then <see cref="Stage2Step"/> over frames (perf-1221 P4).
     /// </summary>
     LoadedMap? Stage2Visuals(MapStage1 s)
+    {
+        if (Stage2Begin(s) is { } lean) return lean;
+        while (!Stage2Step(s, double.PositiveInfinity)) { }
+        return null;
+    }
+
+    /// <summary>The first part of <see cref="Stage2Visuals"/>: up to the start of the map view's build (<see cref="MapView.Begin"/>), or the loaded map for a lean bot.</summary>
+    LoadedMap? Stage2Begin(MapStage1 s)
     {
         var watch = s.Watch;
         string name = s.Name;
@@ -228,36 +287,115 @@ public partial class NetworkView
         ExtrasMapCollisionVisuals();   // EXTRAS-HOOK (P2): the nodes of what the collision hook composed on the worker (Musou Mode's Stormbird and Firing Range)
 
         // The map's look: original meshes and diffuse textures (MapView). Failure falls back to the grey collision.
-        string? visualsError = s.SceneError;
-        MapView? view = null;
+        s.VisualsError = s.SceneError;
         bool extrasDrawn = false;
         ExtrasMapLooking(name);   // EXTRAS-HOOK (visuals-overhaul-1213): the enhanced look's style for this match (client/Extras/Visuals)
         MapLightingView.RefreshOverrides();   // the look constants again: a changed visual style or content profile counts from this map on
         if (s.Generated) ExtrasMapVisuals(name, map, ref extrasDrawn);   // EXTRAS-HOOK: draws the generated map (and its look) instead of MapScene.Load
-        string lightingNote = "lighting: provisional approximation (warm sun, fog, SSAO)";
-        var visualNotes = new List<string>();
+        s.ExtrasDrawn = extrasDrawn;
+        s.VisualNotes = new List<string>();
+        s.ViewStartMs = watch.ElapsedMilliseconds;
         if (!extrasDrawn && s.Scene is { } scene) try
         {
             Ph("map load: visuals");
-            visualNotes.AddRange(scene.Notes);
-            view = MapView.Build(scene, visualNotes);
-            if (view.Instances == 0)
-            {
-                visualsError = "no part of the map could be drawn";
-                view.Free();
-                view = null;
-            }
-            else
-            {
-                _gameSpace?.AddChild(view);
-                ApplyMapLighting(scene, visualNotes, ref lightingNote);
-            }
+            s.VisualNotes.AddRange(scene.Notes);
+            s.Builder = MapView.Begin(scene, s.VisualNotes, MapBatchingOn());
         }
         catch (Exception e) when (e is not (StackOverflowException or AccessViolationException))
         {
-            visualsError = $"{e.GetType().Name}: {e.Message}";
-            view = null;   // MapView.Build frees a half-built view itself
+            s.VisualsError = $"{e.GetType().Name}: {e.Message}";   // MapView.Begin frees a half-built view itself
         }
+        s.VisualsPhase = 0;
+        return null;
+    }
+
+    /// <summary>
+    /// The rest of <see cref="Stage2Visuals"/> in parts, each part once the frame's <paramref name="budgetMs"/> of this work is not yet used (the first part of a call always runs):
+    /// the map view's build steps, then its lighting, then the collision debug mesh, blockers, props and the map note, then the enhanced look. True when everything is built.
+    /// </summary>
+    bool Stage2Step(MapStage1 s, double budgetMs)
+    {
+        var watch = s.Watch;
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        double Left() => budgetMs - System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        s.VisualsFrames++;
+        string name = s.Name;
+        var map = s.Map; var world = s.World;
+        var visualNotes = s.VisualNotes ??= new List<string>();
+        Ph("map load: visuals");
+        while (true)
+        {
+            switch (s.VisualsPhase)
+            {
+                case 0:   // the map view, in steps
+                    if (s.Builder is { } builder)
+                    {
+                        bool done;
+                        try { done = builder.Step(Math.Max(0.0, Left())); }
+                        catch (Exception e) when (e is not (StackOverflowException or AccessViolationException))
+                        {
+                            s.VisualsError = $"{e.GetType().Name}: {e.Message}";
+                            builder.View.Free();   // not in the tree yet
+                            s.Builder = null;
+                            done = false;
+                        }
+                        if (s.Builder is null) { s.VisualsPhase = 1; s.ViewMs = watch.ElapsedMilliseconds - s.ViewStartMs; break; }
+                        if (!done) return false;
+                    }
+                    s.ViewMs = watch.ElapsedMilliseconds - s.ViewStartMs;
+                    s.VisualsPhase = 1;
+                    break;
+                case 1:   // the view joins the scene with the map's lighting
+                {
+                    long at = watch.ElapsedMilliseconds;
+                    if (s.Builder?.View is { } view && s.Scene is { } scene)
+                    {
+                        if (view.Instances == 0)
+                        {
+                            s.VisualsError = "no part of the map could be drawn";
+                            view.Free();
+                            s.Builder = null;
+                        }
+                        else
+                        {
+                            try
+                            {
+                                _gameSpace?.AddChild(view);
+                                string lightingNote = s.LightingNote;
+                                ApplyMapLighting(scene, visualNotes, ref lightingNote);
+                                s.LightingNote = lightingNote;
+                            }
+                            catch (Exception e) when (e is not (StackOverflowException or AccessViolationException))
+                            {
+                                s.VisualsError = $"{e.GetType().Name}: {e.Message}";
+                                s.Builder = null;
+                            }
+                        }
+                    }
+                    s.LightingMs = watch.ElapsedMilliseconds - at;
+                    s.VisualsPhase = 2;
+                    break;
+                }
+                case 2:   // the collision debug mesh, the blockers and props, the map note
+                    Stage2Rest(s, name, map, world, visualNotes);
+                    s.VisualsPhase = 3;
+                    break;
+                default:   // the enhanced look
+                    if (VisualOverhaul.ApplyWorld(_camera, _environment) is { } overhaulNote) GD.Print(overhaulNote);   // visual-overhaul proposal (--visual-overhaul on; default off)
+                    ExtrasMapLooked(name, map, world, s.Scene);   // EXTRAS-HOOK (visuals-overhaul-1213): the far haze, grain and vignette of the enhanced look (client/Extras/Visuals)
+                    s.VisualsDoneMs = watch.ElapsedMilliseconds;
+                    return true;
+            }
+            if (Left() <= 0) return false;
+        }
+    }
+
+    /// <summary>Part of <see cref="Stage2Step"/>: the collision debug mesh (no view, or <c>--show-collision</c>), the blockers and props, and the map note.</summary>
+    void Stage2Rest(MapStage1 s, string name, MapContent map, SmSim.CollisionWorld world, List<string> visualNotes)
+    {
+        var view = s.Builder?.View;
+        bool extrasDrawn = s.ExtrasDrawn;
+        string? visualsError = s.VisualsError;
         foreach (var note in visualNotes) GD.Print("  map note: " + note);
 
         if (((view is null && !extrasDrawn) || _showCollision) && map.Layer(MapContent.CharacterLayer) is { } layer && _gameSpace is not null)
@@ -288,14 +426,10 @@ public partial class NetworkView
         DrawProps(world);
         _mapNote = extrasDrawn ? $"map {name}: generated in code, drawn by added content (placeholder demonstration)"
             : view is not null
-            ? $"map {name}: original meshes and textures from the install ({view.Objects:N0} objects, {view.Meshes} meshes, {view.TexturedSurfaces}/{view.Surfaces} surfaces textured, {view.Materials.NormalMapped} with normal maps, {view.Materials.Specular} with specular maps, {view.Materials.Emissive} emissive, {view.Materials.Layered} two-layer, {view.Materials.CutOut} cut-out, {view.Materials.Tinted} vertex-tinted); {lightingNote}, shaders: placeholder"
+            ? $"map {name}: original meshes and textures from the install ({view.Objects:N0} objects, {view.Meshes} meshes, {view.TexturedSurfaces}/{view.Surfaces} surfaces textured, {view.Materials.NormalMapped} with normal maps, {view.Materials.Specular} with specular maps, {view.Materials.Emissive} emissive, {view.Materials.Layered} two-layer, {view.Materials.CutOut} cut-out, {view.Materials.Tinted} vertex-tinted); {s.LightingNote}, shaders: placeholder"
               + (_showCollision ? "; collision shown in grey" : "")
             : $"map {name}: collision geometry only, placeholder grey (visuals failed: {visualsError})";
-        GD.Print($"{_mapNote}; collision {collisionMs} ms, total {watch.ElapsedMilliseconds} ms");
-        if (VisualOverhaul.ApplyWorld(_camera, _environment) is { } overhaulNote) GD.Print(overhaulNote);   // visual-overhaul proposal (--visual-overhaul on; default off)
-        ExtrasMapLooked(name, map, world, s.Scene);   // EXTRAS-HOOK (visuals-overhaul-1213): the far haze, grain and vignette of the enhanced look (client/Extras/Visuals)
-        s.VisualsDoneMs = watch.ElapsedMilliseconds;
-        return null;
+        GD.Print($"{_mapNote}; collision {_collisionMs} ms, total {s.Watch.ElapsedMilliseconds} ms");
     }
 
     /// <summary>polish pass P3: <c>--no-shader-sweep</c> skips the sweep's frames (before P3 the camera looked at nothing during the load, so the map's shaders compiled at the first frames of play).</summary>
@@ -352,7 +486,10 @@ public partial class NetworkView
         {
             case 0: _warmClock = System.Diagnostics.Stopwatch.StartNew(); WarmLooks(); return true;   // Ork O7a: one deadline for the marines' and the Ork's warm-up
             case 1: WarmOrk(); return true;   // Ork O7a: an Ork player's own look and weapons (NetworkView.Ork.cs)
-            case 2: PrewarmWeaponDefaults(); return true;   // M40-T9: the weapon models of every class's default loadout
+            case 2:   // M40-T9: the weapon models of every class's default loadout (perf-1221 P4: over frames in the asynchronous load)
+                if (!s.WeaponsBegun) { _defaultsWarm = null; s.WeaponsBegun = true; }
+                if (!PrewarmWeaponDefaultsStep(s.Async && !OldMapLoadFrame ? LoadBuildBudgetMs() : double.PositiveInfinity)) s.WarmupStep = 2;
+                return true;
             case 3: PrewarmGrenades(); return true;   // feel/grenades-quickdraw: the grenade models, so the first throw does not stall a frame
             case 4: PrewarmPickups(); return true;   // perf/pass-1: the drops' models (the first drop cost a 100 ms frame); a lean bot never gets here (LeanMapLoaded) and warms none
             case 5: PrewarmCollision(s.World); return true;   // M40-T9: the crosshair's first ray
@@ -373,7 +510,7 @@ public partial class NetworkView
         // polish pass P1 (2026-11-10): one line with the load's stages, for testers' logs and the baseline harness (every number is wall time, ms; P2: the worker's stages apart from the main
         // thread's; asynchronous, the warm-ups span frames and their wall time includes the frames between).
         long totalMs = watch.ElapsedMilliseconds;
-        GD.Print($"LOADTIME map {s.Name}: worker {s.WorkerMs} ms (content {s.ContentMs}, collision world {s.WorldMs - s.ContentMs}, scene {s.SceneMs - s.WorldMs}), main thread {s.VisualsDoneMs - _stage2StartMs} ms in one frame (ragdoll world {_ragdollMs - _stage2StartMs}, navigation {_collisionMs - _ragdollMs}, visuals {s.VisualsDoneMs - _collisionMs}), looks and warm-ups {totalMs - s.VisualsDoneMs} ms{(SyncMapLoad || _bot ? " in the same frame" : " over frames")}, total {totalMs} ms{(SyncMapLoad || _bot ? " (synchronous)" : "")}");
+        GD.Print($"LOADTIME map {s.Name}: worker {s.WorkerMs} ms (content {s.ContentMs}, collision world {s.WorldMs - s.ContentMs}, scene {s.SceneMs - s.WorldMs}), main thread {s.VisualsDoneMs - _stage2StartMs} ms {(s.VisualsFrames <= 1 ? "in one frame" : $"over {s.VisualsFrames + 1} frames")} (ragdoll world {_ragdollMs - _stage2StartMs}, navigation {_collisionMs - _ragdollMs}, visuals {s.VisualsDoneMs - _collisionMs}: map view {s.ViewMs}, lighting {s.LightingMs}), looks and warm-ups {totalMs - s.VisualsDoneMs} ms{(SyncMapLoad || _bot ? " in the same frame" : " over frames")}, total {totalMs} ms{(SyncMapLoad || _bot ? " (synchronous)" : "")}");
         return new LoadedMap(s.World, s.Hash);
     }
 }

@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1023 rows of the changes document.
+Scanned 5443 spec table rows: **4150 tagged**, 834 not tagged (read from data with high confidence), 459 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1023 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -8577,6 +8577,10 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-E5EA2A49` | Menu video cost | Main menu video (2026-11-10, client only) |
 | `R-BE72EE96` | Core messages counted in the Musou budget (Musou) | Musou performance pass and the owner's battle decisions (musou/perf-pass, 2026-11-08; Musou Mode only but FSR 2 and the off-screen effects, which are shared client settings; `TfwRules.Version` 38, no protocol or wire change) |
 | `R-A9655E6C` | Stormboy hop cue's flight (Musou wire) | Musou Mode: smooth crowd motion (crowd-smooth, 2026-11-08; Musou Mode only; `MusouSim.Version` 22, no core protocol bump: `Protocol.Version` stays 64) |
+| `R-3B4D3805` | Map draw batching (Forward+, a networked client) | Map draw batching and the spread map load (perf-1221 P4, 2026-12-21; client only, presentation: no simulation, wire, protocol, config-hash or look change) |
+| `R-CBA25607` | Batching cell | Map draw batching and the spread map load (perf-1221 P4, 2026-12-21; client only, presentation: no simulation, wire, protocol, config-hash or look change) |
+| `R-58705870` | Map look built over frames (a human client, asynchronous load) | Map draw batching and the spread map load (perf-1221 P4, 2026-12-21; client only, presentation: no simulation, wire, protocol, config-hash or look change) |
+| `R-E6FFC6F1` | Load build budget | Map draw batching and the spread map load (perf-1221 P4, 2026-12-21; client only, presentation: no simulation, wire, protocol, config-hash or look change) |
 | `R-AC4906B9` | Sound streams (checked, no change) | Polish pass P3 (claude/polish-p3, 2026-11-11; client only; first frames and loads: no simulation, wire, protocol or config-hash change) |
 | `R-D3537240` | Shader sweep behind the loading screen (both modes, a human client) | Polish pass P3 (claude/polish-p3, 2026-11-11; client only; first frames and loads: no simulation, wire, protocol or config-hash change) |
 | `R-CAE9BEEA` | Measurement aids (no change of behaviour) | Polish pass P3 (claude/polish-p3, 2026-11-11; client only; first frames and loads: no simulation, wire, protocol or config-hash change) |
