@@ -37,6 +37,11 @@ sealed class FrameProfile
     double _lastThreadCpu = ThreadCpuMs(), _frameProcessCpu = ProcessCpuMs();
     // The window and the overall (after warm-up) tables.
     readonly Table _window = new(), _after = new(), _warm = new();
+    /// <summary>perf-1221 P0 test aid (<c>--frame-times-out &lt;csv&gt;</c>): every frame's time since start, frame ms, client ms and top phase,
+    /// written once in <see cref="PrintSummary"/> (no file I/O while the view runs). Null when the flag is absent.</summary>
+    readonly List<(float T, float Ms, float ClientMs, string Top)>? _all = FramesOut is null ? null : new(200_000);
+    static readonly string? FramesOut = Array.IndexOf(OS.GetCmdlineUserArgs(), "--frame-times-out") is var fi and >= 0 && fi + 1 < OS.GetCmdlineUserArgs().Length
+        ? OS.GetCmdlineUserArgs()[fi + 1] : null;
     double _windowStart;
     int _frameGc0, _frameGc1, _frameGc2;
     long _framePause;
@@ -132,6 +137,8 @@ sealed class FrameProfile
         double t = _clock.Elapsed.TotalSeconds;
         var target = t < _warmupSeconds ? _warm : _after;
         target.Add(frameMs, _thisFrame, _thisAlloc);
+        _all?.Add(((float)t, (float)frameMs, (float)(frameMs - _thisFrame.GetValueOrDefault(EnginePhase)),
+                   _thisFrame.Count == 0 ? "" : _thisFrame.MaxBy(p => p.Value).Key));
         _window.Add(frameMs, _thisFrame, _thisAlloc);
         int c0 = GC.CollectionCount(0), c1 = GC.CollectionCount(1), c2 = GC.CollectionCount(2);
         long pauseNow = (long)GC.GetTotalPauseDuration().TotalMilliseconds;
@@ -172,5 +179,15 @@ sealed class FrameProfile
     {
         GD.Print($"profile {_name}: SUMMARY warm-up (first {_warmupSeconds:F0} s: the join and the one-off loads): {_warm.Summary()}{_warm.PhaseTable()}");
         GD.Print($"profile {_name}: SUMMARY after warm-up: {_after.Summary()}{_after.PhaseTable()}");
+        if (_all is null || FramesOut is null) return;
+        try
+        {
+            using var w = new System.IO.StreamWriter(FramesOut);
+            w.WriteLine("t_s,frame_ms,client_ms,top_phase");
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (var f in _all) w.WriteLine(string.Create(inv, $"{f.T:F3},{f.Ms:F3},{f.ClientMs:F3},{f.Top.Replace(',', ';')}"));
+            GD.Print($"profile {_name}: {_all.Count} frame times written (--frame-times-out)");
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { GD.PrintErr($"profile {_name}: --frame-times-out: {e.Message}"); }
     }
 }
