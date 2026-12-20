@@ -78,6 +78,16 @@ public static class ShotAudioRules
     public static readonly VoiceOffset CrackShape = new(-4f, 500f, 0f, TailDb: -30f, TailHold: 0.05f, TailFade: 0.08f);
     /// <summary>The body under it: the same break 700 cents down, 9 dB under, low-passed (+25).</summary>
     public static readonly VoiceOffset CrackLayer = new(-9f, -700f, 25f, TailDb: -30f, TailHold: 0.08f, TailFade: 0.10f);
+    /// <summary>
+    /// An ally's crack falls off with his distance from the own player (dB): 0 beside him, <see cref="CrackAllyEdgeDb"/> at <see cref="CrackAllyRadius"/>, linear (the break's layer has no attenuation
+    /// of its own in the data and plays flat, so the distance is ours). The own player's crack: 0.
+    /// </summary>
+    public const float CrackAllyEdgeDb = -9f;
+
+    /// <summary>The crack's distance gain (dB): 0 on the own player, linear to <see cref="CrackAllyEdgeDb"/> at <see cref="CrackAllyRadius"/> for an ally.</summary>
+    public static float CrackGainDb(bool ownVictim, float allyDistance) =>
+        ownVictim ? 0f : CrackAllyEdgeDb * Math.Clamp(allyDistance / CrackAllyRadius, 0f, 1f);
+
     /// <summary>Shortest time between two cracks on one player (s).</summary>
     public const double CrackCooldown = 0.1;
 
