@@ -48,6 +48,72 @@ public class SeizeSoundsTests
         Assert.Empty(s.Step(Points(Capturing(Team.SpaceMarines, 0.20f)), 0, Team.SpaceMarines, 0, t + SeizeSounds.MovingHold + 0.2));   // only once
     }
 
+    static ControlPointView Contested(Team owner, Team side, float progress) => new(owner, side, progress, true);
+
+    [Fact]
+    public void A_contested_point_the_player_stands_on_ticks_once_a_second_while_it_stands_still()
+    {
+        // capture-feedback-1220 (owner 2026-12-20, card "Yes, contested too"): the contested standstill ticks at the capture rate.
+        var s = new SeizeSounds();
+        s.Step(Points(Capturing(Team.SpaceMarines, 0.4f)), 0, Team.SpaceMarines, 0, 0.0);
+        var first = s.Step(Points(Contested(Team.None, Team.SpaceMarines, 0.4f)), 0, Team.SpaceMarines, 0, 0.1);
+        Assert.Equal(new[] { new SeizeSoundEvent(SeizeSoundKind.CaptureTick, 0) }, first);
+        int ticks = 1;
+        for (int i = 1; i <= 50; i++)   // 5 s frozen at the same progress, contested throughout
+            foreach (var e in s.Step(Points(Contested(Team.None, Team.SpaceMarines, 0.4f)), 0, Team.SpaceMarines, 0, 0.1 + i * 0.1))
+            {
+                Assert.NotEqual(SeizeSoundKind.CaptureStop, e.Kind);
+                if (e.Kind == SeizeSoundKind.CaptureTick) ticks++;
+            }
+        Assert.InRange(ticks, 5, 6);
+    }
+
+    [Fact]
+    public void A_contested_untouched_or_owned_point_ticks_too()
+    {
+        var s = new SeizeSounds();
+        s.Step(Points(Neutral(), Owned(Team.Chaos)), -1, Team.SpaceMarines, 0, 0.0);
+        Assert.Equal(new[] { new SeizeSoundEvent(SeizeSoundKind.CaptureTick, 0) },
+            s.Step(Points(Contested(Team.None, Team.None, 0f), Owned(Team.Chaos)), 0, Team.SpaceMarines, 0, 0.1));
+        var moved = s.Step(Points(Neutral(), Contested(Team.Chaos, Team.Chaos, 1f)), 1, Team.SpaceMarines, 0, 0.2);
+        Assert.Contains(new SeizeSoundEvent(SeizeSoundKind.CaptureTick, 1), moved);
+        Assert.Contains(new SeizeSoundEvent(SeizeSoundKind.CaptureStop, 0), moved);
+    }
+
+    [Fact]
+    public void A_contested_point_stops_ticking_when_the_player_leaves_or_dies_or_the_contest_ends_in_a_standstill()
+    {
+        var s = new SeizeSounds();
+        s.Step(Points(Contested(Team.None, Team.Chaos, 0.3f)), 0, Team.SpaceMarines, 0, 0.0);
+        s.Step(Points(Contested(Team.None, Team.Chaos, 0.3f)), 0, Team.SpaceMarines, 0, 0.1);
+        Assert.Equal(new[] { new SeizeSoundEvent(SeizeSoundKind.CaptureStop, 0) },
+            s.Step(Points(Contested(Team.None, Team.Chaos, 0.3f)), -1, Team.SpaceMarines, 0, 0.2));   // left, or died (the caller passes -1 for a dead player)
+        Assert.Empty(s.Step(Points(Contested(Team.None, Team.Chaos, 0.3f)), -1, Team.SpaceMarines, 0, 1.5));
+
+        var idle = new SeizeSounds();
+        idle.Step(Points(Contested(Team.SpaceMarines, Team.SpaceMarines, 1f)), 0, Team.SpaceMarines, 0, 0.0);
+        idle.Step(Points(Contested(Team.SpaceMarines, Team.SpaceMarines, 1f)), 0, Team.SpaceMarines, 0, 0.1);
+        // The enemy dies on the own full point: no longer contested and nothing moves, so the tick stops.
+        Assert.Equal(new[] { new SeizeSoundEvent(SeizeSoundKind.CaptureStop, 0) },
+            idle.Step(Points(Owned(Team.SpaceMarines)), 0, Team.SpaceMarines, 0, 0.2 + SeizeSounds.MovingHold));
+    }
+
+    [Fact]
+    public void The_capture_tick_plays_by_default_in_classic_and_the_score_tick_stays_off()
+    {
+        // capture-feedback-1220: on by default in Classic (no flag); --no-capture-tick turns it off; --sound-seize-ticks still forces both ticks on.
+        bool tick = SeizeSounds.CaptureTickOn(classic: true, noCaptureTick: false, seizeTicks: false);
+        Assert.True(tick);
+        Assert.True(SeizeSounds.Plays(SeizeSoundKind.CaptureTick, tick, scoreTicks: false));
+        Assert.False(SeizeSounds.Plays(SeizeSoundKind.ScoreTick, tick, scoreTicks: false));
+        Assert.True(SeizeSounds.Plays(SeizeSoundKind.CaptureStop, tick, scoreTicks: false));
+        Assert.True(SeizeSounds.Plays(SeizeSoundKind.ObjectiveComplete, tick, scoreTicks: false));
+        Assert.False(SeizeSounds.CaptureTickOn(classic: true, noCaptureTick: true, seizeTicks: false));
+        Assert.False(SeizeSounds.CaptureTickOn(classic: false, noCaptureTick: false, seizeTicks: false));   // Musou-family matches keep it off
+        Assert.True(SeizeSounds.CaptureTickOn(classic: false, noCaptureTick: true, seizeTicks: true));
+        Assert.True(SeizeSounds.Plays(SeizeSoundKind.ScoreTick, true, scoreTicks: true));
+    }
+
     [Fact]
     public void A_point_the_player_is_not_on_makes_no_tick()
     {

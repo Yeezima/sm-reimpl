@@ -23,7 +23,7 @@ public readonly record struct SeizeSoundEvent(SeizeSoundKind Kind, int Point);
 /// (<c>In_Game_Default</c>): <see cref="CaptureTickEvent"/> and its stop, <see cref="ObjectiveCompleteEvent"/> (the lua's
 /// <c>Sound_PlayObjectiveCompleteNoise</c>), <see cref="PointsTotalEvent"/> (posted by the HUD movie for the XP tally). **When they are posted is not in the data**
 /// (the scripts are compiled; only their constant pools are read): the capture sound is a 36 ms click, so it is read as a tick, posted once per
-/// <see cref="TickInterval"/> while a point the local player stands on is moving (**ours**); the objective noise plays when a point becomes the local side's
+/// <see cref="TickInterval"/> while a point the local player stands on is moving or contested (**ours**; contested since capture-feedback-1220); the objective noise plays when a point becomes the local side's
 /// (**interpretation**); the points-total tick, which has no XP tally to belong to, plays when the local side's score rises (**ours**, at most every
 /// <see cref="ScoreTickSpacing"/> s). Pure: it keeps the last points seen and returns the posts.
 /// </summary>
@@ -54,6 +54,24 @@ public sealed class SeizeSounds
     /// hum. The client drops the container's continuation for these posts; one post, one sound. Stops are not posts of sound.
     /// </summary>
     public static bool SingleShot(SeizeSoundKind kind) => kind != SeizeSoundKind.CaptureStop;
+
+    /// <summary>
+    /// Whether the client plays a post of <paramref name="kind"/> (capture-feedback-1220): the capture tick when <paramref name="captureTick"/> (on by default in Classic since 2026-12-20,
+    /// owner card "Yes, contested too"; <c>--no-capture-tick</c> turns it off), the score tick only when <paramref name="scoreTicks"/> (<c>--sound-seize-ticks</c>; off since the sound hunt of
+    /// 2026-10-31); the stop and the objective noise always.
+    /// </summary>
+    public static bool Plays(SeizeSoundKind kind, bool captureTick, bool scoreTicks) => kind switch
+    {
+        SeizeSoundKind.CaptureTick => captureTick,
+        SeizeSoundKind.ScoreTick => scoreTicks,
+        _ => true,
+    };
+
+    /// <summary>
+    /// The capture tick's switch on the client: on by default in Classic PvP (<paramref name="classic"/>), off with <paramref name="noCaptureTick"/> (<c>--no-capture-tick</c>), and on whatever
+    /// else with <paramref name="seizeTicks"/> (<c>--sound-seize-ticks</c>, the older restore switch for both ticks).
+    /// </summary>
+    public static bool CaptureTickOn(bool classic, bool noCaptureTick, bool seizeTicks) => seizeTicks || (classic && !noCaptureTick);
 
     /// <summary>The event name of a post kind.</summary>
     public static string EventOf(SeizeSoundKind kind) => kind switch
@@ -94,9 +112,9 @@ public sealed class SeizeSounds
                 if (i == insidePoint) completedHere = true;
             }
         }
-        // The tick: the point the player stands on moves (not contested into a standstill, not just completed).
-        int moving = insidePoint >= 0 && insidePoint < points.Count && !completedHere && now - _changedAt[insidePoint] <= MovingHold
-                     && points[insidePoint].Side != Team.None ? insidePoint : -1;
+        // The tick: the point the player stands on moves (not just completed); capture-feedback-1220 (owner 2026-12-20, card "Yes, contested too"): or it is contested, frozen or not.
+        bool on = insidePoint >= 0 && insidePoint < points.Count && !completedHere;
+        int moving = on && (points[insidePoint].Contested || (now - _changedAt[insidePoint] <= MovingHold && points[insidePoint].Side != Team.None)) ? insidePoint : -1;
         if (moving < 0)
         {
             if (_tickPoint >= 0) events.Add(new SeizeSoundEvent(SeizeSoundKind.CaptureStop, _tickPoint));
