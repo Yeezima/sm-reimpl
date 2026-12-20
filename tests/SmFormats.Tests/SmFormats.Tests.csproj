@@ -40,6 +40,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SmFormats\SmFormats.csproj" />
     <ProjectReference Include="..\..\src\SmContent\SmContent.csproj" />
+    <!-- tuning-panel M3-P (N17): smtool tuning reads the panel's export folder (SmNet's TuneFileStore). -->
+    <ProjectReference Include="..\..\src\SmNet\SmNet.csproj" />
   </ItemGroup>
 
 </Project>

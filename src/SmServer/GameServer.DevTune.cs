@@ -91,11 +91,20 @@ public sealed partial class GameServer
             Log?.Invoke($"dev tools: tuning {edit.Op.ToString().ToLowerInvariant()}: {edit.Entries.Count} entr{(edit.Entries.Count == 1 ? "y" : "ies")}, now {result.Applied.Count} value(s) differ (hash {result.Applied.Hash:x8}; player {peer.PlayerId})");
         if (refused.Count > 0)
         {
-            string why = string.Join("; ", refused.Take(4).Select(r => $"{TuneCatalog.Default.KeyOf(r.Entry, World.JoinConfig) ?? "row " + r.Entry.Row}: {(float.IsNaN(r.Entry.Value) ? "reset " : "")}{TuningFile.Words(r.Reason)}"))
-                + (refused.Count > 4 ? $"; and {refused.Count - 4} more" : "");
-            Log?.Invoke($"dev tools: tuning: {refused.Count} entr{(refused.Count == 1 ? "y" : "ies")} refused ({why})");
+            // M3-P (review N12): the answer fits the developer state's text (Protocol.MaxDevText): twins refused on one row fold into one part ("... x4"), "and N more" is always kept;
+            // the log names every refused slot
+            var join = World.JoinConfig;
+            var parts = refused.Select(r =>
+            {
+                var row = TuneCatalog.Default.Row(r.Entry.Row);
+                var names = row is { IsList: true } ? row.TargetNames!(join) : null;
+                string? target = names is not null && r.Entry.Target < names.Count ? names[r.Entry.Target] : null;
+                return new TuneRefusalPart(r.Entry.Row, r.Entry.Variant, target, TuneCatalog.Default.KeyOf(r.Entry, join) ?? "row " + r.Entry.Row, (float.IsNaN(r.Entry.Value) ? "reset " : "") + TuningFile.Words(r.Reason));
+            }).ToList();
+            Log?.Invoke($"dev tools: tuning: {refused.Count} entr{(refused.Count == 1 ? "y" : "ies")} refused ({string.Join("; ", parts.Select(p => p.Key + ": " + p.Words))})");
             int asked = Math.Max(slots.Count, 1);
-            Answer(DevNote.BadValue, refused.Count >= asked ? $"Not applied: {why}" : $"{asked - refused.Count} applied, {refused.Count} refused: {why}");
+            string prefix = refused.Count >= asked ? "Not applied: " : $"{asked - refused.Count} applied, {refused.Count} refused: ";
+            Answer(DevNote.BadValue, TuneRefusalText.Build(prefix, parts, Protocol.MaxDevText));
         }
         else Answer(DevNote.Applied);
         TuningChanged();
