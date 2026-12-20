@@ -118,6 +118,20 @@ sealed partial class PerfProbe
     /// <param name="advance">Moves the observer to the next place of its tour.</param>
     public void Frame(double delta, Node root, Func<int>? place = null, Action? advance = null)
     {
+        if (_marks is null)
+        {
+            // perf-1221 P0 test aid: bracket the scene tree's physics callbacks (first and last physics priority) so the physics step splits into
+            // the scene's callbacks (scripts' and nodes' internal physics process, e.g. 3D audio players) and the rest (physics server sync, queries, step).
+            _marks = new[] { new PerfPhysicsMark { Name = "PerfPhysFirst", ProcessPhysicsPriority = int.MinValue }, new PerfPhysicsMark { Name = "PerfPhysLast", ProcessPhysicsPriority = int.MaxValue } };
+            _marks[0].Hit = () => _physMark = System.Diagnostics.Stopwatch.GetTimestamp();
+            _marks[1].Hit = () =>
+            {
+                if (_physMark == 0) return;
+                double cb = System.Diagnostics.Stopwatch.GetElapsedTime(_physMark).TotalMilliseconds;
+                _cbSum += cb; _cbSteps++; if (cb > _cbMax) _cbMax = cb;
+            };
+            foreach (var m in _marks) root.CallDeferred(Node.MethodName.AddChild, m);
+        }
         _total += delta; _elapsed += delta;
         float ms = (float)(delta * 1000.0);
         _frames.Add(ms);
@@ -152,6 +166,7 @@ sealed partial class PerfProbe
                       + $"nodes {M(Performance.Monitor.ObjectNodeCount):F0}; lights {lights} ({shadowed} with shadows), decals {decals}, particle nodes {particles}, mesh instances {meshes}; "
                       + $"managed heap {GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:F0} MB, allocated {(alloc - _allocStart) / (double)n / 1024.0:F1} KB/frame, gc gen0 +{gc0 - _gc0} gen2 +{gc2 - _gc2}; "
                       + $"working set {System.Environment.WorkingSet / 1048576.0:F0} MB"
+                      + $"; scene physics callbacks {(_cbSteps == 0 ? 0 : _cbSum / _cbSteps):F2} ms a step (worst {_cbMax:F1}, {_cbSteps} steps), audio players 3D {_audio3D} ({_audio3DPlaying} playing)"
                       + (_awake.Count == 0 ? "" : "; awake rigid bodies by name " + string.Join(", ", _awake.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}")));
         GD.Print(line);
         if (Tour) advance?.Invoke();
@@ -164,6 +179,7 @@ sealed partial class PerfProbe
             _abSwitches++;
             _abShotAt = _total + 0.6;
         }
+        _cbSum = 0; _cbSteps = 0; _cbMax = 0;
         _frames.Clear(); _elapsed = 0; _cpuSum = _gpuSum = _drawSum = _objSum = _primSum = _physSum = 0; _samples = 0;
     }
 
@@ -189,11 +205,16 @@ sealed partial class PerfProbe
 
     /// <summary>perf-1221 P0 test aid: the scene's awake (not sleeping, not frozen) rigid bodies at the line's moment, by node name without its digits.</summary>
     readonly Dictionary<string, int> _awake = new();
+    PerfPhysicsMark[]? _marks;
+    long _physMark;
+    double _cbSum, _cbMax;
+    int _cbSteps;
+    static int _audio3D, _audio3DPlaying;
 
     static (int Lights, int Shadowed, int Decals, int Particles, int Meshes) CountScene(Node root, Dictionary<string, int> awake)
     {
         int lights = 0, shadowed = 0, decals = 0, particles = 0, meshes = 0;
-        awake.Clear();
+        awake.Clear(); _audio3D = 0; _audio3DPlaying = 0;
         var stack = new Stack<Node>();
         stack.Push(root);
         while (stack.Count > 0)
@@ -205,6 +226,7 @@ sealed partial class PerfProbe
                 case Decal d when d.Visible: decals++; break;
                 case GpuParticles3D or CpuParticles3D: particles++; break;
                 case MultiMeshInstance3D or MeshInstance3D: meshes++; break;
+                case AudioStreamPlayer3D ap: _audio3D++; if (ap.Playing) _audio3DPlaying++; break;
                 case RigidBody3D rb when !rb.Sleeping && !rb.Freeze:
                     string key = (rb.GetParent()?.Name.ToString() is { } parent ? parent + "/" : "") + new string(rb.Name.ToString().Where(ch => !char.IsDigit(ch)).ToArray());
                     awake[key] = awake.GetValueOrDefault(key) + 1;
@@ -214,4 +236,11 @@ sealed partial class PerfProbe
         }
         return (lights, shadowed, decals, particles, meshes);
     }
+}
+
+/// <summary>perf-1221 P0 test aid: a node that only reports its physics callback (see <see cref="PerfProbe"/>).</summary>
+public sealed partial class PerfPhysicsMark : Node
+{
+    public Action? Hit;
+    public override void _PhysicsProcess(double delta) => Hit?.Invoke();
 }
