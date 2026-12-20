@@ -125,7 +125,7 @@ public sealed partial class Hud
         // The word: centred over the bar, bone white in every state (mockup Q2).
         Txt(state.Word, box.Position.X + CaptureBarWidth / 2f, box.Position.Y - CaptureWordGap, size, new Color(CaptureBone, a), 0, 3, 2);
 
-        // The bar: Hud.Bar's look (dark track grown 1.5, rim 2), a flat fill from the left and a 2 px tick at its moving end, the fill lifted 60 % toward white.
+        // The bar: Hud.Bar's look (dark track grown 1.5, rim 2), a flat fill from the left and a 2 px tick at its moving end, the fill lifted 60 % toward white (no full stop: HudRedrawTests reads a word, a dot and a draw call as a call through another object)
         DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, S(CaptureBarRules.TrackShare)));
         if (state.Fill > 0f && state.FillSide != Team.None)
         {
