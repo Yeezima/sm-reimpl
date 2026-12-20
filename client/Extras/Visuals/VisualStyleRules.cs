@@ -100,11 +100,13 @@ public static class VisualStyleRules
     /// <summary>
     /// fog-glow-1218 T1 (owner cards 2026-12-18 "Enhanced haze, enclosed maps" and 2026-12-19 "Five plus Chem Refinery"; replaces waste-haze-1217's Waste
     /// Management only): the enclosed maps whose effective Distance haze is off: Waste Management, Manufactorum, Basilica, Hab Center, Dome Mechanicus and
-    /// Chem Refinery. Mapmaker (<c>cm_</c>) maps and every other map keep it.
+    /// Chem Refinery. playtest-fixes-1221 H1 (owner 2026-12-21, "remove the haze on the wall on the prison yard map"): the Mapmaker map Prison Yard
+    /// (<c>cm_prison_yard</c>, the map the VM server plays; its .smmap file has no haze setting) joins them. Every other Mapmaker (<c>cm_</c>) map and every other
+    /// map keep it.
     /// </summary>
     public static readonly IReadOnlySet<string> HazeFreeMaps = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "mp_tdm_01", "mp_tdm_09", "mp_tdm_11", "mp_tdm_18", "mp_dlc2_map4", "mp_dlc2_map1",
+        "mp_tdm_01", "mp_tdm_09", "mp_tdm_11", "mp_tdm_18", "mp_dlc2_map4", "mp_dlc2_map1", "cm_prison_yard",
     };
 
     /// <summary>
