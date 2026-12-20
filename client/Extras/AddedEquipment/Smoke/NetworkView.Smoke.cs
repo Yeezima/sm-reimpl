@@ -231,7 +231,7 @@ public partial class NetworkView
         var cam = _gameSpace.ToLocal(_camera.GlobalPosition);
         var from = new Num.Vector3(cam.X, cam.Y, cam.Z);
         var head = foe.Position + new Num.Vector3(0f, 0f, _config.EyeHeight);
-        if (!SmokeRules.SightBlocked(_smokeClouds, from, head, SmokeTick(), _config.TickRate)) return;
+        if (!SmokeRules.SightBlocked(_smokeClouds, from, head, SmokeTick(), _config.TickRate, _config.AddedEquipmentTuning)) return;
         hidden = true;
         SmokeFoesHidden++;
     }
@@ -242,7 +242,7 @@ public partial class NetworkView
         double tick = SmokeTick();
         foreach (var cloud in _smokeClouds)
         {
-            if (!SmokeRules.Blocks(cloud, from, to, tick, _config.TickRate)) continue;
+            if (!SmokeRules.Blocks(cloud, from, to, tick, _config.TickRate, _config.AddedEquipmentTuning)) continue;
             blocked = true;
             SmokeSightBlocks++;
             if (_bot && _smokeBlockedLogged.Add(cloud.Id)) GD.Print($"t {_connectedFor:F1} s: id {_client?.PlayerId} smoke: cloud #{cloud.Id} blocks the bot's sight (sight blocks {SmokeSightBlocks})");
@@ -256,6 +256,7 @@ public partial class NetworkView
         if (Lean || _gameSpace is null) { _smokeClouds = DropEnded(_smokeClouds); return; }
         double tick = SmokeTick();
         int rate = _config.TickRate;
+        var tuning = _config.AddedEquipmentTuning;   // tuning-panel M3e: the config's values, the same the server's rules read
         bool probe = SmokeClearProbe && _bot;
         bool hadCloudsBeforeExpiry = probe && _smokeClouds.Length > 0;
         _smokeClouds = DropEnded(_smokeClouds);
@@ -271,12 +272,12 @@ public partial class NetworkView
         {
             if (!_smokeLooks.TryGetValue(cloud.Id, out var look)) _smokeLooks[cloud.Id] = look = NewSmokeLook(cloud);
             float age = SmokeRules.Age(cloud, tick, rate);
-            float radius = SmokeRules.Radius(age), opacity = SmokeRules.Opacity(age);
+            float radius = SmokeRules.Radius(age, tuning), opacity = SmokeRules.Opacity(age, SmokeRules.Lasts(cloud, rate), tuning);
             look.Root.Visible = radius > 0.01f && opacity > 0.001f;
             if (!look.Root.Visible) continue;
             if (probe) _smokeProbeLastVisible = cloud;
             var cameraLocal = camera is { } eye ? (eye - cloud.Centre) / radius : new Num.Vector3(0f, 0f, 2f);
-            bool insideCore = cameraLocal.LengthSquared() <= AddedEquipmentRules.SmokeCoreFraction * AddedEquipmentRules.SmokeCoreFraction;
+            bool insideCore = cameraLocal.LengthSquared() <= tuning.SmokeCoreFraction * tuning.SmokeCoreFraction;
             // The camera overlay owns the view inside the core. Compatibility uses this same mesh
             // for a depth-tested blend at core entry during the fade.
             bool opaque = opacity >= 1f;
@@ -286,7 +287,7 @@ public partial class NetworkView
             look.Core.Scale = scale;
             look.Shell.Visible = !insideCore;
             look.Shell.Scale = scale;
-            float cameraOpacity = camera is { } c ? SmokeRules.Inside(cloud, c, tick, rate) : 0f;
+            float cameraOpacity = camera is { } c ? SmokeRules.Inside(cloud, c, tick, rate, tuning) : 0f;
             screen = MathF.Max(screen, cameraOpacity);
             var shellMaterial = look.ShellMaterial;
             if (look.ContactMaterial is { } contact)
@@ -385,12 +386,13 @@ public partial class NetworkView
         // Enclose the analytic outer sphere so the back-face proxy still covers its grazing rays.
         _smokeSphere ??= new SphereMesh { Radius = 1.02f, Height = 2.04f, RadialSegments = 32, Rings = 16 };
         float seed = (cloud.Id * 7.31f) % 97f;
+        float coreFraction = (_config?.AddedEquipmentTuning ?? AddedEquipmentTuning.Default).SmokeCoreFraction;   // tuning-panel M3e: a cloud's look takes the core share in force when it appears
         ShaderMaterial Material(Shader shader)
         {
             var material = new ShaderMaterial { Shader = shader, RenderPriority = RenderQuality.TransparentEffectPriority };
             material.SetShaderParameter("tint", SmokeTint);
             material.SetShaderParameter("seed", seed);
-            material.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
+            material.SetShaderParameter("core_fraction", coreFraction);
             return material;
         }
         bool volume = SmokeVolumeOn;

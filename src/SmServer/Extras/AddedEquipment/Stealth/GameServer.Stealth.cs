@@ -26,8 +26,13 @@ public sealed partial class GameServer
     public int StealthListsSent { get; private set; }
     public int StealthFlashesSent { get; private set; }
 
-    partial void StealthCreated() =>
-        Log?.Invoke($"stealth: field {AddedEquipmentRules.StealthSeconds:0.#} s, cooldown {AddedEquipmentRules.StealthCooldown:0.#} s, kill window {AddedEquipmentRules.StealthKillWindow:0.#} s; hidden from enemies' snapshots (rules {AddedEquipmentRules.Version})");
+    partial void StealthCreated()
+    {
+        var c = World.Config;   // tuning-panel M3e: the values in force at the start (the field's times and the item's own cooldown)
+        int item = AddedEquipmentRules.IndexOf(c, AddedEquipmentRules.StealthName);
+        float cooldown = item >= 0 ? c.Thrown[item].Cooldown : AddedEquipmentRules.StealthCooldown;
+        Log?.Invoke($"stealth: field {c.AddedEquipmentTuning.StealthSeconds:0.#} s, cooldown {cooldown:0.#} s, kill window {c.AddedEquipmentTuning.StealthKillWindow:0.#} s; hidden from enemies' snapshots (rules {AddedEquipmentRules.Version})");
+    }
 
     partial void StealthSnapshotRecords(int self, ref PlayerState[] records)
     {

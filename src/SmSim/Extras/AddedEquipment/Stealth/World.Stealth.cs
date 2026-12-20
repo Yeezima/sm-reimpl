@@ -8,11 +8,11 @@ namespace SmSim;
 /// differently (he is shot, blasted and collided with as before). Each tick, for every player:
 /// <list type="bullet">
 /// <item>Activation: his item is the stealth field and its count fell this tick (the core's release, 0.3 s after the press, spent it and started its 30 s cooldown): a field from this tick for
-/// <see cref="AddedEquipmentRules.StealthSeconds"/>.</item>
+/// <see cref="AddedEquipmentTuning.StealthSeconds"/>.</item>
 /// <item>End: its time ran out; he died; a round began; or he started an attack: a shot or launched projectile of this tick, or <see cref="StealthRules.AttackStarted"/>. Using equipment, reloading,
 /// switching, sprinting, jumping, picking up and taking damage do not end it.</item>
 /// <item>Charge back: the item is ready again (count 1) when its cooldown has run out.</item>
-/// <item>Kill reset: an enemy kill of the last tick (not a suicide or a team kill) within <see cref="AddedEquipmentRules.StealthKillWindow"/> of his latest field's start makes the item ready at
+/// <item>Kill reset: an enemy kill of the last tick (not a suicide or a team kill) within <see cref="AddedEquipmentTuning.StealthKillWindow"/> of his latest field's start makes the item ready at
 /// once (cooldown 0, count 1), once per field, and ends the field if it still runs (the owner, 2026-12-14, decisions/2026-12-14-stims-timers-lowpoly-row.md: "Reset ends the field").</item>
 /// </list>
 /// </summary>
@@ -70,7 +70,7 @@ public sealed partial class World
             // Activation: the stealth item spent this tick.
             if (now.Grenades < was.Grenades && AddedEquipmentRules.IsStealth(Loadouts.Equipment(Config, was)))
             {
-                var started = new StealthField(id, Tick, Tick + (uint)AddedEquipmentRules.Ticks(Config, AddedEquipmentRules.StealthSeconds));
+                var started = new StealthField(id, Tick, Tick + (uint)AddedEquipmentRules.Ticks(Config, Config.AddedEquipmentTuning.StealthSeconds));
                 _stealth[id] = started;
                 _stealthLatest[id] = (started, false);
                 _stealthStarted.Add(started);

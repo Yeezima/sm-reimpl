@@ -18,8 +18,11 @@ public sealed partial class GameServer
     /// <summary>Smoke cloud lists sent (messages).</summary>
     public int SmokeListsSent { get; private set; }
 
-    partial void SmokeCreated() =>
-        Log?.Invoke($"smoke: clouds {AddedEquipmentRules.SmokeRadius * 2f:0.#} m across, opaque to {AddedEquipmentRules.SmokeOpaqueSeconds:0.#} s, gone at {AddedEquipmentRules.SmokeSeconds:0.#} s, at most {AddedEquipmentRules.MaxSmokeClouds} (rules {AddedEquipmentRules.Version})");
+    partial void SmokeCreated()
+    {
+        var t = World.Config.AddedEquipmentTuning;   // tuning-panel M3e: the values in force at the start (a promoted tuning default included)
+        Log?.Invoke($"smoke: clouds {t.SmokeRadius * 2f:0.#} m across, opaque to {t.SmokeOpaqueSeconds:0.#} s, gone at {t.SmokeSeconds:0.#} s, at most {AddedEquipmentRules.MaxSmokeClouds} (rules {AddedEquipmentRules.Version})");
+    }
 
     partial void SmokeSend()
     {
