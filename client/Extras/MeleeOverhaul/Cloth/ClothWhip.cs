@@ -65,14 +65,29 @@ public sealed partial class ClothWhip : Skeleton3D
             _capsules[k] = new (Num.Vector3, Num.Vector3, float)[b.Rig.Capsules.Length];
         }
         Mirror(true);
+        if (Log) GD.Print($"CLOTH attach {piece.Name}: blocks {string.Join(",", parts.Blocks.Select(b => $"{b.Block}:{b.Rig.Rest.Length}p/{b.Rig.Free.Length}free/{b.Rig.Capsules.Length}caps"))}, bones {parts.BoneNames.Length}, surfaces {parts.MainSurface.Length}");
     }
 
     static Num.Vector3 N(Vector3 v) => new(v.X, v.Y, v.Z);
     static Vector3 G(Num.Vector3 v) => new(v.X, v.Y, v.Z);
 
+    bool _failed;
+
     public override void _Process(double delta)
     {
-        if (!_piece.IsVisibleInTree()) return;
+        if (_failed || !_piece.IsVisibleInTree()) return;
+        try { Step(delta); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A fault never repeats every frame: this piece goes back to its own rigid cloth for good.
+            _failed = true;
+            _piece.Skin = _rigidSkin; _mesh.Visible = false;
+            GD.PushWarning($"cloth whip off for {_piece.Name} ({ex.GetType().Name}: {ex.Message})");
+        }
+    }
+
+    void Step(double delta)
+    {
         long start = Stopwatch.GetTimestamp();
         var world = _body.GlobalTransform;
         var camera = GetViewport()?.GetCamera3D();
@@ -167,7 +182,7 @@ public sealed partial class ClothWhip : Skeleton3D
 
     public override void _EnterTree()
     {
-        if (_near) _piece.Skin = _parts.HiddenSkin;
+        if (_near && !_failed) _piece.Skin = _parts.HiddenSkin;
         foreach (var s in _solvers) s.Restart();
     }
 }
