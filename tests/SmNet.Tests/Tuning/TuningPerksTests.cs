@@ -186,6 +186,44 @@ public class TuningPerksTests
     }
 
     [Fact]
+    public void A_perk_penetration_edit_reaches_the_copy_a_holder_fires()
+    {
+        // M3 review B2: as the loader builds it, the Kraken holder fires a perk copy (its own WeaponSpec with its own PerkPierces), not the base weapon
+        var copy = Gun("sm_mp_ranged_testbolter", 20f) with { Pierce = new PierceSpec(10f, 4f, null, false), PerkPierces = [new UpgradePierce("u_kraken", KrakenPierce)] };
+        var bolter = Bolter with { Variants = [.. Bolter.Variants, new(["u_kraken"], copy)] };
+        var c0 = Config with { Weapons = [bolter, ChaosBolter, Plain] };
+        var holder = Loadouts.Choose(c0, new PlayerState(1, default, default, 0f, true) { Class = 0 }, 0, -1, -1, -1, Perk("p_kraken"));
+        Assert.True(Pierces.HasUpgrade(c0, holder, "u_kraken"));
+        PierceSpec? Fired(SimConfig c) => Pierces.Of(Loadouts.Weapon(c, holder, WeaponSlot.Ranged)!, 0, u => Pierces.HasUpgrade(c, holder, u));
+        Assert.Equal(3f, Fired(c0)!.Points);
+        var c = TuningApply.Apply(c0, TuningSet.FromEntries([At("perkpierce/{target}/pierce_points", 0, 5f, variant: 0), At("perkpierce/{target}/pierce_body_cost", 0, 2f, variant: 0)]));
+        Assert.Equal(5f, Fired(c)!.Points);
+        Assert.Equal(2f, Fired(c)!.BodyCost);
+        Assert.Equal(5f, c.Weapons[0].PerkPierces[0].Spec.Points);   // the base entry (what the row shows) agrees
+        Assert.Equal(10f, Fired(c with { Perks = [] })?.Points ?? 10f);   // without the perk: the weapon's own
+        // the weapon row's penetration at the Kraken copy is not offered as a slot (Pierces.Of never reads the copy's own Pierce while its perk entry matches)
+        Assert.DoesNotContain(TunePerks.SlotsOf(c0, TuneCatalog.Default, Perk("p_kraken")), sl => sl.Row.Key.StartsWith("weapon/", StringComparison.Ordinal) && sl.Row.Key.Contains("/pierce_"));
+    }
+
+    [Fact]
+    public void A_blueprint_upgrade_perk_is_listed_once_on_the_panel_and_its_rows_once_in_search()
+    {
+        // M3 review P3: Iron Halo-like perks were an item of the upgrade list and a perk item with the same rows
+        var m = new TuningPanelModel(TuneCatalog.Default) { Tab = TuneTab.Perks };
+        var items = m.ItemList(Config);
+        foreach (var name in new[] { "p_halo", "p_fnp", "p_larr", "p_veng", "p_react" })
+            Assert.Single(items, i => i.Label == Perks.NameOf(PerkList[Perk(name)]));
+        Assert.Contains(items, i => i.List == TuningPanelModel.PerkList && i.Target == Perk("p_kraken"));   // a perk with item copies keeps its perk item
+        m.Search = "shield";
+        Assert.Single(m.View(Config, TuningSet.Empty).SelectMany(g => g.Rows), r => r.Row.Key == "upgrade/{target}/shield_max");
+        // the upgrade item counts its edits
+        var halo = Assert.Single(items, i => i.List == "upgrade" && i.Target == 0);
+        var live = TuningSet.FromEntries([At("upgrade/{target}/shield_max", 0, 175f)]);
+        m.Search = "";
+        Assert.Equal(1, m.ChangedInItem(halo, items, live, Config));
+    }
+
+    [Fact]
     public void The_perks_host_rule_mirror_shows_the_rule_and_refuses_an_edit()
     {
         var row = Row("perk/rule_perks");

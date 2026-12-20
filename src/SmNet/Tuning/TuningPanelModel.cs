@@ -467,6 +467,8 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         int cut = field.IndexOf('_');
         string word = cut > 0 ? field[..cut] : field;
         if (word.Length > 6 && word.StartsWith("charge", StringComparison.Ordinal) && int.TryParse(word[6..], out int stage)) return "CHARGE STAGE " + stage;
+        // M3 review P4: a charge's or an evade's cooldown is not equipment ("CARRY AND USE" is the thrown and self-use items' heading)
+        if (word == "cooldown" && ListOf(row) is "charge" or "evade") return ListOf(row).ToUpperInvariant();
         return word switch
         {
             "falloff" => "FALL-OFF",
@@ -648,7 +650,7 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         var list = new List<TunePanelRow>();
         var perks = perk is { } p ? [p] : TunablePerks(baseline, Catalog);
         foreach (int k in perks)
-            foreach (var slot in PerkSlots(baseline, Catalog, k))
+            foreach (var slot in PanelSlots(baseline, k))
             {
                 if (!Visible(slot.Row, baseline) || !slot.Row.IsList) continue;
                 var names = slot.Row.TargetNames!(baseline);
@@ -658,6 +660,13 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
             }
         return list;
     }
+
+    /// <summary>
+    /// M3 review P3: a perk's slots as the panel lists them under the perk: every <see cref="PerkSlots"/> slot but a blueprint upgrade's own rows (a Perks-tab list row without variants, at the base),
+    /// which the <c>upgrade</c> list already shows under the perk's name; so Iron Halo, Final Vengeance or a resistance perk is listed once, and search and Changed only show each row once.
+    /// </summary>
+    IReadOnlyList<TunePerkSlot> PanelSlots(SimConfig baseline, int perk) =>
+        PerkSlots(baseline, Catalog, perk).Where(s => !(s.Row.Tab == TuneTab.Perks && s.Row.VariantNames is null && s.Variant == TuneEntry.BaseVariant)).ToArray();
 
     static TunePanelRow Make(TuneRow row, ushort target, byte variant, string? name, SimConfig baseline, TuningSet live)
     {
@@ -699,7 +708,7 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         }
         if (Tab == TuneTab.Perks)
             foreach (int perk in TunablePerks(baseline, Catalog))
-                if (perk >= 0 && perk < baseline.Perks.Count)
+                if (perk >= 0 && perk < baseline.Perks.Count && PanelSlots(baseline, perk).Count > 0)
                     items.Add(new TuneItem(perk, baseline.Perks[perk].Name, Perks.NameOf(baseline.Perks[perk]), []) { List = PerkList });
         if (items.Count > 0 && Catalog.InTab(Tab).Any(r => !r.IsList && Visible(r, baseline))) items.Add(new TuneItem(GeneralItem, "", "All " + TabName(Tab).ToLowerInvariant(), []));
         return items;
@@ -807,7 +816,7 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
     {
         if (item.List == PerkList)
         {
-            var slots = PerkSlots(baseline, Catalog, item.Target).Select(s => (s.Row.Id, s.Target, s.Variant)).ToHashSet();
+            var slots = PanelSlots(baseline, item.Target).Select(s => (s.Row.Id, s.Target, s.Variant)).ToHashSet();
             return live.Entries.Count(e => slots.Contains((e.Row, e.Target, e.Variant)));
         }
         if (item.Target == GeneralItem)

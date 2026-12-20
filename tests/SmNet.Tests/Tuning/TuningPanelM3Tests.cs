@@ -318,6 +318,15 @@ public class TuningPanelM3Tests
     }
 
     [Fact]
+    public void A_charge_and_an_evade_cooldown_are_not_under_the_equipment_heading()
+    {
+        // M3 review P4
+        Assert.Equal("CHARGE", TuningPanelModel.GroupOf(TuneCatalog.Default.Find("charge/{target}/cooldown")!));
+        Assert.Equal("EVADE", TuningPanelModel.GroupOf(TuneCatalog.Default.Find("evade/{target}/cooldown_interval")!));
+        Assert.Equal("CARRY AND USE", TuningPanelModel.GroupOf(TuneCatalog.Default.Find("thrown/{target}/cooldown")!));
+    }
+
+    [Fact]
     public void Every_row_label_and_group_heading_of_this_build_passes_the_text_audit_as_shown()
     {
         var bad = new List<string>();

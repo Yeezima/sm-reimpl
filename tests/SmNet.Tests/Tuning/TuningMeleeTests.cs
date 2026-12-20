@@ -163,10 +163,13 @@ public class TuningMeleeTests(ITestOutputHelper output)
         Assert.Equal(TuneTiming.Live, Row("melee/ledge_hop_ease").Timing);
         foreach (var key in new[] { "melee/kick_push", "melee/stomp_release", "melee/hop_wait_keep", "melee/hop_wait_floor", "melee/hop_carry" })
             Assert.Equal(TuneTiming.NextAction, Row(key).Timing);
-        foreach (var key in new[] { "strike/{target}/hit_time", "strike/{target}/duration", "charge/{target}/rush_end", "jumpattack/{target}/pound_delay",
+        foreach (var key in new[] { "strike/{target}/hit_time", "strike/{target}/duration", "charge/{target}/rush_end",
             "jumpattack/{target}/pound_recovery", "jumpattack/{target}/slash_hit_time", "jumpattack/{target}/slash_clip", "jumpattack/{target}/slash_recovery" })
             Assert.True(Row(key).Advanced, key);
         Assert.False(Row("strike/{target}/damage_primary").Advanced);
+        // M3 review P1: the ground pound's delay never acts (Loadouts.JumpPack sets PoundDelay to 0 for everyone): not offered, its id retired
+        Assert.Null(TuneCatalog.Default.Find("jumpattack/{target}/pound_delay"));
+        Assert.Null(TuneCatalog.Default.Row(790));
         Assert.DoesNotContain(rows, r => r.Key.Contains("combo", StringComparison.Ordinal));   // combo windows stay in the F8 cancel matrix
     }
 

@@ -189,6 +189,19 @@ public class TuningMovementTests(ITestOutputHelper output)
         Assert.Equal(140f, Combat.Respawned(alive, c).JumpPower);
     }
 
+    [Fact]
+    public void The_fuel_row_at_its_minimum_plays_that_fuel_and_zero_is_refused()
+    {
+        // M3 review P2: 0 written to DataMaxPower would read as "no data capacity" and play the owner's 300
+        var fuel = Row("jumppack/{target}/fuel_capacity");
+        Assert.True(fuel.Min > 0f);
+        var r = Apply(Packs, At("jumppack/{target}/fuel_capacity", 0, fuel.Min));
+        Assert.Empty(r.Refused);
+        Assert.Equal(fuel.Min, Loadouts.JumpPack(r.Config, 0)!.MaxPower);
+        Assert.Equal(fuel.Min, fuel.Get(r.Config, 0, B));
+        Assert.NotEqual(TuneRefusal.None, TuningApply.Check(Packs, At("jumppack/{target}/fuel_capacity", 0, 0f)));
+    }
+
     [Theory]
     [InlineData("jumppack/{target}/fuel_recharge", 12f)]
     [InlineData("jumppack/{target}/gravity_jumping", 25f)]

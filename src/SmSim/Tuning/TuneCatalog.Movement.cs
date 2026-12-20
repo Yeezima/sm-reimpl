@@ -162,9 +162,9 @@ public sealed partial class TuneCatalog
         };
 
         // ---- jump packs: fuel (ids 1100..1104) ----
-        yield return Pack(1100, "fuel_capacity", "Fuel", "power", 0f, 100000f, TuneTiming.NextSpawn, p => Fuel(p), WithFuel) with
+        yield return Pack(1100, "fuel_capacity", "Fuel", "power", 1f, 100000f, TuneTiming.NextSpawn, p => Fuel(p), WithFuel) with
         {
-            Note = "as Classic PvP plays it (the data's capacity); filled at the next spawn, the recharge stops at the new value live; the host rule Jump pack fuel is not wired yet",
+            Note = "as Classic PvP plays it (the data's capacity; at least 1: 0 would mean no data capacity, and the pack would play the owner's); filled at the next spawn, the recharge stops at the new value live; the host rule Jump pack fuel is not wired yet",
         };
         yield return Pack(1101, "fuel_recharge", "Fuel recharge", "power/s", 0f, 100000f, TuneTiming.Live, p => p.RechargeRate, (p, v) => p with { RechargeRate = v }) with
         {

@@ -60,7 +60,7 @@ public class TuningScoringTests
         string[] scoring = ["scoring/reward_savior_window", "scoring/reward_long_shot_distance", "scoring/spawn_point_extra"];
         string[] perks = ["perk/rapid_home_factor", "perk/rapid_point_factor", "perk/rapid_old_rule_seconds"];
         string[] pickups = ["pickup/drop_most_live", "pickup/drop_ground_search", "pickup/{target}/drop_weight", "pickup/{target}/drop_lifetime", "pickup/{target}/collect_radius",
-            "pickup/{target}/ammo_rounds", "pickup/{target}/grenade_items"];
+            "ammodrop/{target}/ammo_rounds", "grenadedrop/{target}/grenade_items"];
         foreach (string key in scoring.Concat(perks).Concat(pickups))
         {
             var r = Row(key);
@@ -85,7 +85,7 @@ public class TuningScoringTests
     {
         var c = new SimConfig();
         Assert.Null(c.Pickups);
-        foreach (var r in TuneCatalog.Default.Rows.Where(r => r.Key.StartsWith("pickup/", StringComparison.Ordinal)))
+        foreach (var r in TuneCatalog.Default.Rows.Where(r => r.Key.StartsWith("pickup/", StringComparison.Ordinal) || r.Key.StartsWith("ammodrop/", StringComparison.Ordinal) || r.Key.StartsWith("grenadedrop/", StringComparison.Ordinal)))
         {
             Assert.False(TuningPanelModel.Visible(r, c), r.Key);
             ushort target = r.IsList ? (ushort)0 : TuneEntry.GlobalTarget;
@@ -93,6 +93,36 @@ public class TuningScoringTests
             if (r.IsList) Assert.All(Enumerable.Range(0, r.TargetNames!(c).Count), t => Assert.False(r.Applies(c, t)));
         }
         Assert.True(TuningPanelModel.Visible(Row("pickup/drop_most_live"), Drops));
+    }
+
+    // ---- the panel on the real catalog (M3 review B1) ----
+
+    [Fact]
+    public void Each_pickup_list_on_the_panel_has_one_target_kind_and_every_target_is_reachable()
+    {
+        // two pickup types, three weapons, two thrown items: the amount rows (weapons, thrown items) must not sit under a pickup type, and weapon 2 (past the pickup count) must be listed
+        var c = Drops;
+        Assert.Equal(2, c.Pickups!.Types.Count);
+        Assert.Equal(3, c.Weapons.Count);
+        var m = new TuningPanelModel(TuneCatalog.Default) { Tab = TuneTab.Scoring };
+        var items = m.ItemList(c);
+        var live = TuningSet.Empty;
+        foreach (var row in TuneCatalog.Default.InTab(TuneTab.Scoring).Where(r => r.IsList))
+        {
+            var names = row.TargetNames!(c);
+            string list = TuningPanelModel.ListOf(row);
+            // one target list per list: every row of the list names the same targets
+            Assert.All(TuneCatalog.Default.InTab(TuneTab.Scoring).Where(r => r.IsList && TuningPanelModel.ListOf(r) == list), r => Assert.Equal(names, r.TargetNames!(c)));
+            for (int t = 0; t < names.Count; t++)
+            {
+                if (!row.Applies(c, t)) continue;
+                var item = Assert.Single(items, i => i.List == list && i.Target == t);
+                m.Select(item);
+                var shown = m.View(c, live).SelectMany(g => g.Rows).Where(r => r.Row.Id == row.Id).ToList();
+                Assert.Equal(names[t], Assert.Single(shown).TargetName);
+            }
+        }
+        Assert.Contains(items, i => i.Target == 2 && i.Name == c.Weapons[2].Name);
     }
 
     // ---- APPLY ----
@@ -146,7 +176,7 @@ public class TuningScoringTests
         const int ammo = 0, grenades = 1, gun = 0, frag = 0;
         var r = Apply(Drops,
             At("pickup/{target}/drop_weight", 0f, ammo), At("pickup/{target}/collect_radius", 2f, grenades), At("pickup/{target}/drop_lifetime", 10f, grenades),
-            At("pickup/{target}/ammo_rounds", 15f, gun), At("pickup/{target}/grenade_items", 3f, frag), At("pickup/drop_most_live", 8f), At("pickup/drop_ground_search", 20f));
+            At("ammodrop/{target}/ammo_rounds", 15f, gun), At("grenadedrop/{target}/grenade_items", 3f, frag), At("pickup/drop_most_live", 8f), At("pickup/drop_ground_search", 20f));
         Assert.Empty(r.Refused);
         var p = r.Config.Pickups!;
         Assert.Equal(0, p.Types[ammo].Weight);
@@ -161,17 +191,17 @@ public class TuningScoringTests
         Assert.Equal(Drops.Pickups!.Types[ammo].WeaponAmount(1), p.Types[ammo].WeaponAmount(1));
         Assert.Equal(Drops.Pickups!.Types[grenades].Weight, p.Types[grenades].Weight);
         // the ammo row lists the weapons, the grenade row the thrown items; each reads its own drop kind
-        Assert.Equal(TuneCatalog.WeaponNames(Drops), Row("pickup/{target}/ammo_rounds").TargetNames!(Drops));
-        Assert.Equal(TuneCatalog.ThrownNames(Drops), Row("pickup/{target}/grenade_items").TargetNames!(Drops));
-        Assert.Equal(60f, Row("pickup/{target}/ammo_rounds").Get(Drops, gun, TuneEntry.BaseVariant));
-        Assert.Equal(1f, Row("pickup/{target}/grenade_items").Get(Drops, frag, TuneEntry.BaseVariant));
+        Assert.Equal(TuneCatalog.WeaponNames(Drops), Row("ammodrop/{target}/ammo_rounds").TargetNames!(Drops));
+        Assert.Equal(TuneCatalog.ThrownNames(Drops), Row("grenadedrop/{target}/grenade_items").TargetNames!(Drops));
+        Assert.Equal(60f, Row("ammodrop/{target}/ammo_rounds").Get(Drops, gun, TuneEntry.BaseVariant));
+        Assert.Equal(1f, Row("grenadedrop/{target}/grenade_items").Get(Drops, frag, TuneEntry.BaseVariant));
         Assert.Equal(["test_drop_ammo", "test_drop_grenades"], Row("pickup/{target}/drop_weight").TargetNames!(Drops));
     }
 
     [Fact]
     public void Pickup_rows_refuse_fractions_and_past_the_message_limit()
     {
-        Assert.Equal(TuneRefusal.NotWhole, TuningApply.Check(Drops, At("pickup/{target}/ammo_rounds", 1.5f, 0)));
+        Assert.Equal(TuneRefusal.NotWhole, TuningApply.Check(Drops, At("ammodrop/{target}/ammo_rounds", 1.5f, 0)));
         Assert.Equal(TuneRefusal.NotWhole, TuningApply.Check(Drops, At("pickup/{target}/drop_weight", 0.5f, 0)));
         Assert.Equal(TuneRefusal.OutOfRange, TuningApply.Check(Drops, At("pickup/drop_most_live", 65f)));
         Assert.Equal(TuneRefusal.OutOfRange, TuningApply.Check(Drops, At("pickup/drop_most_live", 0f)));
@@ -197,7 +227,7 @@ public class TuningScoringTests
     public void A_round_trip_through_an_export_key_finds_the_same_slot()
     {
         var cat = TuneCatalog.Default;
-        foreach (var e in new[] { At("scoring/spawn_point_extra", 1f), At("perk/rapid_point_factor", 1f), At("pickup/drop_most_live", 1f), At("pickup/{target}/ammo_rounds", 1f, 1), At("pickup/{target}/drop_lifetime", 1f, 1) })
+        foreach (var e in new[] { At("scoring/spawn_point_extra", 1f), At("perk/rapid_point_factor", 1f), At("pickup/drop_most_live", 1f), At("ammodrop/{target}/ammo_rounds", 1f, 1), At("pickup/{target}/drop_lifetime", 1f, 1) })
         {
             string key = cat.KeyOf(e, Drops)!;
             Assert.True(cat.TryParseKey(key, Drops, out ushort row, out ushort target, out byte variant, out string why), why);

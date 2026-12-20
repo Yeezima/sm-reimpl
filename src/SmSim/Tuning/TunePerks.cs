@@ -51,6 +51,7 @@ public static class TunePerks
                         if (!upgrades.Contains(upgrade, StringComparer.OrdinalIgnoreCase)) continue;
                         float value = row.Get(join, t, v);
                         if (float.IsNaN(value)) continue;   // the copy has no such field
+                        if (PierceShadowed(join, row, t, v, upgrades)) continue;   // M3 review B2: Pierces.Of reads the copy's perk entry, not its own penetration
                         if (row.Applies(join, t) && row.Get(join, t, TuneEntry.BaseVariant) == value) continue;   // the base's value: edited on the item's tab
                         slots.Add(new TunePerkSlot(row, (ushort)t, (byte)v, ItemName(join, names[t], upgrades, upgrade)));
                     }
@@ -65,6 +66,14 @@ public static class TunePerks
         }
         return slots;
     }
+
+    /// <summary>
+    /// M3 review B2: a weapon penetration row (<c>weapon/{target}/pierce_*</c>) at a perk copy that carries a perk penetration entry for one of its own upgrades: a holder of that copy shoots with the
+    /// entry (<see cref="Pierces.Of"/>), never with the copy's own penetration, so that slot would change nothing; the entry is edited by the <c>perkpierce</c> rows.
+    /// </summary>
+    static bool PierceShadowed(SimConfig c, TuneRow row, int t, int v, string[] upgrades) =>
+        row.Key.StartsWith("weapon/", StringComparison.Ordinal) && row.Key.Contains("/pierce_", StringComparison.Ordinal) && t < c.Weapons.Count && v < c.Weapons[t].Variants.Count
+        && c.Weapons[t].Variants[v].Spec.PerkPierces.Any(e => upgrades.Contains(e.Upgrade, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>An item's display name (<see cref="PerkValues.ItemName"/>, a composite target's part after a colon), and for a pair's copy the other perk's name.</summary>
     static string ItemName(SimConfig c, string target, string[] upgrades, string upgrade)
