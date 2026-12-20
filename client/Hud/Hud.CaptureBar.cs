@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using SmNet;
 using SmSim;
@@ -34,7 +35,7 @@ public sealed partial class Hud
     /// bar, the bar's centre 75 over the score frame's top (y 812 at 1080 in the default layout: about 20 px over the point row's letters), or 40 under its bottom when the box sits at the top edge.
     /// </summary>
     public const float CaptureBarWidth = 236f, CaptureBarHeight = 10f, CaptureBarRim = 2f, CapturePlate = 24f, CapturePlateGap = 6f, CaptureWordGap = 5f,
-        CaptureBarOverFrame = 75f, CaptureBarUnderFrame = 40f, CaptureTopMargin = 12f;
+        CaptureBarOverFrame = 75f, CaptureBarUnderFrame = 40f, CaptureTopMargin = 12f, CaptureClearGap = 6f;
     /// <summary>The bar's place when the score frame was not drawn (the centred box, the old HUD): the group's centre x and the bar centre's height over the screen's bottom.</summary>
     static readonly Vector2 CaptureBarFallback = new(376f, 268f);
     /// <summary>Bone white of the word and the letter (mockup: 0.97, 0.96, 0.91).</summary>
@@ -101,10 +102,9 @@ public sealed partial class Hud
             float top = MathF.Min(MathF.Min(probe.Frame[0].Y, probe.Frame[1].Y), MathF.Min(probe.Frame[2].Y, probe.Frame[3].Y));
             float bottom = MathF.Max(MathF.Max(probe.Frame[0].Y, probe.Frame[1].Y), MathF.Max(probe.Frame[2].Y, probe.Frame[3].Y));
             cx = probe.FrameCentreX != 0f ? probe.FrameCentreX : (probe.Frame[0].X + probe.Frame[1].X) / 2f;
-            cy = top - CaptureBarOverFrame;
-            // Mockup Q4: the group belongs to the score panel's part; when the box sits at the top edge it flips under the box.
-            float wordTop = cy - CaptureBarHeight / 2f - CaptureWordGap - PointHudRules.PinWordSize - CaptureTopMargin;
-            if ((_base * new Vector2(cx, wordTop)).Y < 0f) cy = bottom + CaptureBarUnderFrame;
+            // Mockup Q4: the group belongs to the score panel's part; when the box sits at the top edge it flips under the box. QA defect 1 (capture-feedback-1220): with parts moved in the
+            // HUD editor, the group also keeps clear of the other parts' boxes (CaptureBarPlace, tested), in the virtual space; at the default layout the place is unchanged.
+            cy = CaptureCentreY(top - CaptureBarOverFrame, bottom + CaptureBarUnderFrame, cx, vs);
         }
         else { cx = CaptureBarFallback.X; cy = vs.Y - CaptureBarFallback.Y; }
         float groupLeft = cx - (CapturePlate + CapturePlateGap + CaptureBarWidth) / 2f;
@@ -136,6 +136,24 @@ public sealed partial class Hud
         }
         DrawRect(box, new Color(0.73f, 0.70f, 0.63f, S(CaptureBarRules.RimShare)), false, CaptureBarRim);
         EndPart();
+    }
+
+    /// <summary>The parts the capture group keeps clear of (every movable part but its own).</summary>
+    static readonly HudPart[] CaptureClearOf = [HudPart.Vitals, HudPart.ScoreBox, HudPart.WeaponBox, HudPart.Prompts, HudPart.KillFeed];
+
+    /// <summary>The bar centre's height in the score box's part (local units) from its places over and under the frame: <see cref="CaptureBarPlace.CentreY"/> in the virtual space.</summary>
+    float CaptureCentreY(float aboveLocal, float belowLocal, float cxLocal, Vector2 vs)
+    {
+        var pl = PlacementOf(HudPart.MatchBar);
+        float k = pl.Scale;
+        var (ox, oy) = pl.Offset;
+        var parts = new List<HudRect>(CaptureClearOf.Length);
+        foreach (var part in CaptureClearOf)
+            if (HudSettings.ElementOf(part) is not { } e || Shown(e)) parts.Add(PlacementOf(part).Box);   // a hidden part is no obstacle
+        float up = (CaptureBarHeight / 2f + CaptureWordGap + PointHudRules.PinWordSize) * k, down = MathF.Max(CaptureBarHeight / 2f + 1.5f, CapturePlate / 2f) * k;
+        float half = (CapturePlate + CapturePlateGap + CaptureBarWidth) / 2f * k;
+        float cyV = CaptureBarPlace.CentreY(oy + aboveLocal * k, oy + belowLocal * k, ox + cxLocal * k, half, up, down, CaptureClearGap * k, CaptureTopMargin * k, vs.Y, parts);
+        return (cyV - oy) / k;
     }
 
     static Team TeamOf(Rel r, Team own) => r switch
