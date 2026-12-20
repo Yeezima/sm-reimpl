@@ -10,7 +10,9 @@ namespace SmSim.Extras.AddedEquipment;
 /// phase). No flag of its own (the Extended bolter's precedent, docs/added-content.md section 18): <c>--content faithful</c>, Musou Mode, Warfront and a hand-made list get none.</item>
 /// <item>The items are synthetic definitions (names <see cref="SmokeName"/>, <see cref="StealthName"/>, <see cref="OvershieldName"/>: ours, never install files), appended to the match config at
 /// the load (<c>SmContent.Extras.AddedEquipment.AddedEquipmentItems</c>). Their behaviour lives in <c>Smoke/</c>, <c>Stealth/</c> and <c>Overshield/</c> beside this file (later tasks).</item>
-/// <item>The tunables below are ours (the owner's request and the approved brief; no original evidence) and in the config hash (<see cref="Hash"/>) under the gate only.</item>
+/// <item>The tunables below are ours (the owner's request and the approved brief; no original evidence) and in the config hash (<see cref="Hash"/>) under the gate only. tuning-panel M3e: the
+/// <c>Default*</c> values seed <see cref="AddedEquipmentTuning"/> (<see cref="SimConfig.AddedEquipmentTuning"/>), which the rules read and the tuning panel edits; game code never reads a
+/// <c>Default*</c> constant (the customizer's card text and the item seeds aside). The cooldowns, the cloud limit and the fallback use stay constants.</item>
 /// </list>
 /// </summary>
 public static class AddedEquipmentRules
@@ -30,37 +32,37 @@ public static class AddedEquipmentRules
 
     // ---- Smoke grenade (brief: a cloud 9 m across, 11.7 m since fog-glow-1218 T6, grows 1 s, opaque to 14 s, gone at 15 s, at most 16; ours) ----
     /// <summary>The cloud's radius at full size (m): 11.7 m across (fog-glow-1218 T6, owner 2026-12-19: 30 % bigger than 4.5 m).</summary>
-    public const float SmokeRadius = 5.85f;
+    public const float DefaultSmokeRadius = 5.85f;
     /// <summary>The cloud's centre above the detonation point (m).</summary>
-    public const float SmokeLift = 1.2f;
+    public const float DefaultSmokeLift = 1.2f;
     /// <summary>Seconds from the detonation to full size (it grows from nothing).</summary>
-    public const float SmokeGrowSeconds = 1f;
+    public const float DefaultSmokeGrowSeconds = 1f;
     /// <summary>Seconds from the detonation while the cloud is opaque.</summary>
-    public const float SmokeOpaqueSeconds = 14f;
-    /// <summary>Seconds from the detonation to the cloud's end (it thins from <see cref="SmokeOpaqueSeconds"/>).</summary>
-    public const float SmokeSeconds = 15f;
+    public const float DefaultSmokeOpaqueSeconds = 14f;
+    /// <summary>Seconds from the detonation to the cloud's end (it thins from <see cref="DefaultSmokeOpaqueSeconds"/>).</summary>
+    public const float DefaultSmokeSeconds = 15f;
     /// <summary>Most clouds at once (the oldest goes).</summary>
     public const int MaxSmokeClouds = 16;
     /// <summary>The part of the cloud's radius that blocks sight (the opaque core; the soft rim outside it does not): a line passing closer to the centre than this is blocked (T3, ours).</summary>
-    public const float SmokeCoreFraction = 0.85f;
+    public const float DefaultSmokeCoreFraction = 0.85f;
     /// <summary>The opacity a cloud must be above to block sight (1 while opaque, thinning to 0 over the last second): it stops blocking halfway through its thinning, at 14.5 s (T3, ours).</summary>
-    public const float SmokeBlockOpacity = 0.5f;
+    public const float DefaultSmokeBlockOpacity = 0.5f;
     /// <summary>Metres within which two points always see each other, smoke or not (arm's length inside a cloud; T3, ours).</summary>
-    public const float SmokeCloseSight = 1.5f;
+    public const float DefaultSmokeCloseSight = 1.5f;
 
     // ---- Stealth field (owner: 8 s, 30 s cooldown, reset by a kill within 8 s) ----
     /// <summary>Seconds the field lasts from its release (the owner's "8 seconds").</summary>
-    public const float StealthSeconds = 8f;
+    public const float DefaultStealthSeconds = 8f;
     /// <summary>The item's cooldown from its release (s; the owner's "30 second cooldown"): <c>ThrownSpec.Cooldown</c> of the item.</summary>
     public const float StealthCooldown = 30f;
     /// <summary>Seconds after the release within which an enemy kill makes the item ready again (the owner's "within 8 seconds of activating").</summary>
-    public const float StealthKillWindow = 8f;
+    public const float DefaultStealthKillWindow = 8f;
 
     // ---- Overshield (owner: "200% armor for 10 seconds", card "Extra shield = full armour", "1 per life") ----
     /// <summary>Seconds the overshield layer lasts from its release.</summary>
-    public const float OvershieldSeconds = 10f;
+    public const float DefaultOvershieldSeconds = 10f;
     /// <summary>The item's cooldown from its release (s; ours, its duration: one use per life makes it moot, the own HUD times the layer by it as the stealth field's).</summary>
-    public const float OvershieldCooldown = OvershieldSeconds;
+    public const float OvershieldCooldown = DefaultOvershieldSeconds;
 
     // ---- The self-use items' use when the config has no combat stim to borrow from ----
     /// <summary>Seconds from the press to the release when no stim lends its own (the install's stim: 0.2 of its 1.5 s clip; applied as ours).</summary>
@@ -93,10 +95,11 @@ public static class AddedEquipmentRules
     public static void Hash(BinaryWriter w, SimConfig c)
     {
         w.Write("added-equipment"); w.Write(Version);
-        w.Write(SmokeRadius); w.Write(SmokeLift); w.Write(SmokeGrowSeconds); w.Write(SmokeOpaqueSeconds); w.Write(SmokeSeconds); w.Write(MaxSmokeClouds);
-        w.Write(SmokeCoreFraction); w.Write(SmokeBlockOpacity); w.Write(SmokeCloseSight);
-        w.Write(StealthSeconds); w.Write(StealthCooldown); w.Write(StealthKillWindow);
-        w.Write(OvershieldSeconds); w.Write(OvershieldCooldown);
+        var t = c.AddedEquipmentTuning;   // tuning-panel M3e: the tunables' values in force, in the order the constants were written (byte-identical at the defaults)
+        w.Write(t.SmokeRadius); w.Write(t.SmokeLift); w.Write(t.SmokeGrowSeconds); w.Write(t.SmokeOpaqueSeconds); w.Write(t.SmokeSeconds); w.Write(MaxSmokeClouds);
+        w.Write(t.SmokeCoreFraction); w.Write(t.SmokeBlockOpacity); w.Write(t.SmokeCloseSight);
+        w.Write(t.StealthSeconds); w.Write(StealthCooldown); w.Write(t.StealthKillWindow);
+        w.Write(t.OvershieldSeconds); w.Write(OvershieldCooldown);
     }
 }
 

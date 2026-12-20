@@ -12,7 +12,7 @@ public readonly record struct OvershieldLayer(int Player, float Left, float Full
 /// <list type="bullet">
 /// <item>Release (the item spent, 0.3 s after the press): a layer of the class's full armour (<c>Loadouts.Body(c, s).ShieldMax</c>, perks included) is added on top of the armour he has.</item>
 /// <item>Each tick: the armour he lost since the last tick comes off the layer first (the core took it from <c>Shield</c>); armour he regenerates fills the bar under it as the core allows.</item>
-/// <item>End: after <see cref="AddedEquipmentRules.OvershieldSeconds"/> (what is left of the layer is taken away), when it is shot off, at death or a round's start.</item>
+/// <item>End: after <see cref="AddedEquipmentTuning.OvershieldSeconds"/> (what is left of the layer is taken away), when it is shot off, at death or a round's start.</item>
 /// <item>One per life: the item (1 carried, 1 at spawn, no drop refill) comes back only with a respawn.</item>
 /// </list>
 /// </summary>
@@ -81,7 +81,7 @@ public sealed partial class World
             {
                 float full = Loadouts.Body(Config, now).ShieldMax;
                 if (full <= 0f) continue;
-                var layer = new OvershieldLayer(id, full, full, Tick, Tick + (uint)AddedEquipmentRules.Ticks(Config, AddedEquipmentRules.OvershieldSeconds));
+                var layer = new OvershieldLayer(id, full, full, Tick, Tick + (uint)AddedEquipmentRules.Ticks(Config, Config.AddedEquipmentTuning.OvershieldSeconds));
                 now = now with { Shield = now.Shield + full };
                 _players[id] = now;
                 _overshield[id] = (layer, now.Shield);

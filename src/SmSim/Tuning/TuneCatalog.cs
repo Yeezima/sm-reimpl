@@ -182,5 +182,11 @@ public sealed partial class TuneCatalog
         // ---- Weapons (ids 200..599; TuneCatalog.Weapons.cs) and Equipment (ids 600..699; TuneCatalog.Equipment.cs), M2 ----
         .. WeaponRows(),
         .. EquipmentRows(),
+        // ---- M3 (plan m3-architect.md): one family per file, each in its own id range (registered by the interface commit M3-0; rows added by each family's task) ----
+        .. MeleeRows(),        // ids 700..899, TuneCatalog.Melee.cs (M3a)
+        .. PerkRows(),         // ids 900..999, TuneCatalog.Perks.cs (M3b)
+        .. MovementRows(),     // ids 1000..1199, TuneCatalog.Movement.cs (M3c)
+        .. DamageRuleRows(),   // ids 1200..1299, TuneCatalog.DamageRules.cs (M3d)
+        .. ScoringRows(),      // ids 1300..1499, TuneCatalog.Scoring.cs (M3d)
     ];
 }

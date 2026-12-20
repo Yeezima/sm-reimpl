@@ -893,7 +893,7 @@ public sealed partial record SimConfig
             if (!ChargeAllyBump) w.Write("old-ally-bump");          // charge-ally-bump (protocol 66): only when off (older hashes unchanged)
             if (!Rules.IsDefault) { w.Write("rules"); w.Write(RuleSetCodec.Encode(Rules)); }   // host rules M1: the whole set, only when not the default (older hashes unchanged)
             if (SmSim.BarrelShots.Active(this)) { w.Write("barrel-shots"); w.Write(SmSim.BarrelShots.Version); w.Write(SmSim.BarrelShots.NearAimMetres); w.Write(SmSim.BarrelShots.BlockedLaunchBack); w.Write(SmSim.BarrelShots.WallHugMargin); w.Write(SmSim.BarrelShots.MaxAimOriginOffset); w.Write(SmSim.BarrelShots.AbreastMargin); MuzzleTable.Write(w, Muzzles); }   // barrel-shots-1213: only while active (the restore switch and Musou Mode alone hash as before)
-            if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); w.Write(SmSim.SpawnTimes.RapidHomeFactor); w.Write(SmSim.SpawnTimes.RapidPointFactor); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
+            if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(Tunables.Scoring.PointExtraSeconds); w.Write(Tunables.Scoring.RapidHomeFactor); w.Write(Tunables.Scoring.RapidPointFactor); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged. tuning-panel M3d: the config's values, the same bytes at the default
             WriteTuningHash(w);   // tuning-panel: a promoted default or a config-backed constant, only when not empty / not the default (older hashes unchanged)
             // Added content (ContentExtras.cs): only when any is on, so a faithful config hashes byte for byte as before the switch.
             // Weather (W3, owner 2026-11-21) is presentation only and never decides who can join: its bit is left out, so a weather-only config hashes as the faithful one and extended as before weather existed.
@@ -1315,7 +1315,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             if (Collision is not null && next.Alive && (next.Position.Z < Collision.Character.Min.Z - Config.KillDepth
                     || (before.Alive && Collision.KillsPlayer(before.Position, next.Position, Config.CapsuleHeight))))
                 next = Combat.Killed(next, Config);   // fell out of the level, or into one of its kill volumes (M18)
-            // A Deploy's death shows for one tick (the kill feed, the scoreboard) before the respawn; death screen M3b: a picked control point waits SpawnTimes.PointExtraSeconds more.
+            // A Deploy's death shows for one tick (the kill feed, the scoreboard) before the respawn; death screen M3b: a picked control point waits the config's Tunables.Scoring.PointExtraSeconds more.
             if (!next.Alive && next.RespawnLeft <= 0f && !deployed && !HoldForPoint(id, next))
             {
                 next = WithNextLoadout(next);   // a loadout change waiting for this respawn

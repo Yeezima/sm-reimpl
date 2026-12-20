@@ -27,7 +27,7 @@ public partial class NetworkView
         if (!AddedEquipmentOn || _client is not { } client || _config is not { } config) return;
         // The interpolated clock advances between snapshots and during a receive stall.
         double estimated = _othersTick > 0d ? _othersTick + client.CurrentInterpolationDelay.TotalSeconds * config.TickRate : 0d;
-        _equipmentTimeline.Advance(Math.Max(client.LatestSnapshotTick, estimated), config.TickRate);
+        _equipmentTimeline.Advance(Math.Max(client.LatestSnapshotTick, estimated), config.TickRate, config.AddedEquipmentTuning.StealthSeconds);   // tuning-panel M3e: the field's length in force
     }
 
     partial void AddedEquipmentEnvelope(ExtrasSection section, ref bool handled)

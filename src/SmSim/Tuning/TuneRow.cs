@@ -5,9 +5,11 @@ public enum TuneTab : byte { Weapons, MeleeActions, Perks, Equipment, BodyRegen,
 
 /// <summary>
 /// tuning-panel: when an edited value takes effect (the panel's tag): <see cref="Live"/> the next tick (in-flight projectiles too), <see cref="NextAction"/> the next shot, reload,
-/// swing, throw or use, <see cref="NextSpawn"/> the next life (state filled at <c>Combat.Respawned</c>), <see cref="NextMatch"/> baked at match start (read-only mirrors).
+/// swing, throw or use, <see cref="NextSpawn"/> the next life (state filled at <c>Combat.Respawned</c>), <see cref="NextMatch"/> baked at match start (read-only mirrors), <see cref="NextReload"/>
+/// the next reload (a clip size: the rounds in hand stay until then), <see cref="NextDeath"/> the next death (a respawn wait or a death blast, set when the player dies).
+/// Not on the wire or in a file (only the panel reads it); new members go at the end.
 /// </summary>
-public enum TuneTiming : byte { Live, NextAction, NextSpawn, NextMatch }
+public enum TuneTiming : byte { Live, NextAction, NextSpawn, NextMatch, NextReload, NextDeath }
 
 /// <summary>tuning-panel: a row of the original game's content (every Classic profile) or of added content (rows only from <c>Extras/Tuning/</c>; hidden and refused under <c>--content faithful</c>).</summary>
 public enum TuneScope : byte { Classic, Extras }

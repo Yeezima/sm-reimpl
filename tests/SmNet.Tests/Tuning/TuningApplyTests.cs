@@ -26,7 +26,7 @@ public class TuningApplyTests
             ["body/marine/health_max", "body/marine/health_regen_delay", "body/marine/health_regen_rate", "body/marine/armour_max", "body/marine/armour_regen_delay", "body/marine/armour_regen_rate"],
             body.Select(r => r.Key));
         Assert.All(body, r => Assert.False(r.ReadOnly));
-        var scoring = cat.Rows.Where(r => r.Tab == TuneTab.Scoring).ToList();
+        var scoring = cat.Rows.Where(r => r.Tab == TuneTab.Scoring && r.Id < TuneCatalog.WeaponsFirstId).ToList();   // M3d adds editable Scoring rows from id 1300: the M1 rows (ids 100..199) stay mirrors
         Assert.NotEmpty(scoring);
         Assert.All(scoring, r => Assert.True(r.ReadOnly && r.Set is null && r.Mirrors is not null));
         Assert.Contains(scoring, r => r.Key == "scoring/respawn_time" && r.Mirrors == RuleId.RespawnTime);
