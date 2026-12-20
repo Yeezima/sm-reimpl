@@ -1462,7 +1462,8 @@ public static partial class Protocol
         if ((more & 128) != 0 && (more & 1) == 0) return false;   // a heavy buffered press needs a buffered press
         int pushYaw = r.U8(), pushDistance = r.U8(), pushTicks = r.U8(), blind = r.U8();
         if ((pushDistance == 0) != (pushTicks == 0) || (pushDistance == 0 && pushYaw != 0)) return false;
-        if (pushDistance != 0 && p.Reaction == ReactionKind.None) return false;
+        // Melee overhaul M1 g2 (LightPush): a living player may carry a push without a reaction (a light strike's, added content only); a dead one never.
+        if (pushDistance != 0 && p.Reaction == ReactionKind.None && !p.Alive) return false;
         int rushLock = r.U8(), ready = r.U16(), raiseByte = r.U8(), raise = raiseByte & Combat.MaxRaiseTicks;
         int bufferTicks = bufferLow | ((raiseByte >> 6) << 2);
         if (((ready > 0 && ready != MoveFire.TriggerLockValue) || raise > 0) != (p.ReadyTicks > 0)) return false;

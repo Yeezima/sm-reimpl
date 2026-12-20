@@ -398,6 +398,8 @@ public static class Combat
         int shotStage = 0, meleeHitStep = 0;
         float dt = c.TickSeconds;
         float attackSpeed = Stims.AttackSpeed(c, s);   // Musou Mode's combat stims (owner 2026-11-09): 1.2 while they work, 1 everywhere else
+        float meleeScale = c.MeleeClockScale;   // melee overhaul M1 (Extended + Warfront): the whole strike 1.5x; 1 exactly in the faithful game, Musou Mode alone and with --old-melee
+        float meleeSpeed = attackSpeed * meleeScale;   // the melee clock's rate (the stims' and the overhaul's)
         bool noHeat = Stims.NoHeat(c, s);               // the Dreadnought's Overcharge: the gun builds no heat while the power-up runs (heat built before cools as usual)
         bool freeAmmo = Stims.FreeAmmo(c, s);          // … and no round leaves the magazine
         // Added content's fire boost (Musou Mode's Rapid Fire powerup, owner 2026-11-10; PlayerState.FireBoostLeft): the guns fire SimConfig.FireBoost times as fast and spend nothing. 1 and never set in Classic PvP.
@@ -637,7 +639,7 @@ public static class Combat
         // feel/melee-cooldown (protocol 53; the owner 2026-11-02, classic PvP only): once an attack starts, no melee attack may start until that attack's combo window opens
         // (ComboOpen, when the next one of a string may follow), whatever ended it (a shot, a roll, a jump, a hit); firing may still cancel. Musou Mode has no such wait.
         bool musou = c.Extras.HasFlag(ContentExtras.Musou);
-        float meleeLock = MathF.Max(0f, s.MeleeLock - dt);   // Musou never sets it but through a cancel (feel/melee-cancels)
+        float meleeLock = MathF.Max(0f, s.MeleeLock - dt * meleeScale);   // Musou never sets it but through a cancel (feel/melee-cancels). Melee overhaul: the wait (a strike's combo window, a cancel's clip end) runs on the melee clock
         meleeLock = MathF.Max(meleeLock, cancelLock);
         if (meleeLock <= TimeEpsilon) meleeLock = 0f;
         bool spam = c.MeleeSpam;   // Musou Mode (hook; the owner 2026-11-12): light attacks have no cooldown or delay
@@ -678,7 +680,7 @@ public static class Combat
         if (first)
         {
             bool strikeStays = step > 0 && (steps[step - 1].InPlace
-                || (s.Slot != WeaponSlot.Pistol && (s.MeleeQueued || meleePress || heavyPress || stabPress || time + dt * attackSpeed < steps[step - 1].RangedAt)));
+                || (s.Slot != WeaponSlot.Pistol && (s.MeleeQueued || meleePress || heavyPress || stabPress || time + dt * meleeSpeed < steps[step - 1].RangedAt)));
             bool weaponBlocked = s.Throwing || grenadePress || jumpBusy || evading || reacting || rushing || noFire || rollNoFire || triggerLock || switchPress || strikeStays
                 || (step == 0 && (meleePress || heavyPress || stabPress));
             firstLeaves = FirstShot.Leaves(s, weapon, charge, basicPress || chargePress, switchLeft, weaponBlocked, fireDt, reloadDown);
@@ -729,8 +731,8 @@ public static class Combat
         {
             var m = steps[step - 1];
             float before = time;
-            time += dt * attackSpeed;   // Musou Mode's combat stims: +20 % attack speed (Stims.Speed; 1 elsewhere)
-            if (m.Reach is not null) (motionStep, motionFrom, motionTo) = (m, MathF.Min(before + dt * attackSpeed, m.Duration), MathF.Min(time + dt * attackSpeed, m.Duration));   // sim/combat-2: one tick ahead of the clock (below)
+            time += dt * meleeSpeed;   // Musou Mode's combat stims: +20 % attack speed (Stims.Speed; 1 elsewhere); melee overhaul: x1.5 (Extended + Warfront)
+            if (m.Reach is not null) (motionStep, motionFrom, motionTo) = (m, MathF.Min(before + dt * meleeSpeed, m.Duration), MathF.Min(time + dt * meleeSpeed, m.Duration));   // sim/combat-2: one tick ahead of the clock (below)
             if (before < m.HitTime && m.HitTime <= time) { meleeHitStep = step; hitHeavy = heavy; }
             // First shot (Extended + Warfront): a pistol press that really fires ends the attack on this tick (any tick of it but the uninterruptible stomp, the chain and string-reset ticks
             // included), and the shot or the plasma pistol's charge starts below. The hit that lands on this very tick still counts. This tick's melee presses are used up (not replayed by the buffer).
@@ -1303,6 +1305,8 @@ public static class Combat
             s = s with { Position = glided.Position, Velocity = glided.Velocity, Yaw = glided.Yaw, Grounded = glided.Grounded };
             sprintStopping = slowed != Vector2.Zero;
         }
+        // Melee overhaul M1 g2 (LightPush): a light strike's push without a reaction moves the body on top of this tick's own motion; the action runs on (never in the faithful game).
+        if (!reacting && LightPush.Active(s)) s = LightPush.Move(s, c, world);
         if (wallHit) evading = false;   // a wall within the hit angle ends the evade (after this tick's motion)
         // Move fire (review IMP-1): a move that ended inside this tick's step (an evade into a wall, a charge held off a ledge or the aerial tackle landing) has no exit tick of its own, and a move
         // may end in the air (a dash stopped by a wall in its flight, an evade carried off a ledge), where no sprint pull runs. With the trigger still engaged after the tick and a weapon that could

@@ -145,7 +145,7 @@ public class ContentProfileTests
     [Fact]
     public void Extended_is_every_compiled_extra_and_the_default()
     {
-        Assert.Equal(ContentExtras.Orks | ContentExtras.Gore | ContentExtras.LoyalistBarks | ContentExtras.Autocannon | ContentExtras.Weather | ContentExtras.Executions | ContentExtras.FirstShot, ContentExtras.All);   // executions X1 (2026-11-25)   // weather W3 (2026-11-21)   // the Classic autocannon since 2026-11-11
+        Assert.Equal(ContentExtras.Orks | ContentExtras.Gore | ContentExtras.LoyalistBarks | ContentExtras.Autocannon | ContentExtras.Weather | ContentExtras.Executions | ContentExtras.FirstShot | ContentExtras.MeleeOverhaul, ContentExtras.All);   // melee-1221 M1 (2026-12-21): + MeleeOverhaul; executions X1 (2026-11-25)   // weather W3 (2026-11-21)   // the Classic autocannon since 2026-11-11
         Assert.NotEqual(default, ContentExtras.ActionKeyUsers & ContentExtras.Musou);   // T shouts in Musou Mode
         Assert.Equal(ContentProfiles.Extended, ContentProfiles.DefaultName);   // the owner's default (2026-10-28): a one-line change
         bool ok = ContentProfiles.TryParse("extended", out var extended, out string error);

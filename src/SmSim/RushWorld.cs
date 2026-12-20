@@ -133,6 +133,6 @@ public sealed partial class World
         var direction = flat.LengthSquared() > 1e-8f ? Vector3.Normalize(flat) : new Vector3(-MathF.Sin(state.Yaw), MathF.Cos(state.Yaw), 0f);
         _hits.Add(new HitEvent(Tick, attacker, target, HitZone.Body, Vector3.Distance(after.Position, state.Position), shieldOnly + shieldDamage, healthDamage, !after.Alive,
             Melee: true, Direction: direction, Armoured: armoured));
-        if (after.Alive) TryReact(attacker, target, reaction, state.Position, new Vector2(direction.X, direction.Y));
+        if (after.Alive) TryReact(attacker, target, MeleePush(MeleeHitClass.Charge, 1f, reaction), state.Position, new Vector2(direction.X, direction.Y));   // melee overhaul M1: the charge's push
     }
 }

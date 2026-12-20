@@ -69,14 +69,19 @@ public sealed partial class World
         return true;
     }
 
-    /// <summary>A blast's reaction and blindness on one target inside it (after its damage; see the class summary).</summary>
-    void BlastEffects(int owner, int target, SplashSpec splash, Vector3 point, float intensity)
+    /// <summary>
+    /// A blast's reaction and blindness on one target inside it (after its damage; see the class summary). <paramref name="meleeBlast"/>: the stomp or the ground pound, whose reaction
+    /// melee overhaul M1 pushes farther (<see cref="MeleePush"/>; also where the data picks no entry for the intensity). Without the overhaul the reaction is the data's entry alone.
+    /// </summary>
+    void BlastEffects(int owner, int target, SplashSpec splash, Vector3 point, float intensity, bool meleeBlast = false)
     {
         if (!_players.TryGetValue(target, out var player) || !player.Alive) return;
         if (splash.Blindness > 0f) _players[target] = Reaction.Blind(player, Config, splash.Blindness);
         // Reactions only where the blast reaches with some intensity (past the last fall-off point it deals nothing; interpretation).
-        if (splash.Reactions.Count == 0 || intensity <= 0f || !Harms(owner, target)) return;
-        if (Reaction.Pick(splash.Reactions, intensity) is not { } entry) return;
+        if (intensity <= 0f || !Harms(owner, target)) return;
+        var entry = splash.Reactions.Count > 0 && Reaction.Pick(splash.Reactions, intensity) is { } picked ? picked : default;
+        if (meleeBlast) entry = MeleePush(MeleeHitClass.Blast, intensity, entry);
+        if (entry.Kind == ReactionKind.None) return;
         var away = _players[target].Position - point;
         TryReact(owner, target, entry, point, new Vector2(away.X, away.Y));
     }

@@ -1494,8 +1494,16 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
                 Heal(attacker, i == 0 ? step.Heal : step.SecondaryHeal);   // M43: the heal-on-hit perks
             }
             if (!_players[target].Alive) continue;
-            if (light) Flinch(attacker, target);   // sim/light-melee-flinch: the aim thrown off, nothing else
-            else TryReact(attacker, target, step.Kick ? KickTuning.WithPush(reaction, Config) : reaction, state.Position, new Vector2(pushDirection.X, pushDirection.Y));
+            // Melee overhaul M1 (Extended + Warfront; MeleePush): every hit pushes, a light one too (its flinch only, no reaction); without the overhaul MeleePush returns the entry as given.
+            var hitClass = step.StringEnd ? MeleeHitClass.Finisher : light ? MeleeHitClass.Light : MeleeHitClass.Heavy;
+            if (light)
+            {
+                Flinch(attacker, target);   // sim/light-melee-flinch: the aim thrown off, nothing else (faithful and Musou)
+                // Lead 65, 2026-12-21: the push rides the flinch without a reaction (LightPush): the victim's action runs on.
+                if (MeleePush(hitClass, 1f, default) is { Backward: > 0f } lightPush && _players[target].Alive && !LightPushBlocked(target))
+                    _players[target] = LightPush.Start(_players[target], Config, lightPush, new Vector2(pushDirection.X, pushDirection.Y));
+            }
+            else TryReact(attacker, target, MeleePush(hitClass, 1f, step.Kick ? KickTuning.WithPush(reaction, Config) : reaction), state.Position, new Vector2(pushDirection.X, pushDirection.Y));
         }
         if (step.Stomp is { } stomp)
             ApplyBlast(attacker, 0, state.Position + new Vector3(0, 0, ChestOf(state)), stomp, melee: true);   // a stomp kill is a melee kill
