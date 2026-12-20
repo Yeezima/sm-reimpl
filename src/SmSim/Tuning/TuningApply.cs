@@ -192,8 +192,15 @@ public static class TuneCarry
 /// </summary>
 public static class TuneTwins
 {
-    /// <summary>The name twins share.</summary>
+    /// <summary>The name twins share. A composite target (<see cref="TuneTargets"/>, <c>wargear#part</c>) stems its wargear and keeps its part, so a Loyalist strike and its Chaos twin's strike share one.</summary>
     public static string Stem(string wargear)
+    {
+        var (item, part) = TuneTargets.Split(wargear);
+        if (part is not null) return StemOfItem(item) + TuneTargets.Part + part;
+        return StemOfItem(wargear);
+    }
+
+    static string StemOfItem(string wargear)
     {
         string item = PerkValues.ItemName(wargear);
         if (!string.Equals(item, wargear, StringComparison.Ordinal)) return item;
