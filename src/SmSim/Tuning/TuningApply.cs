@@ -50,7 +50,12 @@ public static class TuningApply
         if (row.ReadOnly) return TuneRefusal.ReadOnly;
         if (row.Loaded is { } loaded && !loaded(join)) return TuneRefusal.NotLoaded;
         if (!TuneCatalog.TryNames(row, join, e.Target, e.Variant, out _, out _)) return TuneRefusal.UnknownTarget;
-        if (row.IsList && !row.Applies(join, e.Target)) return TuneRefusal.UnknownTarget;   // tuning-panel M2: the target has no such field (heat on a gun without heat)
+        if (row.IsList)
+        {
+            // tuning-panel M2: the target has no such field (heat on a gun without heat). M3b (review N6): a perk copy is checked against the copy itself, not its base: a copy without the
+            // field (no penetration record where the base has one) is refused before its setter would meet a missing record; a copy with a field its base lacks may be edited.
+            if (e.Variant == TuneEntry.BaseVariant ? !row.Applies(join, e.Target) : float.IsNaN(row.Get(join, e.Target, e.Variant))) return TuneRefusal.UnknownTarget;
+        }
         float v = e.Value;
         if (!float.IsFinite(v)) return TuneRefusal.NotFinite;
         if (v < row.Min || v > row.Max) return TuneRefusal.OutOfRange;
@@ -85,7 +90,7 @@ public static class TuningApply
         // relations on the whole batch; drop the entries whose relation fails and build again (each round removes at least one, so this ends)
         while (candidates.Count > 0)
         {
-            var failing = candidates.Where(x => x.Row.Relation is { } rel && !rel(config, x.Entry.Target, x.Entry.Variant)).ToList();
+            var failing = candidates.Where(x => FailsRelation(join, config, x.Entry, x.Row)).ToList();
             if (failing.Count == 0) break;
             foreach (var x in failing) { refused.Add(new(x.Entry, TuneRefusal.Relational)); candidates.Remove(x); }
             config = Build(join, candidates);
@@ -148,9 +153,35 @@ public static class TuningApply
         }
     }
 
-    /// <summary>Whether two slots are of one item: rows of the same tab and the same target (a global row: the same tab).</summary>
+    /// <summary>
+    /// Whether an entry's relation fails in the effective config: at its own target and variant, and (M3b, review N7) for a base entry at every perk copy of its target that kept the relation
+    /// in the join config, since the base edit carries into the copies that did not change the field (<see cref="TuneCarry"/>): a copy whose other end the perk changed could otherwise end up with
+    /// its fall-off start past its end. A copy the data already leave inconsistent does not refuse the edit.
+    /// </summary>
+    static bool FailsRelation(SimConfig join, SimConfig config, TuneEntry e, TuneRow row)
+    {
+        if (row.Relation is not { } rel) return false;
+        if (!rel(config, e.Target, e.Variant)) return true;
+        if (e.Variant != TuneEntry.BaseVariant || !row.IsList || row.VariantNames is not { } variants) return false;
+        int count = Math.Min(variants(config, e.Target).Count, TuneEntry.BaseVariant);
+        for (int v = 0; v < count; v++)
+            if (rel(join, e.Target, v) && !rel(config, e.Target, v)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether two slots are of one item: rows of the same tab, the same list (M3b: the key's kind, its first segment, so a strike and a pack at the same index on one tab are two items) and
+    /// the same target (a global row: the same tab and kind).
+    /// </summary>
     static bool SameItem(TuneCatalog catalog, (ushort Row, ushort Target, byte Variant) a, (ushort Row, ushort Target, byte Variant) b) =>
-        catalog.Row(a.Row) is { } ra && catalog.Row(b.Row) is { } rb && ra.Tab == rb.Tab && a.Target == b.Target;
+        catalog.Row(a.Row) is { } ra && catalog.Row(b.Row) is { } rb && ra.Tab == rb.Tab && KindOf(ra.Key) == KindOf(rb.Key) && a.Target == b.Target;
+
+    /// <summary>A key's kind: its first segment (<c>weapon</c>, <c>thrown</c>, <c>upgrade</c>, ...).</summary>
+    internal static string KindOf(string key)
+    {
+        int slash = key.IndexOf('/', StringComparison.Ordinal);
+        return slash < 0 ? key : key[..slash];
+    }
 
     static SimConfig Build(SimConfig join, List<(TuneEntry Entry, TuneRow Row)> entries)
     {
@@ -229,4 +260,37 @@ public static class TuneTwins
         var twins = Of(names, entry.Target);
         return twins.Count == 0 ? [entry] : twins.Select(i => entry with { Target = (ushort)i }).ToArray();
     }
+
+    /// <summary>
+    /// tuning-panel M3b: a linked edit that may be a perk copy's (the Perks tab). A base entry is linked as <see cref="Linked"/> does; a perk-copy entry goes to the same perk's copy on each
+    /// twin, matched by its upgrades (order and case ignored), where that twin has such a copy with the field; a global entry or a row without targets: the entry alone. In list order.
+    /// </summary>
+    public static IReadOnlyList<TuneEntry> LinkedVariant(TuneEntry entry, TuneRow row, SimConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(config);
+        if (!row.IsList || entry.Target == TuneEntry.GlobalTarget) return [entry];
+        var names = row.TargetNames!(config);
+        if (entry.Variant == TuneEntry.BaseVariant) return Linked(entry, names);
+        var own = row.VariantNames?.Invoke(config, entry.Target) ?? [];
+        if (entry.Variant >= own.Count) return [entry];
+        string key = UpgradeKey(own[entry.Variant]);
+        var list = new List<TuneEntry>();
+        foreach (int t in Of(names, entry.Target))
+        {
+            if (t == entry.Target) { list.Add(entry); continue; }
+            var variants = row.VariantNames!(config, t);
+            for (int v = 0; v < variants.Count && v < TuneEntry.BaseVariant; v++)
+            {
+                if (UpgradeKey(variants[v]) != key || float.IsNaN(row.Get(config, t, v))) continue;
+                list.Add(entry with { Target = (ushort)t, Variant = (byte)v });
+                break;
+            }
+        }
+        return list.Count == 0 ? [entry] : list;
+    }
+
+    /// <summary>A variant name's upgrades in one comparable form (sorted, lower case).</summary>
+    static string UpgradeKey(string variant) =>
+        string.Join("+", variant.Split('+').Select(u => u.ToLowerInvariant()).Order(StringComparer.Ordinal));
 }
