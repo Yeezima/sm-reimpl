@@ -75,7 +75,9 @@ public partial class NetworkView
             GD.Print($"t {now:F1} s: warfront: the band's drawing steps are done; identify released after {now - _wfHeldSince:F2} s held");
             _wfHeldSince = -1;
         }
-        if (!WarfrontBandBusy && m.IdentifyDue(now) is { } identify)
+        // perf-1221 P5 (test aid): the --warfront-bot test bot identifies while its band still draws; the server gives a bot 5 s (WarfrontIdentifySeconds) and the band's drawing on a
+        // windowed client can take 6-7 s, so the bot was given a made key and never deployed. A bot never sees the drawing; a player's Identify is held as before.
+        if ((!WarfrontBandBusy || (_bot && WarfrontBotFlag)) && m.IdentifyDue(now) is { } identify)
         {
             client.SendExtrasCommand(SmNet.Extras.Warfront.WarfrontWire.CommandTag, identify);
             if (_wfIdentifyLogged++ == 0) GD.Print($"t {now:F1} s: warfront: identify sent (key {WarfrontClientKey.Tail(m.Key)}, name {m.Name})");

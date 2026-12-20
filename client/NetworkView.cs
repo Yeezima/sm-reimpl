@@ -491,7 +491,9 @@ public partial class NetworkView : Node3D
         // feel/flight-camera: the frame delta drives the steady frame clock of the own draw and the tick schedule (GameClient.Update). Godot's delta already follows the developer
         // tools' time scale (Engine.TimeScale), as their scaled client clock does; a replayed demo keeps the live-clock path (its DemoClock advances by the frame delta itself).
         InputScriptBeforeUpdate(delta);   // test aid --input-script (off by default): the scripted own route (NetworkView.InputScript.cs)
+        UpdateSplitBegin();   // perf-1221 P5 test aid (--frame-profile): where the update's time goes
         _client.Update(SampleInput, EarlyTickWanted, _demoPlayback is null ? delta : double.NaN);   // feel/controls: an input edge runs the next tick now (NetworkView.Controls.cs)
+        UpdateSplitEnd();
         AdoptServerRules();   // host rules M1: after the Challenge the view plays by the client's config (NetworkView.Rules.cs)
         DevToolsFrame();
         CancelEditorFrame();   // cancel-editor: the F8 panel (NetworkView.CancelEditor.cs)   // dev-tools (protocol 80): the panel, once a server announces the tools (NetworkView.DevTools.cs)
@@ -818,6 +820,7 @@ public partial class NetworkView : Node3D
 
     PlayerInput SampleInput(uint tick)
     {
+        if (_updSplitAt != 0 && _updSampleAt == 0) _updSampleAt = System.Diagnostics.Stopwatch.GetTimestamp();   // perf-1221 P5: the receive and reconcile part ends at the first tick's sampling
         Ph("input sampling");
         var input = _demoPlayback is not null ? DemoSampleInput(tick) : SampleInputCore(tick);   // M40 T0: replayed demos answer from the recording
         if (_demoPlayback is null) ExtrasInput(ref input);   // EXTRAS-HOOK: added content's keys on a live input (loyalist barks: the FOR THE EMPEROR key)
@@ -830,6 +833,40 @@ public partial class NetworkView : Node3D
         NoteSentInput(input);   // feel/bullets: the shot of this tick is drawn on the ray this input carries (NetworkView.Bullets.cs)
         Ph("client update (tick step)");   // the prediction step and the send follow in GameClient.Update
         return input;
+    }
+
+    // perf-1221 P5 test aid (--frame-profile only): the client update split into receive and reconcile (until the first tick samples its input) and the tick steps,
+    // with the reconciles run (own snapshots), the ticks stepped and the unacknowledged inputs each reconcile replays; one line per update over 50 ms, one summary every 5 s.
+    long _updSplitAt, _updSampleAt, _updSplitWindowAt;
+    int _updSplitReconcilesBefore; uint _updSplitTickBefore;
+    double _updSplitRecvMs, _updSplitTicksMs, _updSplitWorstMs; int _updSplitReconciles, _updSplitTicks, _updSplitFrames, _updSplitMaxUnacked, _updSplitWorstReconciles;
+    void UpdateSplitBegin()
+    {
+        if (!FrameProfileOn || _client is null) return;
+        _updSplitAt = System.Diagnostics.Stopwatch.GetTimestamp(); _updSampleAt = 0;
+        _updSplitReconcilesBefore = _client.CorrectionSerial; _updSplitTickBefore = _client.Tick;
+    }
+    void UpdateSplitEnd()
+    {
+        if (_updSplitAt == 0 || _client is null) return;
+        long end = System.Diagnostics.Stopwatch.GetTimestamp();
+        double total = System.Diagnostics.Stopwatch.GetElapsedTime(_updSplitAt, end).TotalMilliseconds;
+        double recv = _updSampleAt == 0 ? total : System.Diagnostics.Stopwatch.GetElapsedTime(_updSplitAt, _updSampleAt).TotalMilliseconds;
+        int reconciles = _client.CorrectionSerial - _updSplitReconcilesBefore, ticks = (int)(_client.Tick - _updSplitTickBefore);
+        int unacked = _client.LatestSnapshotTick > 0 && _client.Tick > _client.LatestSnapshotTick ? (int)(_client.Tick - _client.LatestSnapshotTick) : 0;
+        _updSplitAt = 0;
+        _updSplitRecvMs += recv; _updSplitTicksMs += total - recv; _updSplitReconciles += reconciles; _updSplitTicks += ticks; _updSplitFrames++;
+        _updSplitMaxUnacked = Math.Max(_updSplitMaxUnacked, unacked);
+        if (total > _updSplitWorstMs) { _updSplitWorstMs = total; _updSplitWorstReconciles = reconciles; }
+        if (total > 50.0)
+            GD.Print($"t {_connectedFor:F1} s: update split: {total:F1} ms = receive and reconcile {recv:F1} ms ({reconciles} reconciles) + ticks {total - recv:F1} ms ({ticks} ticks); unacknowledged inputs {unacked}");
+        if (_updSplitWindowAt == 0) _updSplitWindowAt = end;
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(_updSplitWindowAt, end).TotalSeconds >= 5.0)
+        {
+            GD.Print($"t {_connectedFor:F1} s: update split 5 s: {_updSplitFrames} frames, receive and reconcile {_updSplitRecvMs:F0} ms ({_updSplitReconciles} reconciles), ticks {_updSplitTicksMs:F0} ms ({_updSplitTicks} ticks); " +
+                     $"worst update {_updSplitWorstMs:F1} ms ({_updSplitWorstReconciles} reconciles); most unacknowledged inputs {_updSplitMaxUnacked}");
+            _updSplitWindowAt = end; _updSplitRecvMs = _updSplitTicksMs = _updSplitWorstMs = 0; _updSplitReconciles = _updSplitTicks = _updSplitFrames = _updSplitMaxUnacked = _updSplitWorstReconciles = 0;
+        }
     }
 
     PlayerInput SampleInputCore(uint tick)
