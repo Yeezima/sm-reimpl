@@ -37,6 +37,7 @@ sealed class FrameWatchdog : IDisposable
         _name = name;
         _stallSeconds = stallSeconds;
         _file = file;
+        _mainOsThread = OperatingSystem.IsWindows() ? GetCurrentThreadId() : 0;   // built on the main thread (NetworkView._Process)
         _thread = new Thread(Run) { IsBackground = true, Name = "FrameWatchdog" };
         _thread.Start();
     }
@@ -75,8 +76,9 @@ sealed class FrameWatchdog : IDisposable
         long lastGcPause = (long)GC.GetTotalPauseDuration().TotalMilliseconds;
         while (!_stop)
         {
-            Thread.Sleep(250);
+            Thread.Sleep(Profile is null ? 250 : 50);
             long now = Stopwatch.GetTimestamp();
+            if (Profile is not null) SampleSlowFrame(now);
             if (_file is not null && Stopwatch.GetElapsedTime(_lastBeat, now).TotalSeconds >= 5)
             {
                 _lastBeat = now;
@@ -98,6 +100,57 @@ sealed class FrameWatchdog : IDisposable
     }
 
     long _lastBeat = Stopwatch.GetTimestamp();
+
+    // ---- audio-1220 W3 test aid (--frame-profile, Windows): what the main thread is doing while a frame is slow ----
+
+    /// <summary>A frame running longer than this (seconds) has the main thread's state sampled every 50 ms until it ends.</summary>
+    public const double SampleAfterSeconds = 0.2;
+    readonly int _mainOsThread;
+    long _sampledFrame = -1;
+    double _sampledFor;
+    readonly System.Collections.Generic.Dictionary<string, int> _samples = new();
+
+    /// <summary>
+    /// Watchdog thread: while the current frame is older than <see cref="SampleAfterSeconds"/>, tallies the main thread's OS state (Running, Ready = runnable but not
+    /// scheduled, Wait with its reason: Executive or PageIn = I/O or paging, UserRequest = a lock or wait handle); one line per slow frame when it ends.
+    /// </summary>
+    void SampleSlowFrame(long now)
+    {
+        if (_mainOsThread == 0) return;
+        long frame = Interlocked.Read(ref _frames);
+        if (_sampledFrame >= 0 && frame != _sampledFrame)
+        {
+            if (_samples.Count > 0)
+                GD.Print($"watchdog {_name}: main thread during slow frame {_sampledFrame + 1} (sampled from {SampleAfterSeconds * 1000:F0} ms to {_sampledFor * 1000:F0} ms, every 50 ms): " +
+                         string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.OrderByDescending(_samples, p => p.Value), p => $"{p.Key} x{p.Value}")));
+            _samples.Clear();
+            _sampledFrame = -1;
+        }
+        double age = Stopwatch.GetElapsedTime(Interlocked.Read(ref _frameAt), now).TotalSeconds;
+        if (age < SampleAfterSeconds) return;
+        _sampledFrame = frame;
+        _sampledFor = age;
+        string state = MainThreadState();
+        _samples[state] = (_samples.TryGetValue(state, out int n) ? n : 0) + 1;
+    }
+
+    string MainThreadState()
+    {
+        try
+        {
+            _process.Refresh();
+            foreach (ProcessThread t in _process.Threads)
+            {
+                if (t.Id != _mainOsThread) continue;
+                var st = t.ThreadState;
+                return st == System.Diagnostics.ThreadState.Wait ? $"Wait/{t.WaitReason} in '{_phase}'" : $"{st} in '{_phase}'";
+            }
+            return "not found";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return "unreadable"; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern int GetCurrentThreadId();
 
     void Write(string line)
     {
