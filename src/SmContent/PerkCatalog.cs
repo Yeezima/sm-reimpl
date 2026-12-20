@@ -131,11 +131,42 @@ public sealed partial class PerkCatalog
     /// docs/new-weapons-design.md section 8, hook 3: the autocannon, the claw, the spear and the Remote Detonators, all Musou only), through <see cref="ExtrasItems"/>. A profile without
     /// that content gets this catalogue itself, so its slots and lists never show those items.
     /// </summary>
-    public PerkCatalog For(ContentExtras content)
+    /// <remarks>launcher-off (owner, 2026-12-21, temporary): the Vengeance Launcher and its perks are left out of every class in every profile unless
+    /// <see cref="VengeanceLauncher.Restored"/> (<see cref="WithoutVengeanceLauncher"/>), as the match's own lists (<see cref="GameplayTuning.LoadForMatch"/>).</remarks>
+    public PerkCatalog For(ContentExtras content) => For(content, VengeanceLauncher.Restored);
+
+    /// <summary><see cref="For(ContentExtras)"/> with the launcher-off restore switch given (<paramref name="vengeanceLauncher"/> true: the launcher's rows stay).</summary>
+    public PerkCatalog For(ContentExtras content, bool vengeanceLauncher)
     {
         var catalog = this;
         ExtrasItems(content, ref catalog);   // EXTRAS-HOOK added content (Musou's arsenal): its own items in the classes' slots
-        return catalog;
+        return vengeanceLauncher ? catalog : catalog.WithoutVengeanceLauncher();
+    }
+
+    /// <summary>
+    /// launcher-off: a copy whose classes list neither the Vengeance Launcher (primary) nor its weapon perks (<see cref="VengeanceLauncher.IsLauncher"/>,
+    /// <see cref="VengeanceLauncher.IsLauncherPerk"/>) and whose perk list (<see cref="All"/>) lacks those perks; itself when nothing lists them. A custom class that stored them keeps the names (a pick this build's lists lack:
+    /// <see cref="CustomizationCatalog.IsForeignPick"/>) and shows and plays the class default meanwhile.
+    /// </summary>
+    public PerkCatalog WithoutVengeanceLauncher()
+    {
+        var classes = WithClasses(LauncherOut);
+        // The perks' own list too, so a stored launcher perk is another build's pick (kept as written, not repaired away) and comes back with the restore switch.
+        return ReferenceEquals(classes, this) && !All.Any(p => VengeanceLauncher.IsLauncherPerk(p.Name)) ? this
+            : new PerkCatalog(classes.Classes, All.Where(p => !VengeanceLauncher.IsLauncherPerk(p.Name)).ToList(), Notes);
+    }
+
+    static ClassOptions LauncherOut(ClassOptions c)
+    {
+        bool gun = c.Primary.Items.Any(i => VengeanceLauncher.IsLauncher(i.Name)), perk = c.Perks.Any(p => VengeanceLauncher.IsLauncherPerk(p.Name))
+            || (c.DefaultPerk is { } d && VengeanceLauncher.IsLauncherPerk(d.Name));
+        if (!gun && !perk) return c;
+        return c with
+        {
+            Primary = c.Primary with { Items = c.Primary.Items.Where(i => !VengeanceLauncher.IsLauncher(i.Name)).ToList() },
+            Perks = c.Perks.Where(p => !VengeanceLauncher.IsLauncherPerk(p.Name)).ToList(),
+            DefaultPerk = c.DefaultPerk is { } dp && VengeanceLauncher.IsLauncherPerk(dp.Name) ? null : c.DefaultPerk,
+        };
     }
 
     /// <summary>A copy whose classes are <paramref name="change"/>d (added content's <see cref="For"/>: items appended to a slot); the perks and notes as here. Itself when nothing changes.</summary>
