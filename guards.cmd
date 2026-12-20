@@ -44,7 +44,7 @@ for /f %%t in ('powershell -NoProfile -Command "[DateTimeOffset]::UtcNow.ToUnixT
 set /a SECS=T1-T0
 findstr /r /c:"^Passed!" /c:"^Failed!" /c:"agent_guard self-test" "%LOG%"
 if defined FAILED (
-    findstr /c:"[FAIL]" /c:"error CS" /c:"error MSB" /c:"Error Message:" /c:"refine-register:" "%LOG%"
+    powershell -NoProfile -Command "Select-String -LiteralPath $env:LOG -SimpleMatch -Pattern '[FAIL]','error CS','error MSB','Error Message:' -Context 0,1 | Select-Object -First 40 | ForEach-Object { $_.Line.Trim(); $_.Context.PostContext | ForEach-Object { '    ' + $_.Trim() } }"
     echo guards: FAIL in %SECS% s -%FAILED% ^(log %LOG%^)
     exit /b 1
 )
