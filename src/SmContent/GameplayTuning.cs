@@ -103,7 +103,18 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     /// <param name="oldStimLifetime">The Classic Extended stims' restore switch (<see cref="OldStimLifetimeSwitch"/>, stims-1213; <see cref="SimConfig.OldStimLifetime"/>): the data's 5 s / 7 s stims in Extended. Both sides need it (the lifetimes are in the config hash).</param>
     // stims-1213: the server parses --old-stim-lifetime (ServerCommandLine.OldStimLifetime) and passes it here from SmServer/Program.cs; it is not passed on to bots or a Host-panel server.
     /// <param name="oldTuning">tuning-panel restore switch (<c>--old-tuning</c> on the server, <see cref="OldTuning"/> everywhere): no promoted default (<see cref="WithTuningDefault"/>).</param>
-    public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false, bool oldBolterPerks = false, bool oldStimLifetime = false, bool oldTuning = false)
+    /// <param name="vengeanceLauncher">launcher-off restore switch (owner, 2026-12-21, temporary; <see cref="VengeanceLauncher"/>): true keeps the Vengeance Launcher and its perks in the
+    /// classes' lists; null (the default) follows <see cref="VengeanceLauncher.Restored"/> (<c>--vengeance-launcher</c> on the server and the client, or <c>SM_VENGEANCE_LAUNCHER=1</c>).
+    /// Every profile (Faithful, Extended, Warfront, Musou). In the config hash: both sides need the same switch.</param>
+    public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false, bool oldBolterPerks = false, bool oldStimLifetime = false, bool oldTuning = false,
+        bool? vengeanceLauncher = null)
+    {
+        var tuning = LoadForMatchCore(gameDir, extras, orkData, oldBolterPerks, oldStimLifetime, oldTuning);
+        // launcher-off (owner, 2026-12-21): the Vengeance Launcher and its perks out of every class's lists, last, after the added content and the promoted default.
+        return tuning with { Config = VengeanceLauncher.Apply(tuning.Config, vengeanceLauncher ?? VengeanceLauncher.Restored) };
+    }
+
+    static GameplayTuning LoadForMatchCore(string gameDir, ContentExtras extras, bool orkData, bool oldBolterPerks, bool oldStimLifetime, bool oldTuning)
     {
         // sim/sword-ff-stab is Classic PvP's: Musou's sword keeps its stomp blast (MeleeTuning.WithoutSwordStab).
         using var stab = extras.HasFlag(ContentExtras.Musou) ? MeleeTuning.WithoutSwordStab() : null;

@@ -796,6 +796,24 @@ throw; the stop's time, distance and curve, no stop from a run, the jump-pack cl
 death and respawn; the wire; the config hash; prediction under 150 ms RTT and 5% loss; the install's values, printed), `MeleeInstallPinTests` (every marine knife and
 chainsword attack has its branch), `BafTests` (the loader's defaults).
 
+### Vengeance Launcher off, temporarily (launcher-off, 2026-12-21; config hash, no protocol change; every mode)
+
+Source: the owner's request of 2026-12-21 (verbatim): "remove the grenade launcher and associated bot loadout profile for that weapon - form all game modes, temporarily." Card answers
+the same day (agent-coordination decisions/2026-12-21-lead65-playtest-fixes-brief.md): "Hidden; saved loadouts fall back" and "Remove the preset". A **deliberate, temporary change from the
+original**: the Tactical's level-22 primary is not offered. Code: `SmSim.VengeanceLauncher` (`Apply`, applied last by `GameplayTuning.LoadForMatch`; `Hidden`, the bot pool's test),
+`PerkCatalog.For` / `WithoutVengeanceLauncher` (the customizer's lists), `BotLoadouts.ClassicAll`. Nothing is deleted: the weapon, its perks and every table stay in the config (indices stable).
+Restore switch: `--vengeance-launcher` on the server and every client, or `SM_VENGEANCE_LAUNCHER=1` in their environment (the client's switch sets the variable for a hosted server and its bots):
+the classes' lists, the customizer and the bot pool as before, config hash as before (`ConfigHashPinTests`).
+
+| Parameter (launcher-off) | Value | Units | Timing basis | Where | Source | Kind | Confidence |
+|---|---|---|---|---|---|---|---|
+| Vengeance Launcher offered | **no**: `ranged_grenade_launcher` (both sides) out of every class's primary list, so out of the second primary's list (Weapon Versatility), every customizer list and Musou's golden drops; every profile (Faithful, Extended, Warfront, Musou) | - | at the match tuning's load | `VengeanceLauncher.Apply`, `PerkCatalog.WithoutVengeanceLauncher` | owner 2026-12-21 (card "Hidden; saved loadouts fall back") | ours | high |
+| Launcher perks offered | **no**: `mp_perk_weap_gren_launcher_automatic` (Vengeance Projectiles) and `mp_perk_weap_gren_launcher_more_ammo` (Vengeance Payload) out of every class's perk list and the customizer's perk lists | - | at the match tuning's load | `VengeanceLauncher.Apply` | owner 2026-12-21 | ours | high |
+| A saved or old launcher request | resolves to the class default: the bolter (primary) and the class default perk (perk 1) or none (perk 2); a custom class keeps the stored names (another build's pick, `CustomizationCatalog.IsForeignPick`) and shows and plays the default until the switch restores them | - | at every (re)spawn (`Loadouts.Resolved`) and join (`LoadoutIndices.Choice`) | `Loadouts`, `ProfileStore` | owner 2026-12-21 (card) | ours | high |
+| Grenadier bot preset (Ruinbringer on Chaos) | **not in the pool**: `BotLoadouts.ClassicAll` leaves out every preset carrying the launcher while the match config hides it (`VengeanceLauncher.Hidden`); `--bot-preset grenadier` finds nothing, a bot reporting it is refused | - | per draw | `BotLoadouts.ClassicAll` | owner 2026-12-21 (card "Remove the preset") | ours | high |
+| Weapon boxes and drops | no change needed: Classic's drops are ammunition cases (no weapon pickups); Musou's golden drops draw from the class's primary list, which no longer has the launcher | - | - | `PickupTuning`, `MusouDropRules.Pool` | code reading 2026-12-21 | ours | high |
+| Config hash | moves with the switch (the classes' choice lists are hashed): Faithful 0x5D3B52F8BFB6D099 → **0x3DB42E868E8F23AD**, Extended 0x6EA2C4B4C3AEE1C3 → **0x6752A05659684208**; Warfront and Musou move too; the restore switch gives the old values; the protocol is unchanged | - | - | `ConfigHashPinTests` | captured 2026-12-21 on the install | ours | high |
+
 ### Sprint ramp (sprint-ramp-1213; protocol 100, used by the simulation)
 
 Source: the owner's request of 2026-12-13 (verbatim): "increase player sprint speed by 1.5x but make the speed ramp up over time instead of instant acceleration. keep the the initial
