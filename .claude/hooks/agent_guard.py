@@ -16,7 +16,7 @@ Modes (first argument):
             git (listing forms of branch and tag, with an allow-list of their options; no --no-index, no grep
             --untracked, no diff of paths outside the tree; fetch of a named remote without refspec destinations;
             check-ignore; ls-remote of a named remote or a github.com repository), or the guard's own self-test from an sm-reimpl tree
-            (python -I <tree>/.claude/hooks/agent_guard.py --self-test). Write/Edit never land in any git work tree or
+            (python -I <tree>/.claude/hooks/agent_guard.py --self-test, the tree's own script under no writable root). Write/Edit never land in any git work tree or
             the user's Claude settings folder: the reviewer and the architect write only to their notes folder, which
             must lie under an allowed root (a folder with a side-session-notes segment, %LOCALAPPDATA%/sm-reimpl/tmp,
             or the temp folder); a lock file, pc-line state or a Startup folder elsewhere is refused.
@@ -208,20 +208,24 @@ def shell_hazard(command):
     return None
 
 
-def _is_guard_self_test(words, cwd):
-    """python -I <sm-reimpl tree>/.claude/hooks/agent_guard.py --self-test, exactly."""
+def _is_guard_self_test(words, cwd, write_roots=None):
+    """python -I <sm-reimpl tree>/.claude/hooks/agent_guard.py --self-test, exactly. The script's real path must be
+    <work tree root>/.claude/hooks/agent_guard.py of an sm-reimpl tree and lie under no root the role may write
+    (notes, side-session-notes, %LOCALAPPDATA%/sm-reimpl/tmp, temp), so a fake tree planted there is never run
+    (review-1, same class as F1)."""
     if len(words) != 4 or words[1] != "-I" or words[3] != "--self-test":
         return False
-    path = words[2] if os.path.isabs(words[2]) else os.path.join(cwd or os.getcwd(), words[2])
-    path = os.path.abspath(path)
-    hooks = os.path.dirname(path)
-    root = os.path.dirname(os.path.dirname(hooks))
-    return (os.path.basename(path) == "agent_guard.py" and os.path.basename(hooks) == "hooks"
-            and os.path.basename(os.path.dirname(hooks)) == ".claude" and os.path.isfile(path)
-            and os.path.exists(os.path.join(root, ".git")) and os.path.isfile(os.path.join(root, "SmReimpl.slnx")))
+    path = os.path.realpath(words[2] if os.path.isabs(words[2]) else os.path.join(cwd or os.getcwd(), words[2]))
+    root = work_tree_root(path)
+    if root is None or not os.path.isfile(path) or not os.path.isfile(os.path.join(root, "SmReimpl.slnx")):
+        return False
+    own = os.path.realpath(os.path.join(root, ".claude", "hooks", "agent_guard.py"))
+    if os.path.normcase(path) != os.path.normcase(own):
+        return False
+    return not _writable_by_clerk_or_readonly(path, write_roots)
 
 
-def readonly_command_reason(command, cwd=None):
+def readonly_command_reason(command, cwd=None, write_roots=None):
     """None when the command is a single read-only git command (or the guard's self-test), else why it is refused."""
     hazard = shell_hazard(command)
     if hazard:
@@ -234,7 +238,7 @@ def readonly_command_reason(command, cwd=None):
         return "empty command"
     exe = os.path.basename(words[0]).lower()
     if exe in ("python", "python3", "python.exe", "python3.exe"):
-        if _is_guard_self_test(words, cwd):
+        if _is_guard_self_test(words, cwd, write_roots):
             return None
         return "python runs here only as: python -I <sm-reimpl tree>/.claude/hooks/agent_guard.py --self-test"
     if exe not in ("git", "git.exe"):
@@ -392,7 +396,7 @@ def clerk_command_reason(command, cwd=None, write_roots=None):
             return None
         return ("clerk: python runs here only as python -I <coordination checkout>/operations/state_trim.py table "
                 "[--check|--print|--dry-run], the coordination repository's own script")
-    return readonly_command_reason(command, cwd)
+    return readonly_command_reason(command, cwd, write_roots)
 
 
 def decide(mode, tool, tool_input, cwd, home, write_roots=None):
@@ -437,7 +441,7 @@ def decide(mode, tool, tool_input, cwd, home, write_roots=None):
                 return ("read-only role: write only to your notes folder (under a side-session-notes folder, "
                         "%LOCALAPPDATA%\\sm-reimpl\\tmp or the temp folder)")
     if mode == "readonly" and tool == "Bash":
-        return readonly_command_reason(str(tool_input.get("command") or ""), cwd)
+        return readonly_command_reason(str(tool_input.get("command") or ""), cwd, write_roots)
     if mode == "readonly" and tool == "PowerShell":
         return "read-only role: use the Bash tool for read-only git commands"
     return None
@@ -520,6 +524,18 @@ def self_test():
             expect(True, "readonly", "Bash", {"command": ok})
         expect(True, "readonly", "Bash", {"command": "python -I " + shlex.quote(repo_guard) + " --self-test"})
         expect(True, "readonly", "Bash", {"command": "python3 -I .claude/hooks/agent_guard.py --self-test"}, cwd=repo)
+        # g2 addendum: a read-only role can write under its notes and scratch roots, so a fake game tree planted there
+        # (.git, SmReimpl.slnx, .claude/hooks/agent_guard.py holding any Python) is never run as "the self-test".
+        for base in (scratch, notes, os.path.join(tmp, "data", "side-session-notes", "s")):
+            fake = os.path.join(base, "fake-game")
+            for d in (os.path.join(fake, ".git"), os.path.join(fake, ".claude", "hooks")):
+                os.makedirs(d, exist_ok=True)
+            open(os.path.join(fake, "SmReimpl.slnx"), "w").close()
+            fake_guard = os.path.join(fake, ".claude", "hooks", "agent_guard.py")
+            open(fake_guard, "w").close()
+            expect(False, "readonly", "Bash", {"command": "python -I " + shlex.quote(fake_guard) + " --self-test"})
+            expect(False, "readonly", "Bash", {"command": "python -I .claude/hooks/agent_guard.py --self-test"}, cwd=fake)
+            expect(False, "clerk", "Bash", {"command": "python -I " + shlex.quote(fake_guard) + " --self-test"})
         for bad in ("git commit -m x", "git checkout main", "git reset --hard", "git push", "git stash",
                     "git branch -D x", "git branch newbranch", "git branch --delete-merged=main",
                     "git branch --delete-merged main", "git branch -m a b", "git branch --set-upstream-to=origin/x",
