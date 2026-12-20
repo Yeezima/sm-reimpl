@@ -130,6 +130,17 @@ public class TuningScoringTests
     }
 
     [Fact]
+    public void Rapid_Deployment_text_follows_the_default_spawn_times()
+    {
+        // M3 integration (the data wins): the perk card's line is the home and control-point times the build's defaults give on the default respawn time
+        var c = new SimConfig();
+        Assert.Equal(5f, c.RespawnTime);
+        Assert.Equal(3f, SpawnTimes.HomeTime(c, c.RespawnTime, true), 4);
+        Assert.Equal(7f, SpawnTimes.PointTime(c, c.RespawnTime, true), 4);
+        Assert.Equal("Respawn time 5 s → 3 s; at a control point 10 s → 7 s.", Perks.RuleText(Loadouts.RapidDeploymentPerk));
+    }
+
+    [Fact]
     public void Pickup_edits_reach_the_draw_the_reach_the_lifetime_and_the_amounts()
     {
         const int ammo = 0, grenades = 1, gun = 0, frag = 0;

@@ -224,10 +224,10 @@ public sealed partial class TuneCatalog
             Note = "from one evade's start to the next",
         };
         yield return EvadeRow(1161, "wall_hit_angle", "Wall hit within", "deg of head-on", 0f, 180f, TuneTiming.Live, e => e.WallHitAngle, (e, v) => e with { WallHitAngle = v });
-        yield return EvadeRow(1162, "hyper_targetable", "Hyper armour (targetable window)", "s from the press", 0f, 10f, TuneTiming.NextAction, e => e.TargetableModeTime, (e, v) => e with { TargetableModeTime = v }) with
+        yield return EvadeRow(1162, "hyper_targetable", "Hyper armour (targetable window)", "s", 0f, 10f, TuneTiming.NextAction, e => e.TargetableModeTime, (e, v) => e with { TargetableModeTime = v }) with
         {
-            Note = "hyper armour lasts the longer of the two windows",
+            Note = "seconds from the evade press; hyper armour lasts the longer of the two windows",
         };
-        yield return EvadeRow(1163, "hyper_collision", "Hyper armour (collision window)", "s from the press", 0f, 10f, TuneTiming.NextAction, e => e.CollisionModeTime, (e, v) => e with { CollisionModeTime = v });
+        yield return EvadeRow(1163, "hyper_collision", "Hyper armour (collision window)", "s", 0f, 10f, TuneTiming.NextAction, e => e.CollisionModeTime, (e, v) => e with { CollisionModeTime = v }) with { Note = "seconds from the evade press" };
     }
 }

@@ -339,13 +339,18 @@ public class TuningPanelM3Tests
     [InlineData("Stim: use blocks the weapon for", "STIM", "Use blocks the weapon for")]
     [InlineData("Damage per shot", "FIRE", "Damage per shot")]
     [InlineData("Braced: time between shots", "BRACED", "Time between shots")]
-    // labels of the other M3 families (M3d, M3e) as their branches write them: within the rule whatever their heading
+    // labels of the other M3 families (M3d, M3e) as their branches first wrote them (the fallback): within the rule whatever their heading
     [InlineData("Long Shot: a weapon kill from at least", "REWARDS", "Long Shot")]
     [InlineData("Savior: the opponent hurt a teammate within", "REWARDS", "Savior")]
     [InlineData("Rapid Deployment: spawn room and Teleport Homer time", "RAPID DEPLOYMENT", "Spawn room and Teleport Homer")]
     [InlineData("Rapid Deployment: control point time", "RAPID DEPLOYMENT", "Control point time")]
     [InlineData("Pickups: ground searched below a death", "PICKUPS", "Ground searched below a death")]
     [InlineData("Control point spawn: extra wait", "SPAWN", "Control point spawn")]
+    // the M3d labels as reworded at integration (M3-P handoff): shown whole, no fallback
+    [InlineData("Savior window", "REWARDS", "Savior window")]
+    [InlineData("Long Shot distance", "REWARDS", "Long Shot distance")]
+    [InlineData("Rapid Deployment: home and Homer spawn", "RAPID DEPLOYMENT", "Home and Homer spawn")]
+    [InlineData("Control point extra wait", "SPAWN", "Control point extra wait")]
     [InlineData("Light melee flinch: extra scatter", "LIGHT MELEE FLINCH", "Extra scatter")]
     [InlineData("Smoke: cloud centre above the blast", "SMOKE", "Cloud centre above the blast")]
     public void A_row_label_drops_what_its_heading_says(string label, string group, string shown)

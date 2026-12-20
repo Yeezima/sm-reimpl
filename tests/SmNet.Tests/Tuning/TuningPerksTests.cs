@@ -272,6 +272,10 @@ public class TuningPerksTests
         Assert.Contains("weapon", walked);
         Assert.Contains("thrown", walked);
         Assert.Contains("perkpierce", walked);
+        // M3 integration: the melee combo (M3a) and jump-pack (M3c) rows are walked too
+        Assert.Contains("strike", walked);
+        Assert.Contains("charge", walked);
+        Assert.Contains("jumppack", walked);
     }
 
     // ---- ResolveEdit: an item is its list and target ----
