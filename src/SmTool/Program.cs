@@ -66,6 +66,7 @@ return args switch
     ["hitbox-probe", var gameDir, .. var rest] => SmTool.HitboxCommands.Probe(gameDir, rest),
     ["race-parity", var gameDir, .. var rest] => SmTool.ParityCommands.Run(gameDir, rest),
     ["armour-audit", var gameDir, .. var rest] => SmTool.ArmourAuditCommand.Run(gameDir, rest),
+    ["cloth-dump", var gameDir, .. var rest] => SmTool.ClothDumpCommand.Run(gameDir, rest),   // melee-overhaul M0 spike 2: the type-2 Havok Cloth chains
     ["built-mask-bench", var gameDir, .. var rest] => SmTool.BuiltMaskCommand.Run(gameDir, rest),
     ["fx-smoke", var gameDir, .. var rest] => SmTool.FxSmokeCommands.Run(gameDir, rest),
     ["fx-dump", var gameDir, .. var rest] => SmTool.FxDumpCommands.Run(gameDir, rest),

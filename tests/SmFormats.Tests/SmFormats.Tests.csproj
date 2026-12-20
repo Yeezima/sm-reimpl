@@ -35,6 +35,8 @@
     <Compile Include="..\..\src\SmTool\TuningConfigCommand.cs" Link="SmToolTuning\TuningConfigCommand.cs" />
     <!-- The customizer's engine-free model (the client's Godot code cannot be referenced from a test project). -->
     <Compile Include="..\..\client\Customizer\Model\*.cs" Link="CustomizerModel\%(Filename)%(Extension)" />
+    <!-- Melee overhaul M3: the cloth whip's engine-free rig, solver and table; dropped with Extras by -p:SmExtras=false. -->
+    <Compile Include="..\..\client\Extras\MeleeOverhaul\Cloth\Model\*.cs" Link="ClientMeleeCloth\%(Filename)%(Extension)" Condition="'$(SmExtras)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>

@@ -734,8 +734,12 @@ public partial class CharacterViewer : Node3D
             for (int i = 0; i < piece.Overrides.Count; i++)
                 if (piece.Overrides[i] is { } material) instance.SetSurfaceOverrideMaterial(i, material);
             _skeleton!.AddChild(instance);
+            ExtrasPieceInstance(instance, piece);   // EXTRAS-HOOK: melee overhaul M3: the cloth whip draws the piece's cloth on its own bones (Extras/MeleeOverhaul/Cloth)
         }
     }
+
+    /// <summary>Melee overhaul M3 (added content): each armour piece's mesh instance once it is on the skeleton.</summary>
+    partial void ExtrasPieceInstance(MeshInstance3D instance, AssetPiece piece);
 
     /// <summary>
     /// Customizer T7: dresses this character in another look on the same rig without rebuilding anything else: the armour pieces are replaced, the skeleton, the pose

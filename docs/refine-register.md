@@ -28,14 +28,14 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5441 spec table rows: **4152 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1024 rows of the changes document.
+Scanned 5452 spec table rows: **4163 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1023 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 678 | 601 | 506 | 179 | 12 |
 | Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
-| Melee (critical) | 177 | 156 | 128 | 60 | 5 |
+| Melee (critical) | 190 | 169 | 137 | 61 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
@@ -45,7 +45,7 @@ Scanned 5441 spec table rows: **4152 tagged**, 834 not tagged (read from data wi
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 54 | 50 | 50 | 19 | 1 |
 | Perks | 54 | 48 | 30 | 25 | 0 |
-| Death and ragdoll | 15 | 12 | 14 | 10 | 0 |
+| Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
 | Customizer and paint | 95 | 87 | 54 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
@@ -53,18 +53,18 @@ Scanned 5441 spec table rows: **4152 tagged**, 834 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4152** | 3814 | 2721 | 1222 | 37 |
+| **All areas** | **4163** | 3825 | 2728 | 1222 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2866 |
-| confidence: medium | 1386 |
-| confidence: low | 1215 |
+| kind: ours | 2877 |
+| confidence: medium | 1391 |
+| confidence: low | 1217 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
-| notes: estimate | 487 |
+| notes: estimate | 486 |
 | kind: estimate | 286 |
 | notes: provisional | 127 |
 | kind: provisional | 121 |
@@ -72,8 +72,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
 | kind: approximation | 41 |
+| notes: interpretation | 37 |
 | section: provisional | 37 |
-| notes: interpretation | 36 |
 | section: placeholder | 34 |
 | notes: user's knowledge | 33 |
 | notes: open question | 26 |
@@ -1547,7 +1547,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-1B1EF033` | Fire cuts only with a shot (Classic) | the cancel table's Fire column (light swing, heavy strike, charge, tackle) ends an action only on a tick the shot or charge start can really leave: not while the trigger is locked since a no-shot evade (it never fires until let go and pressed again), not… | kind: ours; confidence: medium | lead 47 ruling (batch 4 rounds 4 and 6), following the owner's "No shot at all" and "Shoot at 0.3 s" (2026-12-05) | Fire cuts only with a shot (Classic): compare with SM1 by feel or video. Ours: the cancel table's Fire column (light swing, heavy strike, charge… | ☐ |
 | `R-07E95168` | Restore switch (evades) | `--old-move-fire-evades` on the server and every client: the 2026-12-01 move fire in Classic's evades (pistol fire in the roll, shortened to 2/3, the heavy hop and the side hop; a heavy's fire ends the heavy hop at `RangedAt`; a full-auto trigger held through… | kind: ours | ours | Restore switch (evades): compare with SM1 by feel or video. Ours: --old-move-fire-evades on the server and every client: the 2026-12-01… | ☐ |
 
-### Melee (gameplay-critical) (177)
+### Melee (gameplay-critical) (190)
 
 *Spec section: Melee flow, the hammer in both hands and the transitions pass (anim/melee-flow; client only, not simulated, no protocol change)*
 
@@ -1880,6 +1880,24 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-82303854` | Melee from the air | the ground pound and the jump-pack sword slash (their dive and recovery, from the start tick) and the aerial tackle (the dash attack, any of its phases) stop a running vent and start none, as every melee attack (`VentStop.Melee`) | kind: ours | owner card 2026-12-06 ("Yes, they stop it", Fable review F6) | Melee from the air: compare with SM1 by feel or video. Ours: the ground pound and the jump-pack sword slash (their dive and… | ☐ |
+
+*Spec section: Added content: melee overhaul M3, the cloth whip (melee-1221, branch `claude/melee-1221-m3`, lead 65, 2026-12-21; Extended and Warfront; client only, presentation only: no simulation, wire, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-2A2E295F` | Cloth whip: when | on when the match's content has the Executions flag (exactly the extended and Warfront profiles) until the melee overhaul's own flag (M1, `ContentExtras.MeleeOverhaul`) replaces that one test; off in the faithful game, Musou Mode alone, the front end and the… | kind: ours | brief melee-1221 v1 (M3: Extended and Warfront, rigid in Faithful) | Cloth whip: when: compare with SM1 by feel or video. Ours: on when the match's content has the Executions flag (exactly the… | ☐ |
+| `R-E8655479` | Cloth whip: which pieces | every model-space rigid block of an armour piece with a type-2 range that decodes and has fixed and free particles (at most 160): the Veteran, Master-Crafted, Battle-Damaged and Black Templars belts, the Space Wolves fur and the Salamanders Veteran cloth… | kind: ours; confidence: medium | spike S2 (25 type-2 blocks decoded) | Cloth whip: which pieces: compare with SM1 by feel or video. Ours: every model-space rigid block of an armour piece with a type-2 range… | ☐ |
+| `R-5EE82FA9` | Cloth whip: drawn mesh | each drawn vertex follows its four nearest particles (inverse squared distance, 1 mm floor; the fixed ones count as the hang bone); one bone per free particle, turned by how the link to its parent particle (one standard link nearer a fixed one) turned | kind: ours; confidence: medium | ours (`hclMeshMeshDeformOperator` not decoded) | Cloth whip: drawn mesh: compare with SM1 by feel or video. Ours: each drawn vertex follows its four nearest particles (inverse squared… | ☐ |
+| `R-3BD69C3D` | Cloth whip: pull to pose | 7 (Space Wolves fur 10) at the hang point, falling linearly with link depth to 25 % (fur 40 %) at the deepest particle (`TipLoose` 0.75 / 0.6) (1/s) | kind: ours; confidence: low | ours | Cloth whip: pull to pose: compare with SM1 by feel or video. Ours: 7 (Space Wolves fur 10) at the hang point, falling linearly with link… | ☐ |
+| `R-CEA9F7D9` | Cloth whip: drag | 1.6 (fur 2.4) (1/s) | kind: ours; confidence: low; notes: interpretation | ours (the original's damping field is 0.001 on the armour's cloth: `DcmClothSimulation.Damping`, interpretation) | Cloth whip: drag: compare with SM1 by feel or video. Ours: 1.6 (fur 2.4). | ☐ |
+| `R-B904BCBB` | Cloth whip: lag (the whip) | 1.3 (fur 1.15): the free particles keep their world place when the body moves and are thrown 30 % (15 %) of the move the other way, then pulled back (factor) | kind: ours; confidence: low | ours | Cloth whip: lag (the whip): compare with SM1 by feel or video. Ours: 1.3 (fur 1.15): the free particles keep their world place when the… | ☐ |
+| `R-00C1F087` | Cloth whip: leash | 0.16 (fur 0.12) per link of depth: farthest a particle may lag its place in the animated pose (m) | kind: ours; confidence: low | ours | Cloth whip: leash: compare with SM1 by measuring on a flat spot of the same map. Ours: 0.16 (fur 0.12) per link of depth: farthest a particle may lag its… | ☐ |
+| `R-5B6C2D85` | Cloth whip: gravity | 9.81 down, scale 1 (m/s²) | kind: ours | the decode's gravity (0, 0, -9.81) | Cloth whip: gravity: compare with SM1 by timing a run over a known distance. Ours: 9.81 down, scale 1. | ☐ |
+| `R-900ABF81` | Cloth whip: links | the decoded standard links solved both ways, 2 passes; the stretch links (hang point to particle) one pass, never longer than rest (passes) | kind: ours; confidence: medium | spike S2 (links); ours (passes) | Cloth whip: links: compare with SM1 by feel or video. Ours: the decoded standard links solved both ways, 2 passes; the stretch… | ☐ |
+| `R-848B2FD2` | Cloth whip: collision | the decoded capsules (pelvis, thighs, calves) on their bones, once per step after the leash; a capsule whose middle lies more than 0.45 m from its bone's bind position follows the nearest bone (the Space Wolves and Salamanders pelvis capsule authored on… (m) | kind: ours; confidence: medium | spike S2 (capsules, the slip); ours (the rule) | Cloth whip: collision: compare with SM1 by measuring on a flat spot of the same map. Ours: the decoded capsules (pelvis, thighs, calves) on their bones, once… | ☐ |
+| `R-DE33AD7B` | Cloth whip: steps | a frame is cut into steps of at most 1/60 s, at most 3 (s) | kind: ours | ours | Cloth whip: steps: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a frame is cut into steps of at most 1/60 s, at most 3. | ☐ |
+| `R-5C65F580` | Cloth whip: far | past 40 m from the camera the piece draws its own rigid cloth and nothing is stepped; back in range the cloth restarts at rest (m) | kind: ours; confidence: medium | ours (frame-time guard) | Cloth whip: far: compare with SM1 by measuring on a flat spot of the same map. Ours: past 40 m from the camera the piece draws its own rigid cloth and… | ☐ |
+| `R-0DD0A110` | Cloth whip: teleport | a particle's place that moved more than 3 m in one step restarts the cloth at rest (respawn) (m) | kind: ours | ours | Cloth whip: teleport: compare with SM1 by measuring on a flat spot of the same map. Ours: a particle's place that moved more than 3 m in one step restarts the… | ☐ |
 
 ### Jump pack (gameplay-critical) (81)
 
@@ -3487,7 +3505,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-3FFE8038` | Perk text | the class creator's and the in-match picker's values line under Bolter Targeter and Kraken Bolts says what plays: on an Extended page (the in-match picker's page is the match's own profile) it is built from the data's config with the Extended bolter applied… | kind: ours | review SF1 (lead 47); the text follows the rules | Perk text: compare with SM1 by feel or video. Ours: the class creator's and the in-match picker's values line under… | ☐ |
 | `R-23CD7165` | Restore switch | `--old-bolter-perks` on the server and every client: the data's bolter and both perks in Extended. It is a load parameter (`SimConfig.OldBolterPerks`, given to `GameplayTuning.LoadForMatch`), passed by the server to the bots it starts, and by a client started… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-bolter-perks on the server and every client: the data's bolter… | ☐ |
 
-### Death and ragdoll (15)
+### Death and ragdoll (13)
 
 *Spec section: Death and ragdoll (M23; protocol 15)*
 
@@ -3504,8 +3522,6 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-BBF3D2F1` | Client ragdoll joints (Godot) | one `Generic6DofJoint3D` per original joint at the parent's constraint frame: linear limits locked (0) on all axes; angular X = twist range (hinge: its angle range), Y = ±cone, Z = plane range clamped to ±cone (hinge: Y and Z locked at 0). The joint's zero is… (rad) | kind: provisional; kind: approximation; confidence: low; notes: ours | ours | Client ragdoll joints (Godot): compare with SM1 with side-by-side video of the same action. Ours: one Generic6DofJoint3D per original joint at the parent's constraint… | ☐ |
 | `R-A6D3FAC5` | Client ragdoll collision | each corpse on its own physics layer (one of 16 slots) colliding with the map's static collision (layer 1) and its own bodies, except a body with its parent (as the original filter); corpses do not collide with each other or with living players | kind: provisional; kind: approximation; confidence: low; notes: ours | original filter for the parent rule; the rest ours | Client ragdoll collision: compare with SM1 with side-by-side video of the same action. Ours: each corpse on its own physics layer (one of 16 slots) colliding with… | ☐ |
 | `R-DE5BB2DF` | Death push (client) | every body gets the velocity it had at death (own: the predicted velocity; others: smoothed from snapshots, 0 above 60 m/s) plus a push = kill direction × force level × `ragdoll_force_multiplier` 1.2 / total mass 780 kg; the chest body gets 1.5× the push; a… (m/s) | kind: provisional; kind: approximation; confidence: low; notes: ours | force levels and multiplier extracted; mapping ours | Death push (client): compare with SM1 by timing a run over a known distance. Ours: every body gets the velocity it had at death (own: the predicted… | ☐ |
-| `R-2883F4DC` | Death fling: which kills (client; added content, melee-1221 M2) | Classic PvP Extended and Warfront only (stand-in gate: the executions flag, set in exactly those two profiles, until M1's `ContentExtras.MeleeOverhaul` replaces it at integration); never Faithful or Musou Mode alone. A melee kill = Melee; the killer's heavy… | kind: ours; confidence: low | the owner-approved plan (2026-12-19: "melee and heavy-strike kills throw the body about 4-8 m along the hit; pound and stomp kills go up and out; no added… | Death fling: which kills (client; added content, melee-1221…: compare with SM1 with side-by-side video of the same action. Ours: Classic PvP Extended and Warfront only (stand-in gate: the executions… | ☐ |
-| `R-D9281F3F` | Death fling: throw (client; added content, melee-1221 M2) | replaces the push above (every body the same throw: no chest bonus, the random spin of a still body ±0.3 rad/s, the death clip's own motion kept): out along the kill's horizontal direction (without one: the push's way) + straight up, m/s: Melee 7 + 3.5… (m/s) | kind: ours; confidence: low; notes: estimate | ours (estimate; tune live) | Death fling: throw (client; added content, melee-1221 M2): compare with SM1 by timing a run over a known distance. Ours: replaces the push above (every body the same throw: no chest bonus… | ☐ |
 | `R-5AED6E4D` | Ragdoll lifecycle (client) | simulates until every body has been still (< 0.3 m/s and < 2 rad/s) for 3 s (the user's request), or 12 s at most, or the chest falls below −300 m; then the pose is kept and the physics freed; at most 16 corpses (simulating or lying; the oldest lying one goes… (s) | kind: provisional; confidence: none (low); notes: ours | user's request (3 s); the rest ours | Ragdoll lifecycle (client): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: simulates until every body has been still (< 0.3 m/s and < 2 rad/s)… | ☐ |
 | `R-42969A4B` | Death camera and vignette (client) | after the user's description of the original: the camera blends in 0.3 s (smoothstep) from the last view to a third-person orbit of the own ragdoll's chest, then rises to at least 0.4 rad elevation over 1.5 s and pulls back 1.2 m over 3 s (FOV to 60°), kept… (s) | kind: placeholder; confidence: none (low); notes: ours | after the user's description of the original; numbers ours | Death camera and vignette (client): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after the user's description of the original: the camera blends in… | ☐ |
 
@@ -7383,7 +7399,6 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-AAF3B258` | Gore streak on every health hit (gore-streak, 2026-11-25; added content: gore; Warfront and Classic Extended, off in Faithful; client only, no wire, protocol or server change) | SM1's blood on a hit player: a red health-hit glow and spark fan (and repair 4's ribbons in our Extended since 2026-11-24) | The owner's reference sequence (decision 2026-11-25): every health hit on an enemy (all melee, bolt weapons, the lascannon and other gunfire, charges, explosions, stomps and landings) plays one procedural blood streak on a tilted plane through the wound, drawn as a bundle of up to six overlapping ribbon strips (ribbon… | "Added content: Gore streak" | Gore streak on every health hit (gore-streak, 2026-11-25…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-4DA310CD` | Gore streak per-hit variation (gore-ribbon-variation, 2026-11-28; added content: gore; Warfront, Classic Extended and the execution kill streak; client only, no wire, protocol or server change) | SM1's blood on a hit player: a red health-hit glow and spark fan (no streak) | Ours (owner 2026-11-28: "Gore is good but needs more random variation. The gore should always fly away following the direction of impact, but needs to vary in the exact position that ribbons fly to"; card answers: about 15 deg at most, never sideways or backwards; both the whole spray and each ribbon; about +-20 % in… | "Added content: Gore streak" (per-hit rows) | Gore streak per-hit variation (gore-ribbon-variation…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-BF62C100` | Classic PvP Extended without the gore streak, for now (classic-no-gore-exec, 2026-12-06; owner decision, temporary; client only, no wire, protocol or config-hash change) | SM1's red health-hit fan; our Extended drew the gore streak in Classic since 2026-11-25 | Classic Extended draws no streak and its hit look drops the blood spray, so a health hit plays the original red fan as in Faithful; the headshot wall decal and the armour crunch a2 stay; Warfront's streak unchanged. Restore: `GoreStreakRules.ClassicOn` = true; test switch `--classic-gore-streak` | Owner 2026-12-06 ("temporarily remove gore and executions from classic pvp mode"; cards "Classic Extended only", "Streaks only", "Keep crunch a2"); spec "Added content: Classic PvP without gore streaks and executions, for now" | Classic PvP Extended without the gore streak, for now…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
-| `C-87C9E866` | Death fling (melee-1221 M2; added content, the melee overhaul; Classic PvP Extended and Warfront; client cosmetics only, no wire, protocol, sim or config-hash change) | The corpse takes the data's force level as a push: melee medium (3.85 m/s), blasts and pounds strong (6.15 m/s), shots light; the chest 1.5x; a random spin | A melee kill throws the corpse along the hit (about 5 m), a heavy strike or charge about 7 m, a stomp or ground-pound kill up and out (about 2.2 m high, 4.6 m out), and in Classic PvP Extended a blast kill away from its centre (about 7 m); every body the same throw, no added spin. Gunfire, the flamer and melta cones… | Owner-approved plan 2026-12-19 and brief melee-1221 v1; the values ours; spec "Death fling: which kills", "Death fling: throw" | Death fling (melee-1221 M2; added content, the melee…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-FE7A1BA1` | Classic PvP Extended without executions, for now (classic-no-gore-exec, 2026-12-06; owner decision, temporary; added content; server and client) | No executions in SM1 multiplayer; our Extended offered them in Classic PvP since executions X3 (2026-11-25) | Classic PvP Extended offers no execution after a lethal melee kill: no offer, prompt, Execute press (the client strips the bit from its inputs), finisher, death-pose hold or bot execute (server and client share `ExecutionRules.Runs`); Warfront unchanged. Restore: `ExecutionRules.ClassicOn` = true **plus** a recapture… | Owner 2026-12-06 ("temporarily remove gore and executions from classic pvp mode"; card "Classic Extended only"); spec "Added content: Classic PvP without gore streaks and executions, for now" | Classic PvP Extended without executions, for now…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-8862E5E0` | Warfront blood cues (gore-cues, 2026-11-30; added content: Warfront and gore; client only, no wire, protocol, config-hash or server change) | No Warfront and no blood streak in the original | Ours: an own or allied hit takes a blood-effect token only when Ork blood will play; own melee hits past the window's 7 wait up to one further window (0.15 s; 0.3 s selectable) for their streak; own and others each at most 48 streaks showing, 64 in all; own hits ordered kills, nearest, under the reticle. Fix 2… | Owner 2026-11-30 ("1 P1 for your hits", "2 Staggering", "3 Guaranteed shares", "4 P1 for allies + measure"); measured in the D5 gore-cues report (brief item 6); "Added content: Gore streak" and "gore by source" rows | Warfront blood cues (gore-cues, 2026-11-30; added content:…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-1146339D` | No armour-hit bubble; armour marker glows drawn (hit-glows-1213, 2026-12-13; client only, every mode) | The player blueprint's armour-hit set draws `sm_armor_dmg` at the hit point (a translucent blue-white disc facing the shooter) and glows on the upper back and shoulder pads (`sm_armor_dmg_shoulders`, `sm_armor_dmg_bodyglow`, red `sm_armor_dmg_bodyglow_red` on broken armour) | The hit-point bubble is not drawn on any hit to a player, in every mode (owner's decision); of the marker glows, which our client never drew because its bone lookup was case-sensitive, those on the upper back and the two shoulder pads are now drawn (a partial fix toward the original: the data's thigh, calf and head… | **Owner 2026-12-13**; spec "Armour-hit set: no bubble, marker glows found" | No armour-hit bubble; armour marker glows drawn…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
