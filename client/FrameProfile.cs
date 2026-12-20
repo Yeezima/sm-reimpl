@@ -33,6 +33,8 @@ sealed class FrameProfile
     string _phase = "start";
     readonly Dictionary<string, double> _thisFrame = new();
     readonly Dictionary<string, double> _thisAlloc = new();   // bytes allocated by the main thread per phase this frame
+    readonly Dictionary<string, double> _thisCpu = new();   // audio-1220 W3: the main thread's CPU ms per phase this frame (Windows; empty elsewhere)
+    double _lastThreadCpu = ThreadCpuMs(), _frameProcessCpu = ProcessCpuMs();
     // The window and the overall (after warm-up) tables.
     readonly Table _window = new(), _after = new(), _warm = new();
     double _windowStart;
@@ -113,6 +115,8 @@ sealed class FrameProfile
         double ms = Stopwatch.GetElapsedTime(_lastMark, now).TotalMilliseconds;
         _lastMark = now;
         _thisFrame[_phase] = _thisFrame.GetValueOrDefault(_phase) + ms;
+        double cpu = ThreadCpuMs();
+        if (cpu >= 0) { _thisCpu[_phase] = _thisCpu.GetValueOrDefault(_phase) + (cpu - _lastThreadCpu); _lastThreadCpu = cpu; }
         long alloc = GC.GetAllocatedBytesForCurrentThread();
         _thisAlloc[_phase] = _thisAlloc.GetValueOrDefault(_phase) + (alloc - _lastAlloc);
         _lastAlloc = alloc;
@@ -131,11 +135,14 @@ sealed class FrameProfile
         _window.Add(frameMs, _thisFrame, _thisAlloc);
         int c0 = GC.CollectionCount(0), c1 = GC.CollectionCount(1), c2 = GC.CollectionCount(2);
         long pauseNow = (long)GC.GetTotalPauseDuration().TotalMilliseconds;
+        double processCpu = ProcessCpuMs();
         if (frameMs > HitchMs)
-            GD.Print($"profile {_name}: hitch {frameMs:F1} ms at {t:F1} s (client {frameMs - _thisFrame.GetValueOrDefault(EnginePhase):F1}); " + string.Join(", ", _thisFrame.OrderByDescending(p => p.Value).Take(3).Select(p => $"{p.Key} {p.Value:F1}"))
-                     + $"; gc this frame gen0 +{c0 - _frameGc0} gen1 +{c1 - _frameGc1} gen2 +{c2 - _frameGc2} pause +{pauseNow - _framePause} ms");
+            GD.Print($"profile {_name}: hitch {frameMs:F1} ms at {t:F1} s (client {frameMs - _thisFrame.GetValueOrDefault(EnginePhase):F1}); " + string.Join(", ", _thisFrame.OrderByDescending(p => p.Value).Take(3).Select(p => $"{p.Key} {p.Value:F1}" + (_thisCpu.TryGetValue(p.Key, out var pc) ? $" (cpu {pc:F0})" : "")))
+                     + $"; gc this frame gen0 +{c0 - _frameGc0} gen1 +{c1 - _frameGc1} gen2 +{c2 - _frameGc2} pause +{pauseNow - _framePause} ms"
+                     + (processCpu >= 0 ? $"; main thread cpu {_thisCpu.Values.Sum():F0} ms, process cpu {processCpu - _frameProcessCpu:F0} ms" : ""));
+        _frameProcessCpu = processCpu;
         _frameGc0 = c0; _frameGc1 = c1; _frameGc2 = c2; _framePause = pauseNow;
-        _thisFrame.Clear(); _thisAlloc.Clear();
+        _thisFrame.Clear(); _thisAlloc.Clear(); _thisCpu.Clear();
         _phase = EnginePhase;
         if (t - _windowStart >= WindowSeconds)
         {
@@ -146,6 +153,19 @@ sealed class FrameProfile
             _window.Frames.Clear(); _window.Client.Clear(); _window.Sum.Clear(); _window.Worst.Clear(); _window.Alloc.Clear(); _window.Hitches = 0; _window.WorstFrame = 0; _window.WorstPhase = "";
         }
     }
+
+    // audio-1220 W3 (test aid): CPU time of the main thread and of the process, so a hitch line separates work (CPU close to the frame time)
+    // from waiting (a lock, a file, a page fault or the scheduler: CPU far below it). Kernel32 timers tick in about 15.6 ms steps. -1 off Windows.
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetThreadTimes(IntPtr thread, out long created, out long exited, out long kernel, out long user);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+
+    static double ThreadCpuMs() =>
+        OperatingSystem.IsWindows() && GetThreadTimes(GetCurrentThread(), out _, out _, out long k, out long u) ? (k + u) / 10_000.0 : -1;
+
+    static double ProcessCpuMs() =>
+        OperatingSystem.IsWindows() && GetProcessTimes(GetCurrentProcess(), out _, out _, out long k, out long u) ? (k + u) / 10_000.0 : -1;
 
     /// <summary>The summary printed when the view ends: warm-up frames, then the frames after it.</summary>
     public void PrintSummary()
