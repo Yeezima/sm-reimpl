@@ -54,6 +54,7 @@ return args switch
     ["musou-army-routes", .. var armyRest] => SmTool.MusouArmyRoutesCommand.Run(armyRest),
     ["musou-guard-vantage", .. var vantageRest] => SmTool.MusouGuardVantageCommand.Run(vantageRest),
     ["spear-rig-dump", .. var rigRest] => SmTool.SpearRigDumpCommand.Run(rigRest),
+    ["melee-rig-export", .. var meleeRigRest] => SmTool.MeleeRigExportCommand.Run(meleeRigRest),   // melee overhaul M0 spike 3 (authoring aid, private output)
 #if SM_WARFRONT
     ["warfront-maps", .. var warfrontMapsRest] => SmTool.WarfrontMapsCommand.Run(warfrontMapsRest),
     ["warfront-tuning", .. var wfTuneRest] => SmTool.WarfrontTuningCommand.Run(wfTuneRest),

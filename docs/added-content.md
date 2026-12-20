@@ -481,3 +481,14 @@ The owner (2026-12-13): a LOW POLY toggle for everyone on either renderer, tier 
 | Test aids | `--low-poly on|off`, `--low-poly-parts mesh,flat,light,fx`, `--low-poly-debug`, `--viewer --low-poly-audit [all|maps] [--out file]` (docs/commands.md); the `low poly row` checks of `--ui-selftest` (`client/Extras/LowPoly/UiSelfTest.LowPoly.cs`). |
 | Cross-feature test-aid hook (lowpoly-shapes-1218 T1, lead 62's scope extension) | `ModelViewer.ExtrasTestAid` has one body, in `client/Extras/Musou/Ashfall/ModelViewer.Ashfall.cs`; its first branch calls `LowPolyAudit.TryStart` (`--low-poly-audit`), test-aid routing only. A build without the Low Poly files needs that call removed with them; a build without Musou's Ashfall files loses the audit's entry. Unlike the hook's other views the audit reads the install (the comment at the call in `ModelViewer.cs`, "they need no game install", predates it); it is started with `--viewer` so the front end stays shut. |
 | Tests | `tests/SmNet.Tests/Extras/LowPoly/` (`LowPolyRulesTests`, `LowPolyGeometryTests`, `LowPolyCacheTests`, `LowPolyShapeTests`); the setting in `VisualSettingsTests`, the enhanced look under it in `VisualStyleRulesTests`. |
+
+## 25. Melee overhaul M0 spike 3: the authored-clip test aid (`Extras/MeleeOverhaul`; no flag of its own; 2026-12-20, branch `claude/melee-m0-blender`, not merged)
+
+| Piece | What |
+|---|---|
+| Gate | The client flag `--authored-clip <file>` and a server that announced its developer tools (`--dev-tools` on loopback); no profile flag, no wire or config-hash change (drawing only). |
+| Hooks (`// EXTRAS-HOOK`, pinned in `ExtrasBoundaryTests.Hooks`) | `CharacterViewer.ExtrasAuthoredClipOverlay()` (last in `ApplyStances` and `ApplyPose`, and after `ProcessPose`), `NetworkView.ExtrasAuthoredClip()` (after `ExtrasFrame`). |
+| Module | `src/SmContent/Extras/MeleeOverhaul/` (`AuthoredBodyClip`, `RigGlbWriter`), `src/SmTool/Extras/MeleeRigExportCommand.cs` (`smtool melee-rig-export`, private output), `client/Extras/MeleeOverhaul/`, `tools/blender/melee_m0_strike.py`. |
+| Core change without extras | The two hook declarations and calls only. |
+| Private outputs | `%LOCALAPPDATA%\sm-reimpl\cache\melee-m0` (the install's skeleton and mesh as glTF, the Blender scene); refused inside a checkout or the install. The authored clip holds our keyframes only. |
+| Tests | `tests/SmFormats.Tests/Extras/MeleeOverhaul/` (`AuthoredBodyClipTests`, `RigGlbWriterTests`; synthetic data). |

@@ -28,3 +28,7 @@ blender.exe --background --factory-startup --python tools/blender/ashfall_rubble
 
 The client prefers the processed copies when they exist; `--ashfall-kit-files source` switches back to the originals.
 Blender (GPL) is used as a separate tool; nothing of it is shipped.
+
+## Melee overhaul M0 (spike 3)
+
+- `melee_m0_strike.py` authors a 1 s test strike on the multiplayer Marine skeleton exported by `smtool melee-rig-export` (private cache), pose to pose: each key is an ordered list of `("rot", bone, axis, degrees)` turns about a model axis through the joint and `("aim", bone, direction)` aims of the bone's length axis, in the game's model space (X right, Y forward, Z up). Blender interpolates the keys; the export samples the evaluated pose at 60 Hz and writes only our data (per-bone delta rotations in the bone's bind frame, the root's travel; format `sm-authored-body-clip/1`) outside the repository. `--renders` writes Workbench stills; `--blend` saves the scene into the private cache (it holds the install's mesh). Run with `-b` only.

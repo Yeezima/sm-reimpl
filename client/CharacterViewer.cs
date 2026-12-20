@@ -653,6 +653,7 @@ public partial class CharacterViewer : Node3D
         ExtrasPoseOverlay();   // EXTRAS-HOOK: added content's procedural pose over the layers (Musou: the Librarian's cast pose)
         ExtrasMoveFireOverlay();   // EXTRAS-HOOK: move fire (item 1b M5): the firing arm turned at the shoulder so the barrel lies along the aim (nothing unless the networked view set it this frame)
         ApplyFootPins();
+        ExtrasAuthoredClipOverlay();   // EXTRAS-HOOK: melee overhaul M0 test aid (--authored-clip): an authored full-body clip over everything
         RecordApplied();   // animation pass 3 (CharacterViewer.Transitions.cs)
         DrawBones();
     }
@@ -810,9 +811,10 @@ public partial class CharacterViewer : Node3D
 
     public override void _Process(double delta)
     {
-        if (!AnimProbe.Enabled) { ProcessPose(delta); return; }
+        if (!AnimProbe.Enabled) { ProcessPose(delta); ExtrasAuthoredClipOverlay(); return; }   // EXTRAS-HOOK: the authored clip advances every frame, also while the clip below holds still
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessPose(delta);
+        ExtrasAuthoredClipOverlay();   // EXTRAS-HOOK (melee overhaul M0 test aid)
         PoseTicksThisFrame += System.Diagnostics.Stopwatch.GetTimestamp() - start;
     }
 
@@ -865,6 +867,12 @@ public partial class CharacterViewer : Node3D
     /// </summary>
     partial void ExtrasMoveFireOverlay();
 
+    /// <summary>
+    /// Melee overhaul M0 spike 3 (test aid, <c>Extras/MeleeOverhaul/CharacterViewer.AuthoredClip.cs</c>): an authored full-body clip (<c>--authored-clip</c>) laid over every bone it names after every
+    /// other layer, the foot pins included. Unimplemented in a build without added content; returns at once unless the networked view started such a clip on this character.
+    /// </summary>
+    partial void ExtrasAuthoredClipOverlay();
+
     /// <summary>An added mode's cross-fade length (s) for a stance change (Musou Mode's weight pass: a floor so stance changes do not snap); none leaves it.</summary>
     partial void ExtrasBlendSeconds(ref float seconds, bool stance);
 
@@ -904,6 +912,7 @@ public partial class CharacterViewer : Node3D
         ExtrasMoveFireOverlay();   // EXTRAS-HOOK: move fire (item 1b M5): the firing arm turned at the shoulder so the barrel lies along the aim (nothing unless the networked view set it this frame)
         _lockSampled = local; _lockSampledAnimation = _animation;
         ApplyClipFootLock();   // anim/melee-flow (CharacterViewer.ClipFootLock.cs): the feet the clip puts down stay where they were put down
+        ExtrasAuthoredClipOverlay();   // EXTRAS-HOOK: melee overhaul M0 test aid (--authored-clip)
         RecordApplied();   // animation pass 3 (CharacterViewer.Transitions.cs)
         DrawBones();
     }

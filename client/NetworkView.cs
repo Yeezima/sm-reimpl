@@ -711,6 +711,7 @@ public partial class NetworkView : Node3D
         UpdateSound(me, others, delta);   // M26b
         Ph("extras");   // musou/perf-pass: added content's frame is its own phase in --frame-profile (Musou Mode splits it further)
         ExtrasFrame(me, others, delta);   // EXTRAS-HOOK: added content's per-frame work after the sound (loyalist barks: barks and the FOR THE EMPEROR key)
+        ExtrasAuthoredClip();   // EXTRAS-HOOK: melee overhaul M0 test aid (--authored-clip on a --dev-tools server)
         DeathScreenFrame(me, delta);   // death screen redesign: after added content's frame (NetworkView.DeathScreen.cs)
         BoltSmokeSceneFrame();   // test aid --bolt-smoke-scene (NetworkView.BoltSmokeScene.cs): after the added content's camera
         Ph("brace, stims, hits");
@@ -769,6 +770,9 @@ public partial class NetworkView : Node3D
 
     /// <summary>Hook for added content: once a frame after the sound (<see cref="UpdateSound"/>), with the own and the other players' shown states.</summary>
     partial void ExtrasFrame(PlayerState me, IReadOnlyList<PlayerState> others, double delta);
+
+    /// <summary>Melee overhaul M0 spike 3 (test aid, <c>Extras/MeleeOverhaul/NetworkView.AuthoredClip.cs</c>): starts <c>--authored-clip</c> on the own character once a <c>--dev-tools</c> server announced its tools.</summary>
+    partial void ExtrasAuthoredClip();
 
     /// <summary>
     /// Hook for added content (stims-1213 T3, Classic Extended's smoke): the enemy under the crosshair cannot be seen from the camera (<paramref name="hidden"/>): no red crosshair, name or
