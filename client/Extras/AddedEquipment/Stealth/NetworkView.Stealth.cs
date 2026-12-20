@@ -17,7 +17,7 @@ namespace SmClient;
 /// <list type="bullet">
 /// <item>Activation (kind 4, every client): a pale blue shimmer (a fresnel sphere growing from 0.8 to 2.2 m over 0.6 s while it fades) and a generated shimmer sound at the release point.</item>
 /// <item>The stealthed player sees a half-opacity model with a soft rim and a cool screen tint. Allies see a faint cyan rim over the body, weapons and pack, and keep his name tag.</item>
-/// <item>Enemies: a remote missing from the snapshot within <see cref="AddedEquipmentRules.StealthSeconds"/> + 1 s of his activation is hidden, not freed (<c>ExtrasKeepAbsent</c>), so his return
+/// <item>Enemies: a remote missing from the snapshot within <see cref="AddedEquipmentTuning.StealthSeconds"/> + 1 s of his activation is hidden, not freed (<c>ExtrasKeepAbsent</c>), so his return
 /// needs no rebuild.</item>
 /// </list>
 /// </summary>
@@ -43,10 +43,10 @@ public partial class NetworkView
 
     float OwnStealthLeft(PlayerState me)
     {
-        if (_config is not { } config || !AddedEquipmentRules.IsStealth(Loadouts.Equipment(config, me)) ||
+        if (_config is not { } config || Loadouts.Equipment(config, me) is not { } item || !AddedEquipmentRules.IsStealth(item) ||
             !_stealthKnown.TryGetValue(me.PlayerId, out uint end)) return 0f;
         float left = (float)((end - _equipmentTimeline.ServerTick) / config.TickRate);
-        return AddedEquipmentTimeline.OwnStealthSeconds(_equipmentTimeline.StealthActive(me.PlayerId, end), left, me);
+        return AddedEquipmentTimeline.OwnStealthSeconds(_equipmentTimeline.StealthActive(me.PlayerId, end), left, me, item.Cooldown, config.AddedEquipmentTuning.StealthSeconds);   // tuning-panel M3e: the item's and the config's times
     }
 
     partial void StealthSection(ExtrasSection section)
