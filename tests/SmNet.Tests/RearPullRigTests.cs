@@ -17,7 +17,15 @@ public class RearPullRigTests(ITestOutputHelper output)
     static readonly Vector3 Wanted = new(0.7f, -3f, 1.9f);
     static readonly Vector3 Rear = new(0f, -3f, 1.6f);   // straight behind the head, at its height
 
-    readonly record struct Box(Vector3 Min, Vector3 Max)
+    interface IShape { float Distance(Vector3 p); }
+
+    /// <summary>A slab: the points within <c>Half</c> of the plane through <c>Point</c> with unit normal <c>Normal</c> (an endless wall at any angle).</summary>
+    readonly record struct Slab(Vector3 Point, Vector3 Normal, float Half) : IShape
+    {
+        public float Distance(Vector3 p) => MathF.Max(0f, MathF.Abs(Vector3.Dot(p - Point, Normal)) - Half);
+    }
+
+    readonly record struct Box(Vector3 Min, Vector3 Max) : IShape
     {
         public float Distance(Vector3 p)
         {
@@ -27,7 +35,7 @@ public class RearPullRigTests(ITestOutputHelper output)
     }
 
     /// <summary>How far a sphere of <paramref name="radius"/> travels from <paramref name="from"/> to <paramref name="to"/> before touching a box (1 mm steps).</summary>
-    static RearPullRig.Cast World(params Box[] boxes) => (from, to, radius) =>
+    static RearPullRig.Cast World(params IShape[] boxes) => (from, to, radius) =>
     {
         float length = Vector3.Distance(from, to);
         if (length < 1e-3f) return length;
@@ -40,10 +48,10 @@ public class RearPullRigTests(ITestOutputHelper output)
         return length;
     };
 
-    static float Clearance(Vector3 p, Box[] boxes) => boxes.Length == 0 ? float.MaxValue : boxes.Min(b => b.Distance(p));
+    static float Clearance(Vector3 p, IShape[] boxes) => boxes.Length == 0 ? float.MaxValue : boxes.Min(b => b.Distance(p));
 
     // ---- the old legs (head up to the pivot's height, out to its side, back to the pivot, back to the camera), as the rig camera chained them ----
-    static Vector3 OldLegs(CameraBoom[] booms, RearPullRig.Cast cast, Vector3 head, Vector3 wanted, Vector3 pivot, bool placed)
+    static Vector3 OldLegs(CameraBoom[] booms, RearPullRig.Cast cast, Vector3 head, Vector3 wanted, Vector3 pivot, bool placed, Vector3[]? ahead = null)
     {
         var points = new[] { head, new Vector3(head.X, head.Y, pivot.Z), new Vector3(pivot.X, head.Y, pivot.Z), pivot, wanted };
         var from = head;
@@ -52,6 +60,8 @@ public class RearPullRigTests(ITestOutputHelper output)
             var to = k < 2 ? from + (points[k + 1] - points[k]) : points[k + 1];   // the short legs move with a pulled-in start, the outer two end at their absolute place
             float length = Vector3.Distance(from, to);
             float soft = length < 1e-3f ? 1f : cast(from, to, Soft) / length;
+            if (k >= 2 && ahead is not null && length >= 1e-3f)   // the old pivot and outer legs' lookahead: the same leg moved by the player's foreseen move
+                foreach (var shift in ahead) soft = MathF.Min(soft, cast(from + shift, to + shift, Soft) / length);
             booms[k].Step(soft, soft, length, Dt, placed, CameraBoom.PullMaxSpeed, hardClamp: false, CameraBoom.PullAccel);
             from += (to - from) * booms[k].Fraction;
         }
@@ -122,7 +132,7 @@ public class RearPullRigTests(ITestOutputHelper output)
         {
             // the player backs up at 4 m/s until the wall is 0.4 m behind the head, then stands
             wallY = MathF.Min(wallY + 4f * Dt, -0.4f);
-            var walls = new[] { new Box(new Vector3(-5f, wallY - 0.5f, 0f), new Vector3(5f, wallY, 5f)) };
+            var walls = new IShape[] { new Box(new Vector3(-5f, wallY - 0.5f, 0f), new Vector3(5f, wallY, 5f)) };
             var cast = World(walls);
             // the head stays at the origin; the wall moves in (the same relative motion), with the lookahead 0.12 and 0.25 s ahead
             Span<Vector3> aheadFrom = [Head + new Vector3(0f, -0.48f, 0f), Head + new Vector3(0f, -1f, 0f)];
@@ -171,5 +181,140 @@ public class RearPullRigTests(ITestOutputHelper output)
         boom.Step(1f, 1f, 3f, Dt, false);
         float f = boom.Step(0.2f, 0.4f, 3f, Dt, true, CameraBoom.RearPullMaxSpeed, hardClamp: true, CameraBoom.RearPullAccel, brake: true);
         Assert.Equal(0.4f, f, 5);
+    }
+    // ---- review-1 (pf-int g2): C1-B1 the lateral line must not collapse against a surface nearer on the camera side; C1-B2 no uncapped one-frame pull-in ----
+
+    /// <summary>A wall 2 m behind the head (its face), turned <paramref name="degrees"/> about the vertical so it is nearer on the camera's (right) side for a positive angle.</summary>
+    static Slab AngledWall(float degrees)
+    {
+        float a = degrees * MathF.PI / 180f;
+        var n = new Vector3(-MathF.Sin(a), MathF.Cos(a), 0f);   // facing the player; y = -2 + x tan(a) on the face
+        return new Slab(new Vector3(0f, -2f, 0f) - n * 0.25f, n, 0.25f);
+    }
+
+    static Vector3 Settle(RearPullRig rig, RearPullRig.Cast cast, int frames = 180)
+    {
+        Vector3 cam = default;
+        for (int i = 0; i < frames; i++) cam = rig.Place(Head, Rear, Wanted, default, default, cast, Soft, Hard, Dt, i > 0, out _);
+        return cam;
+    }
+
+    [Theory]
+    [InlineData(10f)]
+    [InlineData(30f)]
+    [InlineData(-10f)]
+    [InlineData(-30f)]
+    public void An_angled_wall_behind_keeps_the_side_and_height_offset(float degrees)
+    {
+        var wall = AngledWall(degrees);
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        var cam = Settle(rig, World(wall));
+        output.WriteLine($"wall {degrees} degrees: camera {cam.X:F2} right, {cam.Z:F2} up, {Vector3.Distance(cam, Head):F2} m from the head, clearance {wall.Distance(cam):F3} m");
+        Assert.True(cam.X >= 0.6f, $"side offset given up: {cam.X:F2} m (wanted 0.70)");
+        Assert.True(cam.Z >= 1.85f, $"height offset given up: {cam.Z:F2} m (wanted 1.90)");
+        Assert.True(Vector3.Distance(cam, Head) > 1f, "the camera stays out of the head");
+        Assert.True(wall.Distance(cam) >= Hard - 2e-3f, "never inside the wall");
+    }
+
+    [Fact]
+    public void A_corner_behind_keeps_the_camera_off_the_head_and_out_of_both_walls()
+    {
+        // a wall 2 m behind and one on the camera side from 0.5 m back (a corridor's corner): the camera may lose part of its side, never all of it and never its height
+        var walls = new IShape[] { AngledWall(0f), new Box(new Vector3(0.62f, -5f, 0f), new Vector3(1.5f, -0.5f, 5f)) };
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        var cam = Settle(rig, World(walls));
+        output.WriteLine($"corner: camera {cam.X:F2} right, {cam.Y:F2} back, {cam.Z:F2} up, {Vector3.Distance(cam, Head):F2} m from the head, clearance {Clearance(cam, walls):F3} m");
+        Assert.True(Clearance(cam, walls) >= Hard - 2e-3f, "never inside a wall");
+        Assert.True(Vector3.Distance(cam, Head) > 1f, "the camera stays out of the head");
+        Assert.True(cam.Z >= 1.7f, $"most of the height offset given up: {cam.Z:F2} m (head 1.60, wanted 1.90)");
+    }
+
+    [Fact]
+    public void A_ledge_above_and_behind_keeps_the_height_offset()
+    {
+        // an overhang behind from 1.8 m up, its face 1.2 m behind the head: nearer at the camera's height than at the head's
+        var ledge = new Box(new Vector3(-5f, -4f, 1.8f), new Vector3(5f, -1.2f, 4f));
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        var cam = Settle(rig, World(ledge));
+        output.WriteLine($"ledge: camera {cam.X:F2} right, {cam.Y:F2} back, {cam.Z:F2} up, clearance {ledge.Distance(cam):F3} m");
+        Assert.True(cam.Z >= 1.85f && cam.X >= 0.6f, $"offset given up: {cam.X:F2} right, {cam.Z:F2} up");
+        Assert.True(ledge.Distance(cam) >= Hard - 2e-3f, "never inside the ledge");
+    }
+
+    [Fact]
+    public void An_edge_that_clips_the_rear_line_at_once_moves_the_camera_at_most_the_guard_cap_a_frame()
+    {
+        // a box corner slides in from the left 0.6 m behind the head, 6 cm a frame, across the rear line and up to 0.11 m short of the shoulder's line: the hard cast is met before the
+        // braked pull can arrive. A near-plane sphere still passes, so the camera is behind no surface and the guard cut is capped.
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        Vector3 last = default; float worst = 0f, least = float.MaxValue;
+        for (int i = 0; i < 150; i++)
+        {
+            float xMax = MathF.Min(-0.6f + 0.06f * i, 0.59f);   // across both routes (the rear line at x 0, the shoulder at x 0.7); it stops 0.11 m short of the shoulder's line
+            var box = new Box(new Vector3(-2f, -1.4f, 0f), new Vector3(xMax, -0.6f, 3f));
+            var cam = rig.Place(Head, Rear, Wanted, default, default, World(box), Soft, Hard, Dt, i > 0, out _);
+            if (i > 0) worst = MathF.Max(worst, Vector3.Distance(cam, last));
+            least = MathF.Min(least, box.Distance(cam));
+            last = cam;
+        }
+        output.WriteLine($"edge: largest step {worst:F3} m a frame at 60 fps (cap {RearPullRig.GuardCutMaxSpeed * Dt:F3}), least clearance {least:F3} m");
+        Assert.True(worst <= RearPullRig.GuardCutMaxSpeed * Dt + 1e-3f, $"a one-frame pull-in of {worst:F2} m");
+        Assert.True(least > 0f, "never inside the box");
+    }
+
+    [Fact]
+    public void A_wall_truly_between_head_and_camera_still_moves_the_camera_in_front_of_it()
+    {
+        // a wall appears 1 m behind the head in one frame (a respawn into a corner, a teleport): the camera is never left behind it
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        Settle(rig, World(), 30);
+        var wall = AngledWall(0f) with { Point = new Vector3(0f, -1.25f, 0f) };
+        var cam = rig.Place(Head, Rear, Wanted, default, default, World(wall), Soft, Hard, Dt, true, out _);
+        Assert.True(cam.Y > -1f, $"camera left behind the wall at {cam.Y:F2}");
+    }
+
+    [Fact]
+    public void Rear_pull_is_gentler_than_the_old_legs_on_the_same_wall()
+    {
+        // the same scenario both ways: backing into a square wall at 4 m/s and walking away again, both with their lookahead (the player's move 0.12 s and 0.25 s ahead, stopped 0.1 m short of the wall).
+        // Smoother = a smaller frame-to-frame change of the camera's step (its acceleration).
+        float Run(Func<Vector3[], RearPullRig.Cast, bool, Vector3> place)
+        {
+            float wallY = -4.5f, lastStep = float.NaN, worstChange = 0f; Vector3 last = default;
+            for (int i = 0; i < 300; i++)
+            {
+                // backs in at 4 m/s, stands, turns at frame 140, while the camera is still pulling in, and walks away at 4 m/s (a dead stop of the pull would show here)
+                bool moving = i < 140 && wallY + 4f * Dt < -0.6f;
+                wallY = i >= 140 ? wallY - 4f * Dt : MathF.Min(wallY + 4f * Dt, -0.6f);
+                var cast = World(new Box(new Vector3(-5f, wallY - 0.5f, 0f), new Vector3(5f, wallY, 5f)));
+                var shifts = new Vector3[2];
+                for (int k = 0; k < 2; k++)
+                {
+                    var step = new Vector3(0f, moving ? -4f * (k == 0 ? 0.12f : 0.25f) : 0f, 0f);
+                    float l = step.Length();
+                    shifts[k] = l > 0.05f ? step * (MathF.Max(0f, cast(Head, Head + step, Soft) - 0.1f) / l) : Vector3.Zero;
+                }
+                var cam = place(shifts, cast, i > 0);
+                if (i > 0)
+                {
+                    float step = Vector3.Distance(cam, last);
+                    if (!float.IsNaN(lastStep)) worstChange = MathF.Max(worstChange, MathF.Abs(step - lastStep));
+                    lastStep = step;
+                }
+                last = cam;
+            }
+            return worstChange;
+        }
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        var old = new[] { new CameraBoom(), new CameraBoom(), new CameraBoom(), new CameraBoom() };
+        var pivot = new Vector3(0.7f, -0.5f, 1.9f);
+        float now = Run((shifts, cast, placed) =>
+        {
+            var from = shifts.Select(sh => Head + sh).ToArray(); var to = shifts.Select(sh => Rear + sh).ToArray();
+            return rig.Place(Head, Rear, Wanted, from, to, cast, Soft, Hard, Dt, placed, out _);
+        });
+        float before = Run((shifts, cast, placed) => OldLegs(old, cast, Head, Wanted, pivot, placed, shifts));
+        output.WriteLine($"square wall at 4 m/s: largest change of the step between frames old {before * 100f:F2} cm, new {now * 100f:F2} cm");
+        Assert.True(now <= 0.6f * before, "the rear pull is not clearly gentler than the old legs (at most 60 % of their largest change between frames)");
     }
 }

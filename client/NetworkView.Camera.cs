@@ -633,7 +633,8 @@ public partial class NetworkView
     /// <summary>
     /// playtest-fixes-1221 (owner 2026-12-21: "remove the zoom for objects from the front or side. also when the camera does pull in for rear obstruction, make the pull in smoother"):
     /// the rig camera's place from <see cref="RearPullRig"/>: a rear line from the head straight back to the point behind the drawn head at the camera's distance (head height), then the
-    /// camera's side and height offset from there. Its booms are the pivot leg's (<c>_rigFractionA</c>, the rear line) and the outer leg's (<c>_rigFraction</c>, the lateral line), so every
+    /// camera's side and height offset from there, or (pf-int g2) out to that offset first and back from there when that keeps more of the offset (a wall not square to the view, an
+    /// overhang, a corner); the hard guard's move is capped while the camera is behind no surface (<see cref="RearPullRig"/>). Its booms are the pivot leg's (<c>_rigFractionA</c>, the rear line) and the outer leg's (<c>_rigFraction</c>, the lateral line), so every
     /// reset of the rig (respawn, death, execution) resets them too; the height and side legs and the wall guard rest at their wanted place. The rear line's soft target also takes the
     /// same line for the player 0.12 s and 0.25 s ahead (its velocity, stopped 0.1 m short of where a soft sphere meets geometry; the view turned by its turn rate): a wall the player backs toward starts the pull early;
     /// a crate the player walks into crosses no rear line. Returns the camera (Godot space); <paramref name="rearAt"/> is where it sits on the rear line (the body push's "away from").
