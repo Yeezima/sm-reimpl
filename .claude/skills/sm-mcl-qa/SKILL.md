@@ -41,8 +41,6 @@ Blocking: <one line> | none
 ```
 No summary, diff, test log or reasoning in the message: the lead reads the handoff file, not the message.
 
-Search and read files with the Grep and Read tools rather than `git grep`; the guarded roles have no `git grep` at all.
-
 ## You never
 Edit product or test code (report defects instead), call a fixture or offline result a live pass, or reclaim a slot before the old
 process is confirmed stopped and its evidence saved.

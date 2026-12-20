@@ -26,7 +26,8 @@ metadata:
 4. Results: workers hand back at most 5 lines (outcome, candidate SHA, handoff path, decisions needed, blocking); the reviewer
    replies verdict, SHA, review path and blocker count. Read the handoff file, not the message. A refused `complete` (exit 6) is a stale result: keep it, do not use it.
 5. Lost runner, block or rollback: `operations/sop/recovery.md`. Exit 4 means reconcile before anything else.
-6. Records: give status files, the UPDATE lines you dictate for `state/lead.md`, decision drafts under `state/drafts/` and
-   `state_trim.py table` to a `swarm-clerk` agent (role: `operations/clerk.md`). You review and commit its files (signed); the clerk
-   never signs, merges, ships, approves or starts agents, and its drafts are not decisions until you sign them.
+6. Records: give status files, the UPDATE lines you dictate for `state/lead.md` and decision drafts under `state/drafts/` to a
+   `swarm-clerk` agent (role: `operations/clerk.md`). The clerk writes data files only and has no shell: you run
+   `python -I operations/state_trim.py table` yourself, review its files and commit them (signed); the clerk never signs, merges,
+   ships, approves or starts agents, and its drafts are not decisions until you sign them.
 7. Merge and ship are never dispatched: `sm-integrate` and `sm-release-evidence`, each with the owner's card for the exact SHA.
