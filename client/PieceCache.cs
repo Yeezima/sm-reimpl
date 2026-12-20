@@ -46,7 +46,7 @@ public sealed class PieceAsset
 /// (<see cref="Prefetch"/>, or on demand), the Godot meshes, skins and textures are built on the main thread, once per package, and kept. Not thread-safe
 /// beyond that split: call everything but the background reads from the main thread.
 /// </summary>
-public sealed class PieceCache
+public sealed partial class PieceCache
 {
     readonly string _gameDir;
     readonly RigAssets _rig;
@@ -138,6 +138,7 @@ public sealed class PieceCache
             var piece = CharacterModel.LoadPiece(_rig.BoneNames, path, notes, CharacterModel.ChaosTexturePackages, objectTreePlacement: true, _bonePositions,
                 buildPaintMasks: masks);   // armour-pieces-1125
             bool takes = SmContent.Customization.BakedArmourPaint.PieceTakesDecal(piece);
+            ExtrasPieceRead(path, piece, notes);   // EXTRAS-HOOK: melee overhaul M3: the piece's simulated cloth blocks decoded on this worker (Extras/MeleeOverhaul/Cloth)
             // Round 3 (gate finding): a read started before RequireBuiltMasks must not leave its (mask-less) answer behind.
             if (_builtMasks.ContainsKey(package) == masks) _takesDecal[package] = takes;
             return new Loaded(piece, notes, watch.Elapsed.TotalMilliseconds, true, takes);
@@ -244,6 +245,7 @@ public sealed class PieceCache
             if (n == 0 || surface.Range.IndexCount < 3) continue;
             var bones = new int[4 * n];
             var weights = new float[4 * n];
+            int rigidBind = -1;   // melee overhaul M3: the bind a model-space (cloth) rigid block's vertices all use
             if (block.Skin is { } s)
             {
                 int bindBase = skin.GetBindCount();
@@ -265,6 +267,7 @@ public sealed class PieceCache
                 int bind = skin.GetBindCount();
                 skin.AddNamedBind(placed.Bone, MarineAssets.ToGodot(inverse));
                 for (int v = 0; v < n; v++) { bones[4 * v] = bind; weights[4 * v] = 1f; }
+                if (placed.ModelSpace) rigidBind = bind;
                 block = block with
                 {
                     Positions = block.Positions.Select(p => Num.Vector3.Transform(p, toModel)).ToArray(),
@@ -318,6 +321,7 @@ public sealed class PieceCache
             int index = mesh.GetSurfaceCount() - 1;
             mesh.SurfaceSetMaterial(index, plain);
             mesh.SurfaceSetName(index, surface.Material?.Name ?? "");   // EXTRAS-HOOK: executions X6: the install's material name, so the overshield shell can tell armour from cloth, leather and ornaments (OvershieldCoverage)
+            if (rigidBind >= 0) ExtrasPieceSurface(piece, surface.BlockIndex, index, rigidBind, block.Positions, arrays);   // EXTRAS-HOOK: melee overhaul M3: a cloth block's surface (model space, its one bind) for the cloth whip
             surfaces.Add(new PieceSurface
             {
                 // armour-pieces-1125 repair (finding 1): a surface with a built mask never takes the chapter decal (BakedArmourPaint.SurfaceTakesDecal).
@@ -327,8 +331,17 @@ public sealed class PieceCache
             });
         }
         piece.Model.ReleaseTextures();   // uploaded: the raw DDS bytes are not needed again
-        return surfaces.Count == 0 ? null : new PieceAsset { Package = package, Mesh = mesh, Skin = skin, Surfaces = surfaces };
+        var asset = surfaces.Count == 0 ? null : new PieceAsset { Package = package, Mesh = mesh, Skin = skin, Surfaces = surfaces };
+        ExtrasPieceBuilt(piece, asset);   // EXTRAS-HOOK: melee overhaul M3: the cloth whip's own mesh and skins for the cloth surfaces (nothing changes in this asset)
+        return asset;
     }
+
+    /// <summary>Melee overhaul M3 (added content): on the read's worker thread, after the piece is read (the cloth whip decodes the piece's type-2 cloth blocks).</summary>
+    partial void ExtrasPieceRead(string path, CharacterPiece piece, List<string> notes);
+    /// <summary>Melee overhaul M3: each surface of a model-space rigid block (the armour's cloth), with its model-space positions, its one bind and its mesh arrays.</summary>
+    partial void ExtrasPieceSurface(CharacterPiece piece, int block, int surfaceIndex, int bind, Num.Vector3[] modelPositions, Godot.Collections.Array arrays);
+    /// <summary>Melee overhaul M3: the built asset (null when nothing was drawn), after every surface.</summary>
+    partial void ExtrasPieceBuilt(CharacterPiece piece, PieceAsset? asset);
 
     /// <summary>
     /// Forgets every built piece, every piece read that was never built (its raw bytes) and every texture (<see cref="Materials"/> is replaced): the Godot resources
