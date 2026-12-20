@@ -84,6 +84,15 @@ public class ShotAudioRulesTests
     }
 
     [Fact]
+    public void An_allys_crack_falls_off_with_his_distance()
+    {
+        Assert.Equal(0f, ShotAudioRules.CrackGainDb(ownVictim: true, float.PositiveInfinity));
+        Assert.Equal(0f, ShotAudioRules.CrackGainDb(false, 0f));
+        Assert.Equal(ShotAudioRules.CrackAllyEdgeDb / 2f, ShotAudioRules.CrackGainDb(false, ShotAudioRules.CrackAllyRadius / 2f), 3);
+        Assert.Equal(ShotAudioRules.CrackAllyEdgeDb, ShotAudioRules.CrackGainDb(false, ShotAudioRules.CrackAllyRadius), 3);
+    }
+
+    [Fact]
     public void A_cooldown_holds_back_per_key_only()
     {
         var c = new ShotAudioRules.Cooldown(0.1);

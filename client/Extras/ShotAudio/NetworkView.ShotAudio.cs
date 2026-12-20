@@ -70,7 +70,7 @@ public partial class NetworkView
         // Only the break's one-shot layer: the event's own-player warning loop is a switched action, and these emitters are not the own player's.
         main.Switches.Set(AudioCatalog.ActionFilterGroup, AudioCatalog.UnswitchedOnly);
         layer.Switches.Set(AudioCatalog.ActionFilterGroup, AudioCatalog.UnswitchedOnly);
-        var mix = SoundMixPass.Hit(SoundSystem.MixClassic);
+        var mix = SoundMixPass.Hit(SoundSystem.MixClassic).Plus(new VoiceOffset(ShotAudioRules.CrackGainDb(ownVictim, distance)));   // an ally's crack falls off with his distance (the break plays flat)
         var play = _sound!.Post(ShotAudioRules.CrackEvent, main, offset: ShotAudioRules.CrackShape.Plus(mix));
         _sound.Post(ShotAudioRules.CrackEvent, layer, offset: ShotAudioRules.CrackLayer.Plus(mix));
         _cracks++;
