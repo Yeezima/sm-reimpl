@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5447 spec table rows: **4156 tagged**, 834 not tagged (read from data with high confidence), 457 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1024 rows of the changes document.
+Scanned 5448 spec table rows: **4157 tagged**, 834 not tagged (read from data with high confidence), 457 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1024 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 678 | 601 | 506 | 179 | 12 |
+| Movement (critical) | 679 | 602 | 506 | 179 | 12 |
 | Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 5447 spec table rows: **4156 tagged**, 834 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4156** | 3818 | 2725 | 1221 | 37 |
+| **All areas** | **4157** | 3819 | 2725 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2870 |
+| kind: ours | 2871 |
 | confidence: medium | 1386 |
 | confidence: low | 1219 |
 | notes: ours | 520 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (678)
+### Movement (gameplay-critical) (679)
 
 *Spec section: Extracted parameters*
 
@@ -685,6 +685,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-ADBAEF13` | Far haze, open maps | opacity `haze.max` 0.82 x smoothstep(`haze.d0` 10 m, `haze.d1` 75 m, metres outside the playable footprint) x smoothstep(`haze.near0` 30 m, `haze.near1` 70 m, distance from the camera); nothing inside the footprint is hazed; the height term (`haze.hmargin` 28… (m, opacity) | kind: ours; notes: provisional | ours (D3; owner "Somewhat: silhouettes stay") | Far haze, open maps: compare with SM1 by feel or video. Ours: opacity haze.max 0.82 x smoothstep(haze.d0 10 m, haze.d1 75 m, metres… | ☐ |
 | `R-E1C10633` | Far haze, enclosed maps (boundary light) | the outer shell (outer boundary walls and anything above or beyond them) takes `haze.shellmax` 0.38 x smoothstep(`haze.s0` 20 m, `haze.s1` 110 m, camera distance). Filtered exterior share blends in from 0.25 to 0.50 with a 4 m vertical fade above the nearest… (m, opacity) | notes: provisional | owner 2026-12-13 "Boundary light" (spike 0594eb01 d3-light) / implementation (2026-12-15 edge transitions) | Far haze, enclosed maps (boundary light): compare with SM1 by feel or video. Ours: the outer shell (outer boundary walls and anything above or beyond… | ☐ |
 | `R-DF1E89A6` | Far haze, sky | only once the footprint is up (a1c: none while it builds, when it fails or with no seeds); sky pixels `haze.sky` 0.5 of `haze.max`, or the horizon band `haze.horizon` 0.35 (fading out 0.35 up the view direction) when more (opacity) | kind: ours; notes: provisional | owner (boundary light) / ours | Far haze, sky: compare with SM1 by feel or video. Ours: only once the footprint is up (a1c: none while it builds, when it… | ☐ |
+| `R-E875EFBB` | Far haze off on Prison Yard (playtest-fixes-1221 H1) | the Mapmaker map Prison Yard (`cm_prison_yard`, the map the VM server plays; its `.smmap` file has no haze setting) joins `HazeFreeMaps` with the same exact-name rule and the same effect as the row above (DISTANCE HAZE resolves off at map load; nothing else… (on/off) | kind: ours | owner 2026-12-21 with a screenshot of the hazed boundary wall: "remove the haze on the wall on the prison yard map in use by the vultr server"… | Far haze off on Prison Yard (playtest-fixes-1221 H1): compare with SM1 by feel or video. Ours: the Mapmaker map Prison Yard (cm_prison_yard, the map the VM server… | ☐ |
 | `R-77140EE1` | Far haze colour | the environment's own fog colour (the map's data) x `haze.lift` 1.0, plus the sun's colour x (view toward the sun)^8 x `haze.sun` 0.4 (colour) | kind: ours; notes: provisional | plan question A3 (the map's own fog colour) | Far haze colour: compare with SM1 by feel or video. Ours: the environment's own fog colour (the map's data) x haze.lift 1.0… | ☐ |
 | `R-09811F59` | Haze over cut-outs | under MSAA the character and weapon alpha-to-coverage surfaces draw after haze. Their covered samples replace haze and holes retain the backdrop. Map cut-outs draw before haze, which depth-tests against live depth at up to `haze.cutnear` 12 m, or farther on a… (m) | kind: ours; notes: provisional | a1c review B2 (brief: no hazed player pixel); values ours | Haze over cut-outs: compare with SM1 by measuring on a flat spot of the same map. Ours: under MSAA the character and weapon alpha-to-coverage surfaces draw… | ☐ |
 | `R-33663B51` | Haze never on players | a pixel within `haze.player` 1.3 m of a player's capsule (feet to 3 m up; up to 16 players, the own included) gets no haze, even in front of a hazed wall; vista cards draw at -3, water and haze at -2, raised character cut-outs at -1, and smoke, effects and… (m) | kind: ours; notes: provisional | owner 2026-12-13 "Yes, never hazed"; radius ours | Haze never on players: compare with SM1 by measuring on a flat spot of the same map. Ours: a pixel within haze.player 1.3 m of a player's capsule (feet to 3 m… | ☐ |
