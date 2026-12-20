@@ -63,6 +63,7 @@ public static class LeanBot
     {
         "warfront-hooks-test", "weather-shelter-test", "hit-dir-demo", "log-hit-dir", "old-classic-hit-dir", "log-hit-dir-paths", "capture-fill", "observe-stage-front", "stab-recovery-test", "warfront-results-demo", "warfront-selftest", "warfront-station-test", "warfront-ui-demo", "anim-probe", "log-fov", "fov-demo", "old-melee-fov", "tracer-probe", "fire-test", "log-power-glow", "old-kraken-tracer", "tfw-bay-capture", "log-melta-follow", "hip-probe", "yaw-probe", "pan-rate", "transition-probe", "transition-sweep", "camera-probe", "camera-selftest", "camera-back", "motion-probe",
         "log-loading-tips", "frame-profile", "frame-stats", "perf-tour", "look-churn", "look-log", "look-closeup", "picker-demo", "picker-on-death", "picker-deploy", "bot-change-loadout",
+        "hud-capture-demo", "log-capture-bar",   // capture-feedback-1220: the capture bar's screenshot aid and its log are written by the HUD's draw, so they need the HUD
         "no-extra-transitions", "brace-turn-test", "no-brace-turn", "brace-turn-cam", "no-sprint-stop", "no-sprint-start", "no-turns", "log-sprint-edges", "feel-shots-dense",   // install transitions: the restore switches change what is drawn, so a lean bot would not show them
         "bot-gait", "gait-sweep", "action-sweep", "bot-turn-sweep", "turn-sweep-fire", "latency-probe", "bullet-probe", "show-shot-rays", "camera-hide-log",
         "connect-input-test",   // classic-ui-m4: a mouse motion and a click after a join from the online menu, logging the capture decision (presentation only)
@@ -147,6 +148,7 @@ public static class LeanBot
     /// measures the lean bot itself.</remarks>
     public static readonly IReadOnlySet<string> LeanSafeAids = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase) { "tfw-no-capture-hud", "musou-old-capture-ui", "tfw-bot", "bot-trace", "test-window", "perf-probe", FrameProfileFlag,
         "no-capture-stingers",   // survey extras: only silences the Seize Ground capture stingers (a lean bot plays no sound)
+        "no-capture-tick", "no-capture-bar",   // capture-feedback-1220 rollback switches: only silence the capture tick or remove the HUD's capture bar (a lean bot plays no sound and draws no HUD)
         "old-bot-throws",   // bot-grenade-safety (owner 2026-11-11): the Classic PvP bots' old throws and no holds (it steers the bot, it draws nothing)
         // player feel item 2 test aids (2026-11-30): the trace (also of a remote marine) and the sweep only steer or log, so on their own they keep a bot lean. Every item 2 gate run also gave
         // --bot-gait, a presentation aid, so those runs loaded everything (review I3, 2026-12-01: an earlier note here called them lean bots).
