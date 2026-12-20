@@ -39,7 +39,9 @@ Blockers: <count>
 
 ## Your guard
 As `swarm-reviewer` your guard refuses `dispatch.py` and hashing commands. Skip steps 3-4 of "Find your packet" and the final
-`handoff-check`/`complete`: say in the review which you skipped; the lead runs them from your review file.
+`handoff-check`/`complete`: say in the review which you skipped; the lead runs them from your review file. Git runs only as
+`git --no-pager <status|diff|log|show|rev-parse|cat-file|ls-files|merge-base|...>` with one short option per word; there is no
+`git grep` or `blame`: search with the Grep tool, read files with Read, and a file at the candidate with `git --no-pager show <sha>:<path>`.
 
 ## You never
 Edit code, author or suggest-by-patch the fix you would approve, run heavy jobs (ask the lead for a targeted Sonnet check), or approve

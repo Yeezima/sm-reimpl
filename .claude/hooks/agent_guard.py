@@ -15,10 +15,13 @@ Modes (first argument):
   readonly  base, and Bash runs only one plain command at a time: letters, digits, spaces and - _ . / : = , @ % + ^ ~
             only (no quotes, $, braces, globs, backslashes or shell operators, review-2 B1), git and python by their
             bare names resolving outside the writable roots, git only in a real checkout whose git directory lies under
-            no writable root (review-2 R2), every option matched exactly against an allow-list: read-only
-            git (listing forms of branch and tag, with an allow-list of their options; no --no-index, no grep
-            --untracked, no diff of paths outside the tree; fetch of a named remote without refspec destinations;
-            check-ignore; ls-remote of a named remote or a github.com repository), or the guard's own self-test from an sm-reimpl tree
+            no writable root (review-2 R2; -C folders in /c/... and /tmp/... form translated as Git Bash does, other
+            mounts refused, review-3 R3), --no-pager (or -P) on every git command, one short option per word and every
+            option matched exactly against an allow-list (review-3 B2): git status, diff (no paths outside the tree),
+            log, show, rev-parse, cat-file, ls-files, merge-base, worktree list, the listing forms of branch, fetch of
+            a named remote without refspec destinations, ls-remote of a named remote or a github.com repository and
+            remote -v; no git grep, blame, tag, stash or other file-reading subcommand (search with the Grep and Read
+            tools); or the guard's own self-test from an sm-reimpl tree
             (python -I <tree>/.claude/hooks/agent_guard.py --self-test, the tree's own script under no writable root). Write/Edit never land in any git work tree, a .git path or
             the user's Claude settings folder: the reviewer and the architect write only to their notes folder, which
             must lie under an allowed root (a folder with a side-session-notes segment, %LOCALAPPDATA%/sm-reimpl/tmp,
@@ -83,9 +86,9 @@ def _listing_ok(args, long_flags, short_letters, list_flags, value_flags, numeri
             body = a[1:]
             if numeric_short and re.fullmatch("[" + numeric_short + r"]\d*", body):
                 listing = True
-            elif not all(c in short_letters for c in body):
-                return False
-            elif any(c in "l" for c in body):
+            elif len(body) != 1 or body not in short_letters:
+                return False   # one short option per word (review-3 B2)
+            elif body == "l":
                 listing = True
         else:
             positional.append(a)
@@ -97,18 +100,11 @@ BRANCH_LONG = {"--all", "--remotes", "--verbose", "--list", "--contains", "--no-
                "--points-at", "--show-current", "--format", "--sort", "--color", "--no-color", "--column",
                "--no-column", "--abbrev", "--no-abbrev", "--ignore-case", "--omit-empty"}
 BRANCH_LIST = {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
-TAG_LONG = {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--format", "--sort",
-            "--color", "--no-color", "--column", "--no-column", "--ignore-case", "--omit-empty"}
-TAG_LIST = {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
 VALUE_FLAGS = {"--format", "--sort", "--contains", "--no-contains", "--points-at"}
 
 
 def _branch_ok(args):
-    return _listing_ok(args, BRANCH_LONG, "arvli", BRANCH_LIST, VALUE_FLAGS)
-
-
-def _tag_ok(args):
-    return _listing_ok(args, TAG_LONG, "li", TAG_LIST, VALUE_FLAGS, numeric_short="n")
+    return _listing_ok(args, BRANCH_LONG, "arvl", BRANCH_LIST, VALUE_FLAGS)
 
 
 REMOTE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
@@ -164,21 +160,19 @@ def _diff_ok(args):
     return not any(_leaves_tree(a) for a in positional)
 
 
+# Review-3 B2, surface reduction: only the subcommands roles need for review. Nothing here searches files (git grep:
+# use the Grep and Read tools), reads a pattern or command file, or may start a pager (--no-pager is required).
 READONLY_GIT = {
-    "status": None, "diff": _diff_ok, "log": None, "show": None, "rev-parse": None, "rev-list": None,
-    "ls-files": None, "ls-tree": None, "grep": None, "blame": None, "merge-base": None, "cat-file": None,
-    "describe": None, "shortlog": None, "name-rev": None, "range-diff": None, "show-ref": None, "for-each-ref": None,
-    "diff-tree": None, "show-branch": None, "whatchanged": None, "cherry": None, "check-ignore": None,
+    "status": None, "diff": _diff_ok, "log": None, "show": None, "rev-parse": None, "cat-file": None,
+    "ls-files": None, "merge-base": None,
     "ls-remote": None,   # replaced below by _ls_remote_ok
     "fetch": _fetch_ok,
     "branch": _branch_ok,
-    "tag": _tag_ok,
     "worktree": lambda a: a[:1] == ["list"],
-    "stash": lambda a: a[:1] in (["list"], ["show"]),
     "remote": lambda a: all(x in ("-v", "--verbose") for x in a),
 }
 READONLY_GIT["ls-remote"] = _ls_remote_ok
-OWN_OPTION_CHECK = {"fetch", "branch", "tag", "ls-remote", "remote"}   # these match their options exactly already
+OWN_OPTION_CHECK = {"fetch", "branch", "ls-remote", "remote"}   # these match their options exactly already
 
 
 # Review-2 B1: an allow-list of characters, not a list of shell features. Bash expands quotes ($'...'), parameters
@@ -217,25 +211,18 @@ GIT_LONG_OK = frozenset("""
 --no-renames --diff-filter --left-right --cherry-pick --cherry-mark --boundary --topo-order --date-order --count --parents
 --children --minimal --histogram --patience --full-index --src-prefix --dst-prefix --no-prefix --check --no-ext-diff
 --no-textconv --merge-base --full-diff --simplify-by-decoration --ancestry-path --source --max-parents --min-parents
---no-walk --root --raw --compact-summary --exit-code --quiet --text --function-context --diff-merges --no-commit-id
+--no-walk --root --raw --compact-summary --exit-code --quiet --text --function-context --diff-merges
 --short --long --porcelain --branch --show-stash --untracked-files --ignore-submodules --verbose
 --show-toplevel --abbrev-ref --verify --git-common-dir --absolute-git-dir --is-inside-work-tree --symbolic-full-name
 --show-prefix --symbolic
---line-number --ignore-case --word-regexp --extended-regexp --fixed-strings --perl-regexp --basic-regexp
---files-with-matches --files-without-match --heading --break --show-function --column --only-matching --invert-match
---and --or --not --full-name --max-depth
---line-porcelain --incremental --show-email --show-name --show-number
---deleted --modified --others --stage --exclude-standard --error-unmatch --deduplicate --full-tree --object-only
---numbered --email --heads --hash --dereference --exists --is-ancestor --fork-point --octopus --independent
---creation-factor --no-dual-color --current --more --sha1-name --list --sort --contains --no-contains --merged
---no-merged --points-at --exact-match --always --name-rev --non-matching
+--deleted --modified --others --stage --exclude-standard --error-unmatch --deduplicate --full-name
+--is-ancestor --fork-point --octopus --independent
 """.split())
-SUB_LONG_OK = {"check-ignore": frozenset({"--no-index"})}   # check-ignore --no-index only ignores the index
-# Short options: these letters (and digits) may be clustered; one of GIT_SHORT_VALUE takes the rest of its word as
-# its value (-Sfoo, -L10,20). Left out on purpose: O (grep: open files in a pager), f (grep: patterns from any
-# file), X (exclude-from any file), c at top level (config).
-GIT_SHORT_OK = frozenset("abcdhilmnopqrstuvwzABCEFHIMPRUW0123456789%")
-GIT_SHORT_VALUE = frozenset("SGLe")
+SUB_LONG_OK = {}
+# Short options: each its own word, from this list (review-3 B2: no bundled word such as -GOx), or a count (-20).
+# A --format/--pretty with %G placeholders runs the configured gpg program, as the refused --show-signature would; no
+# program of the role's choosing is involved (review-3 N6).
+GIT_SHORT_WORDS = frozenset("-" + c for c in "psrtqvzauwbMCBRnSGemdoc")
 
 
 def _options_ok(sub, args):
@@ -249,12 +236,23 @@ def _options_ok(sub, args):
             if name not in GIT_LONG_OK and name not in extra:
                 return False
         elif a.startswith("-") and len(a) > 1:
-            for k, c in enumerate(a[1:]):
-                if c in GIT_SHORT_VALUE:
-                    break
-                if c not in GIT_SHORT_OK:
-                    return False
+            if a not in GIT_SHORT_WORDS and not re.fullmatch(r"-\d+", a):
+                return False
     return True
+
+
+def native_path(word, base):
+    """The folder a path word names for git under Git Bash, or None when it cannot be told (review-3 R3): on Windows
+    /c/... is drive C: and /tmp/... the temp folder; any other leading-slash form is refused."""
+    if os.name == "nt" and word.startswith("/"):
+        m = re.fullmatch(r"/([A-Za-z])(?:/(.*))?", word)
+        if m:
+            return os.path.join(m.group(1).upper() + ":\\", m.group(2) or "")
+        if word == "/tmp" or word.startswith("/tmp/"):
+            import tempfile
+            return os.path.join(tempfile.gettempdir(), word[len("/tmp/"):]) if word != "/tmp" else tempfile.gettempdir()
+        return None
+    return word if os.path.isabs(word) else os.path.join(base or os.getcwd(), word)
 
 
 def _exe_reason(exe, write_roots=None):
@@ -310,7 +308,10 @@ def _is_guard_self_test(words, cwd, write_roots=None):
     (review-1, same class as F1)."""
     if len(words) != 4 or words[1] != "-I" or words[3] != "--self-test":
         return False
-    path = os.path.realpath(words[2] if os.path.isabs(words[2]) else os.path.join(cwd or os.getcwd(), words[2]))
+    native = native_path(words[2], cwd)
+    if native is None:
+        return False
+    path = os.path.realpath(native)
     root = work_tree_root(path)
     if root is None or not os.path.isfile(path) or not os.path.isfile(os.path.join(root, "SmReimpl.slnx")):
         return False
@@ -344,17 +345,25 @@ def readonly_command_reason(command, cwd=None, write_roots=None):
     if reason:
         return reason
     target = cwd or os.getcwd()
+    no_pager = False
     i = 1
     while i < len(words) and words[i].startswith("-"):
         if words[i] == "-C" and i + 1 < len(words):
-            target = words[i + 1] if os.path.isabs(words[i + 1]) else os.path.join(target, words[i + 1])
+            target = native_path(words[i + 1], target)
+            if target is None:
+                return "git -C " + words[i + 1] + ": write the folder as C:/... or /c/... (other mounts are refused)"
             i += 2
-        elif words[i] in ("--no-pager", "-P", "--no-optional-locks"):
+        elif words[i] in ("--no-pager", "-P"):
+            no_pager = True
+            i += 1
+        elif words[i] == "--no-optional-locks":
             i += 1
         else:
             return "git option " + words[i] + " is not allowed here (only -C <dir> and --no-pager)"
     if i >= len(words):
         return "no git subcommand"
+    if not no_pager:
+        return "git runs here only with --no-pager (git --no-pager <subcommand> ...): no pager may start"
     reason = _git_target_reason(target, write_roots)
     if reason:
         return reason
@@ -482,7 +491,10 @@ def _is_state_trim_table(words, cwd, write_roots=None):
         return False
     if len(words) == 5 and words[4] not in TRIM_FLAGS:
         return False
-    path = os.path.realpath(words[2] if os.path.isabs(words[2]) else os.path.join(cwd or os.getcwd(), words[2]))
+    native = native_path(words[2], cwd)
+    if native is None:
+        return False
+    path = os.path.realpath(native)
     root = work_tree_root(path)
     if root is None or not os.path.isfile(path) or os.path.isfile(os.path.join(root, "SmReimpl.slnx")):
         return False
@@ -625,22 +637,59 @@ def self_test():
             expect(False, mode, "Edit", {"file_path": os.path.join(tmp, "steamapps", "common", "x", "a.ini")})
         expect(True, "base", "Read", {"file_path": os.path.join(tmp, "steamapps", "common", "x", "a.ini")})
         expect(False, "readonly", "PowerShell", {"command": "git status"})
-        for ok in ("git status", "git -C ../x log --oneline -20", "git diff a36134e99..HEAD -- src",
-                   "git diff origin/main...HEAD --stat", "git show HEAD:docs/commands.md", "git grep -n Foo -- src",
-                   "git grep -E a.b -- src", "git grep -n -i -e token -- docs", "git branch -a",
-                   "git branch -vv", "git branch -av", "git branch --contains HEAD", "git branch --list claude/x-1220",
-                   "git branch --sort=-committerdate", "git branch -r --merged origin/main",
-                   "git worktree list", "git worktree list --porcelain", "git --no-pager log -1 --format=%H%x20%s",
-                   "git merge-base origin/main HEAD", "git log --oneline -20 -- .claude/hooks", "git log -n5 --stat",
-                   "git diff --name-only HEAD~3 HEAD", "git show --stat HEAD^", "git blame -L 10,20 -- README.md",
-                   "git ls-files -- docs", "git ls-tree -r --name-only HEAD", "git rev-parse --show-toplevel",
-                   "git status --short", "git log --since=2026-12-01 --author=x --grep=fix", "git stash list",
-                   "git tag --list", "git tag -n5 --list v1", "git tag --points-at HEAD", "git remote -v",
-                   "git fetch", "git fetch origin", "git fetch --prune origin", "git fetch origin main claude/x-1211",
-                   "git check-ignore -v --no-index .claude/settings.local.json", "git ls-remote --tags origin",
-                   "git ls-remote --tags https://github.com/actions/checkout",
-                   "git ls-remote --heads origin claude/x", "git ls-remote https://github.com/actions/setup-dotnet.git"):
+        for ok in ("git --no-pager status", "git --no-pager -C ../x log --oneline -20", "git -C ../x --no-pager log -1",
+                   "git --no-pager diff a36134e99..HEAD -- src", "git --no-pager diff origin/main...HEAD --stat",
+                   "git --no-pager show HEAD:docs/commands.md", "git --no-pager log -1 --format=%H%x20%s",
+                   "git --no-pager branch -a", "git --no-pager branch --contains HEAD",
+                   "git --no-pager branch -r --merged origin/main", "git --no-pager worktree list",
+                   "git --no-pager worktree list --porcelain", "git --no-pager merge-base origin/main HEAD",
+                   "git --no-pager log --oneline -20 -- .claude/hooks", "git --no-pager log -n 5 --stat",
+                   "git --no-pager diff --name-only HEAD~3 HEAD", "git --no-pager show --stat HEAD^",
+                   "git --no-pager ls-files -- docs", "git --no-pager rev-parse --show-toplevel",
+                   "git --no-pager status --short", "git --no-pager log --since=2026-12-01 --author=x --grep=fix",
+                   "git --no-pager cat-file -p HEAD", "git --no-pager cat-file -t HEAD", "git -P log -1",
+                   "git --no-pager log -S foo", "git --no-pager log -20 -p", "git --no-pager remote -v",
+                   "git --no-pager fetch", "git --no-pager fetch origin", "git --no-pager fetch --prune origin",
+                   "git --no-pager fetch origin main claude/x-1211", "git --no-pager ls-remote --tags origin",
+                   "git --no-pager ls-remote --tags https://github.com/actions/checkout",
+                   "git --no-pager ls-remote --heads origin claude/x",
+                   "git --no-pager ls-remote https://github.com/actions/setup-dotnet.git"):
             expect(True, "readonly", "Bash", {"command": ok})
+        # review-3 B2 (surface reduction): no git grep or other file-reading or pager-starting subcommand, no bundled
+        # short-option word, and --no-pager (or -P) on every git command. R3: -C folders are normalised in every form.
+        for mode, where in (("readonly", repo), ("clerk", coord)):
+            for bad in ("git --no-pager grep -GOecho x", "git --no-pager grep -LOecho x", "git --no-pager grep -Gfnotes.txt x",
+                        "git --no-pager grep -n Foo -- src", "git --no-pager grep x", "git log -1", "git status",
+                        "git -C ../x log -1", "git --no-pager log -av", "git --no-pager branch -av",
+                        "git --no-pager branch -vv", "git --no-pager log -pS foo", "git --no-pager cat-file -ep HEAD",
+                        "git --no-pager log -n5", "git --no-pager log -U3", "git --no-pager log -Ovim",
+                        "git --no-pager blame README.md", "git --no-pager tag --list", "git --no-pager stash list",
+                        "git --no-pager shortlog -s", "git --no-pager ls-tree HEAD", "git --no-pager check-ignore x",
+                        "git --no-pager show-branch", "git --no-pager for-each-ref", "git --no-pager describe",
+                        "git --no-pager rev-list --stdin", "git --no-pager range-diff a...b", "git --no-pager log --stdin",
+                        "git --no-pager ls-files -X notes.txt", "git --no-pager ls-files --exclude-from=x",
+                        "git --no-pager --git-dir=x log", "git --no-pager --git-dir x log", "git --no-pager --work-tree=x log",
+                        "git --no-pager -C/x log", "git --no-pager -c core.pager=x log"):
+                expect(False, mode, "Bash", {"command": bad}, cwd=where)
+        if os.name == "nt":
+            # Git Bash rewrites /c/... and /tmp/... before git sees them; the guard must judge the same folder.
+            def posix(path):
+                drive, rest = os.path.splitdrive(os.path.abspath(path))
+                return "/" + drive[0].lower() + rest.replace("\\", "/")
+
+            def tmp_form(path):
+                return "/tmp/" + os.path.relpath(path, tempfile.gettempdir()).replace("\\", "/")
+            r3_bare = os.path.join(notes, "r3-bare")
+            for d in ("objects", "refs"):
+                os.makedirs(os.path.join(r3_bare, d))
+            for f in ("HEAD", "config"):
+                open(os.path.join(r3_bare, f), "w").close()
+            for form in (posix(r3_bare), tmp_form(r3_bare), posix(r3_bare).replace("/" + r3_bare[0].lower() + "/", "/" + r3_bare[0].upper() + "/", 1)):
+                for mode in ("readonly", "clerk"):
+                    expect(False, mode, "Bash", {"command": "git --no-pager -C " + form + " log -1"})
+            expect(False, "readonly", "Bash", {"command": "git --no-pager -C /usr/share log -1"})
+            expect(True, "readonly", "Bash", {"command": "git --no-pager -C " + posix(repo) + " log -1"})
+            expect(False, "readonly", "Bash", {"command": "python -I " + tmp_form(notes_guard) + " --self-test"})
         expect(True, "readonly", "Bash", {"command": "python -I " + fw(repo_guard) + " --self-test"})
         expect(True, "readonly", "Bash", {"command": "python3 -I .claude/hooks/agent_guard.py --self-test"}, cwd=repo)
         # g2 addendum: a read-only role can write under its notes and scratch roots, so a fake game tree planted there
@@ -719,9 +768,9 @@ def self_test():
                 expect(False, mode, "Bash", {"command": "git -C " + fw(target) + " fetch origin"})
                 expect(False, mode, "Bash", {"command": "git log -1"}, cwd=target)
             expect(False, mode, "Bash", {"command": "git status"}, cwd=notes)
-            expect(True, mode, "Bash", {"command": "git -C " + fw(rev_wt) + " log --oneline -5"})
-            expect(True, mode, "Bash", {"command": "git diff --stat HEAD~1"}, cwd=rev_wt)
-            expect(True, mode, "Bash", {"command": "git -C " + fw(repo) + " status"})
+            expect(True, mode, "Bash", {"command": "git --no-pager -C " + fw(rev_wt) + " log --oneline -5"})
+            expect(True, mode, "Bash", {"command": "git --no-pager diff --stat HEAD~1"}, cwd=rev_wt)
+            expect(True, mode, "Bash", {"command": "git --no-pager -C " + fw(repo) + " status"})
         for f in (os.path.join(notes, "w", ".git"), os.path.join(notes, "w", ".git", "config"),
                   os.path.join(scratch, "x", ".git")):
             expect(False, "readonly", "Write", {"file_path": f})
@@ -751,7 +800,7 @@ def self_test():
             expect(False, "clerk", "Write", {"file_path": bad_file})
         expect(False, "clerk", "Read", {"file_path": os.path.join(repo, "config", "local.json")})
         expect(False, "clerk", "PowerShell", {"command": "git status"})
-        expect(True, "clerk", "Bash", {"command": "git -C ../coord log --oneline -5"})
+        expect(True, "clerk", "Bash", {"command": "git --no-pager -C ../coord log --oneline -5"})
         expect(True, "clerk", "Bash", {"command": "python -I operations/state_trim.py table"}, cwd=coord)
         expect(True, "clerk", "Bash", {"command": "python -I " + fw(trim) + " table --check"})
         expect(False, "clerk", "Bash", {"command": "python -I " + fw(trim) + " table --root " + fw(coord)})
