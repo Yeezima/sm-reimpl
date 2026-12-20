@@ -547,8 +547,8 @@ public partial class NetworkView
         IReadOnlyList<ControlPointView> points = [P(Team.SpaceMarines), P(Team.Chaos), P(Team.SpaceMarines), P(Team.None)];
         SpawnChoice A = new(SpawnChoiceKind.ControlPoint, 0), C = new(SpawnChoiceKind.ControlPoint, 2), H1 = new(SpawnChoiceKind.Homer, 7), H2 = new(SpawnChoiceKind.Homer, 9);
         string Name(int id) => id == 7 ? "Brother Castor" : "Brother Aurex";
-        SpawnListModel Seize(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, A, C], true, points, Name, picked, left, 0f, SpawnTimes.PointExtraSeconds);
-        SpawnListModel Annihilation(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, H1, H2], false, [], Name, picked, left, 0f, SpawnTimes.PointExtraSeconds);
+        SpawnListModel Seize(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, A, C], true, points, Name, picked, left, 0f, c.Tunables.Scoring.PointExtraSeconds);
+        SpawnListModel Annihilation(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, H1, H2], false, [], Name, picked, left, 0f, c.Tunables.Scoring.PointExtraSeconds);
         string key = PadHost.Hint("ESC", "START"), use = ControlsInput.Prompt(GameAction.Use);
         // Owner 2026-12-05: the death cursor's hint under the list (the cursor shown: Space orbits the camera).
         ClassicDeathInputs Screen(SpawnListModel list, DeathCard? card, string error = "") => new() { List = list, PickKey = use, Card = card, Error = error, ArmoryKey = key, HintKey = DeathCursor.ToggleKey, Hint = DeathCursor.OrbitWords };
@@ -557,7 +557,7 @@ public partial class NetworkView
             var options = new List<SpawnChoice> { SpawnChoice.SpawnRoom };
             for (int i = 0; i < 7; i++) options.Add(new SpawnChoice(SpawnChoiceKind.Homer, 20 + i));
             string[] names = ["Brother Castor", "Brother Aurex", "Brother Varro", "Brother Teodric", "Brother Malchus", "Brother Ishmael", "Brother Corvan"];
-            return SpawnListRules.Build(options, false, [], id => id >= 20 && id < 27 ? names[id - 20] : "Brother", options[3], 3f, 0f, SpawnTimes.PointExtraSeconds);
+            return SpawnListRules.Build(options, false, [], id => id >= 20 && id < 27 ? names[id - 20] : "Brother", options[3], 3f, 0f, c.Tunables.Scoring.PointExtraSeconds);
         }
         return
         [

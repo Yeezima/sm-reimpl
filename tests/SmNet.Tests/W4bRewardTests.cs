@@ -37,7 +37,7 @@ public class W4bRewardTests(ITestOutputHelper output)
     static readonly ControlPoint A = new("mkr_objective_1", new Vector3(0, 30, 0), 5f, 10f);
     static readonly ControlPoint B = new("mkr_objective_2", new Vector3(0, -30, 0), 5f, 10f);
 
-    static World Arena(MatchRules rules) => new(Config)
+    static World Arena(MatchRules rules, SimConfig? config = null) => new(config ?? Config)
     {
         Rules = rules, ControlPoints = [A, B],
         StartAreas = [new StartArea(Team.SpaceMarines, MarineRoom, new Vector3(10, 10, 2), 0f), new StartArea(Team.Chaos, ChaosRoom, new Vector3(10, 10, 2), MathF.PI)],
@@ -80,13 +80,13 @@ public class W4bRewardTests(ITestOutputHelper output)
     [Fact]
     public void The_kill_rules_give_death_from_above_for_a_landing_and_long_shot_for_a_weapon_kill_from_75_m()
     {
-        Assert.Equal([RewardKind.DeathFromAbove], ServerRewards.ForKill(KillCause.JumpPack, 1f));
-        Assert.Equal([RewardKind.DeathFromAbove], ServerRewards.ForKill(KillCause.JumpPack, 200f));   // a landing never counts as a long shot
-        Assert.Equal([RewardKind.LongShot], ServerRewards.ForKill(KillCause.Weapon, 75f));
-        Assert.Empty(ServerRewards.ForKill(KillCause.Weapon, 74.99f));
-        foreach (var cause in new[] { KillCause.Thrown, KillCause.Melee, KillCause.Perk, KillCause.World }) Assert.Empty(ServerRewards.ForKill(cause, 500f));
-        Assert.Equal(5f, ServerRewards.SaviorWindow);
-        Assert.Equal(75f, ServerRewards.LongShotDistance);
+        Assert.Equal([RewardKind.DeathFromAbove], ServerRewards.ForKill(Config, KillCause.JumpPack, 1f));
+        Assert.Equal([RewardKind.DeathFromAbove], ServerRewards.ForKill(Config, KillCause.JumpPack, 200f));   // a landing never counts as a long shot
+        Assert.Equal([RewardKind.LongShot], ServerRewards.ForKill(Config, KillCause.Weapon, 75f));
+        Assert.Empty(ServerRewards.ForKill(Config, KillCause.Weapon, 74.99f));
+        foreach (var cause in new[] { KillCause.Thrown, KillCause.Melee, KillCause.Perk, KillCause.World }) Assert.Empty(ServerRewards.ForKill(Config, cause, 500f));
+        Assert.Equal(5f, ServerRewards.DefaultSaviorWindow);
+        Assert.Equal(75f, ServerRewards.DefaultLongShotDistance);
     }
 
     [Fact]
@@ -226,9 +226,9 @@ public class W4bRewardTests(ITestOutputHelper output)
     /// W4b review (L5): the savior's window in ticks. Player 1 first hurts opponent 3 to one hit left; 3 hurts teammate 2 once (tick <c>hurt</c>, the tick count after that step); 1 then kills 3
     /// with one shot pressed so the death lands <paramref name="delay"/> ticks after the hurt. Returns the measured gap and whether the kill was a savior.
     /// </summary>
-    static (uint Gap, bool Savior) SaviorAfter(int delay)
+    static (uint Gap, bool Savior) SaviorAfter(int delay, SimConfig? config = null)
     {
-        var w = Arena(Annihilation);
+        var w = Arena(Annihilation, config);
         w.Spawn(1, SmTac); w.Spawn(2, SmTac); w.Spawn(3, CsmTac);
         Run(w, 2);
         Assert.True(w.DevTeleport(2, DevTeleportKind.ControlPoint, 0, out string why), why);
@@ -249,12 +249,42 @@ public class W4bRewardTests(ITestOutputHelper output)
     [Fact]
     public void The_savior_window_is_150_ticks_inclusive_counted_from_the_hurting_tick()
     {
-        Assert.Equal(150, (int)MathF.Round(ServerRewards.SaviorWindow * Config.TickRate));   // 5 s at 30 Hz
+        Assert.Equal(150, (int)MathF.Round(Config.Tunables.Scoring.SaviorWindow * Config.TickRate));   // 5 s at 30 Hz
         var inside = SaviorAfter(150);
         var outside = SaviorAfter(151);
         output.WriteLine($"gap {inside.Gap}: savior {inside.Savior}; gap {outside.Gap}: savior {outside.Savior}");
         Assert.Equal((150u, true), inside);
         Assert.Equal((151u, false), outside);
+    }
+
+    /// <summary>tuning-panel M3d: the savior window and the long-shot distance as config (<see cref="SimConfig.Tunables"/>).</summary>
+    static SimConfig TunedRewards(float savior, float longShot) =>
+        Config with { Tunables = TuneConstants.Default with { Scoring = TuneScoringConstants.Default with { SaviorWindow = savior, LongShotDistance = longShot } } };
+
+    [Fact]
+    public void A_tuned_savior_window_counts_its_own_ticks()
+    {
+        var tuned = TunedRewards(2f, 75f);   // 60 ticks at 30 Hz
+        Assert.Equal((60u, true), SaviorAfter(60, tuned));
+        Assert.Equal((61u, false), SaviorAfter(61, tuned));
+    }
+
+    [Fact]
+    public void A_tuned_long_shot_distance_decides_the_long_shot()
+    {
+        foreach (var (distance, longShot) in new[] { (200f, false), (75f, true) })
+        {
+            var w = Arena(Annihilation, TunedRewards(5f, distance));
+            w.Spawn(1, SmTac); w.Spawn(2, CsmTac);
+            Run(w, 2);
+            float apart = Vector3.Distance(w.Players[1].Position, w.Players[2].Position);
+            Assert.InRange(apart, 75f, 200f);
+            var rewards = Shoot(w, 1, 2);
+            Assert.False(w.Players[2].Alive);
+            Assert.Equal(longShot, rewards.Any(r => r is { Player: 1, Kind: RewardKind.LongShot }));
+        }
+        Assert.Empty(ServerRewards.ForKill(TunedRewards(5f, 200f), KillCause.Weapon, 199f));
+        Assert.Equal([RewardKind.LongShot], ServerRewards.ForKill(TunedRewards(5f, 10f), KillCause.Weapon, 10f));
     }
 
     [Fact]
@@ -281,7 +311,7 @@ public class W4bRewardTests(ITestOutputHelper output)
         Run(w, 2);
         Assert.True(w.DevTeleport(2, DevTeleportKind.Player, 3, out string why), why);   // the teammate by the Chaos room, far away
         Run(w, 1);
-        Assert.True(Vector3.Distance(w.Players[1].Position, w.Players[2].Position) >= ServerRewards.LongShotDistance);
+        Assert.True(Vector3.Distance(w.Players[1].Position, w.Players[2].Position) >= Config.Tunables.Scoring.LongShotDistance);
         var teamKill = Shoot(w, 1, 2);
         Assert.False(w.Players[2].Alive);
         Assert.Empty(teamKill);   // no long shot for a teammate
@@ -319,7 +349,7 @@ public class W4bRewardTests(ITestOutputHelper output)
         Run(w, 2);
         Assert.Null(w.Rules);
         Assert.False(w.ClassicPvp);
-        Assert.True(Vector3.Distance(w.Players[1].Position, w.Players[2].Position) >= ServerRewards.LongShotDistance, $"{w.Players[1].Position} {w.Players[2].Position}");
+        Assert.True(Vector3.Distance(w.Players[1].Position, w.Players[2].Position) >= Config.Tunables.Scoring.LongShotDistance, $"{w.Players[1].Position} {w.Players[2].Position}");
         var rewards = Shoot(w, 1, 2);
         Assert.False(w.Players[2].Alive);
         Assert.Empty(rewards);
@@ -1024,14 +1054,14 @@ public class W4bRewardTests(ITestOutputHelper output)
 
         var closing = Fire(80f, 10f);
         output.WriteLine($"closing: shot {closing.Fatal.ShotDistance:F1} m, at the kill {closing.AtKill:F1} m, rewards {string.Join(",", closing.Rewards.Select(r => r.Kind))}");
-        Assert.True(closing.AtKill < ServerRewards.LongShotDistance, $"the shooter closed in to {closing.AtKill} m");
-        Assert.True(closing.Fatal.ShotDistance >= ServerRewards.LongShotDistance, $"shot distance {closing.Fatal.ShotDistance}");
+        Assert.True(closing.AtKill < Config.Tunables.Scoring.LongShotDistance, $"the shooter closed in to {closing.AtKill} m");
+        Assert.True(closing.Fatal.ShotDistance >= Config.Tunables.Scoring.LongShotDistance, $"shot distance {closing.Fatal.ShotDistance}");
         Assert.Contains(closing.Rewards, r => r.Player == 1 && r.Kind == RewardKind.LongShot);
 
         var backing = Fire(70f, -15f);
         output.WriteLine($"backing: shot {backing.Fatal.ShotDistance:F1} m, at the kill {backing.AtKill:F1} m, rewards {string.Join(",", backing.Rewards.Select(r => r.Kind))}");
-        Assert.True(backing.AtKill >= ServerRewards.LongShotDistance, $"the shooter backed off to {backing.AtKill} m");
-        Assert.True(backing.Fatal.ShotDistance < ServerRewards.LongShotDistance, $"shot distance {backing.Fatal.ShotDistance}");
+        Assert.True(backing.AtKill >= Config.Tunables.Scoring.LongShotDistance, $"the shooter backed off to {backing.AtKill} m");
+        Assert.True(backing.Fatal.ShotDistance < Config.Tunables.Scoring.LongShotDistance, $"shot distance {backing.Fatal.ShotDistance}");
         Assert.DoesNotContain(backing.Rewards, r => r.Kind == RewardKind.LongShot);
     }
     /// <summary>
