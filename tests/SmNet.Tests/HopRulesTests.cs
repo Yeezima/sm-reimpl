@@ -126,20 +126,20 @@ public class HopRulesTests(ITestOutputHelper output)
         var (on, lockOn) = SwingHopSwing(Classic);
         var (off, lockOff) = SwingHopSwing(Old);
         output.WriteLine($"with the rule: lock at the hop {lockOn:F3} s, next swing after {on} ticks; before: lock {lockOff:F3} s, {off} ticks");
-        Assert.True(lockOff > HopTuning.LockFloor + 0.1f, "the synthetic swing's wait is long enough to cut");
-        Assert.Equal(HopTuning.HopLock(lockOff), lockOn, 3);
+        Assert.True(lockOff > HopTuning.DefaultLockFloor + 0.1f, "the synthetic swing's wait is long enough to cut");
+        Assert.Equal(HopTuning.HopLock(lockOff, Classic), lockOn, 3);
         Assert.True(on < off, "sooner");
-        Assert.True(on * Dt >= HopTuning.LockFloor - Dt, $"not at once: {on * Dt:F3} s");
+        Assert.True(on * Dt >= HopTuning.DefaultLockFloor - Dt, $"not at once: {on * Dt:F3} s");
     }
 
     [Fact]
     public void HopLock_halves_the_wait_with_a_floor_and_leaves_short_waits_alone()
     {
-        Assert.Equal(0f, HopTuning.HopLock(0f));
-        Assert.Equal(0.1f, HopTuning.HopLock(0.1f));
-        Assert.Equal(HopTuning.LockFloor, HopTuning.HopLock(HopTuning.LockFloor));
-        Assert.Equal(HopTuning.LockFloor, HopTuning.HopLock(0.4f));   // half is 0.2: the floor
-        Assert.Equal(0.5f, HopTuning.HopLock(1f), 4);
+        Assert.Equal(0f, HopTuning.HopLock(0f, Classic));
+        Assert.Equal(0.1f, HopTuning.HopLock(0.1f, Classic));
+        Assert.Equal(HopTuning.DefaultLockFloor, HopTuning.HopLock(HopTuning.DefaultLockFloor, Classic));
+        Assert.Equal(HopTuning.DefaultLockFloor, HopTuning.HopLock(0.4f, Classic));   // half is 0.2: the floor
+        Assert.Equal(0.5f, HopTuning.HopLock(1f, Classic), 4);
     }
 
     [Fact]
@@ -158,9 +158,9 @@ public class HopRulesTests(ITestOutputHelper output)
             if (s.MeleeStep == 1 && (before.MeleeStep != 1 || before.MeleeTime > s.MeleeTime)) starts.Add(tick + 1);
         }
         var gaps = starts.Zip(starts.Skip(1), (a, b) => (b - a) * Dt).ToArray();
-        output.WriteLine($"swing gaps with hops: {string.Join(" ", gaps.Select(g => g.ToString("F2")))} s; floor {HopTuning.LockFloor}, hop spacing {c.Evades[0].MinInterval:F2} s");
+        output.WriteLine($"swing gaps with hops: {string.Join(" ", gaps.Select(g => g.ToString("F2")))} s; floor {HopTuning.DefaultLockFloor}, hop spacing {c.Evades[0].MinInterval:F2} s");
         Assert.True(gaps.Length >= 4, "the loop produced swings");
-        Assert.All(gaps, g => Assert.True(g >= HopTuning.LockFloor, $"gap {g}"));
+        Assert.All(gaps, g => Assert.True(g >= HopTuning.DefaultLockFloor, $"gap {g}"));
         // The hop's own spacing (a hop per swing) holds the cadence: never faster than the spacing allows.
         Assert.All(gaps.Skip(1), g => Assert.True(g >= c.Evades[0].MinInterval - 3 * Dt, $"gap {g} under the hop spacing"));
     }

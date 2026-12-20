@@ -11,9 +11,9 @@ public static class MeleeCancel
 {
     /// <summary>
     /// sim/hop-cancel-momentum (ours, an estimate for the owner's "some momentum carried over"): the fraction of the hop's horizontal speed a melee cancel keeps while the swing is in the
-    /// air (about 6.5 m/s of the hop's 16.4). Spec "Hop cancelled by melee"; refine register.
+    /// air (about 6.5 m/s of the hop's 16.4). Spec "Hop cancelled by melee"; refine register. The default; in force: <see cref="TuneMeleeConstants.HopCancelCarry"/> (tuning-panel M3a).
     /// </summary>
-    public const float HopCarry = 0.4f;
+    public const float DefaultHopCarry = 0.4f;
 
     /// <summary>Whether the class may cancel: a jump pack (Assault, Raptor), or a roll evade with a charge (the Tactical classes).</summary>
     public static bool Eligible(SimConfig c, PlayerState s) =>
@@ -47,7 +47,8 @@ public static class MeleeCancel
             // on lunge of the melee attack"): the hop's rise stops at once (no upward speed is kept) and HopCarry of its horizontal speed rides on under the swing while the body is in the
             // air (Combat: the air swing); the swing's own step or lunge adds to it.
             var v = s.Velocity;
-            var carried = float.IsFinite(v.X) && float.IsFinite(v.Y) ? new System.Numerics.Vector3(v.X * HopCarry, v.Y * HopCarry, float.IsFinite(v.Z) ? MathF.Min(0f, v.Z) : 0f)
+            float carry = c.Tunables.Melee.HopCancelCarry;
+            var carried = float.IsFinite(v.X) && float.IsFinite(v.Y) ? new System.Numerics.Vector3(v.X * carry, v.Y * carry, float.IsFinite(v.Z) ? MathF.Min(0f, v.Z) : 0f)
                 : System.Numerics.Vector3.Zero;
             if (c.AerialTackleOff) remaining = 0f;   // musou/no-aerial-tackle (owner 2026-11-12): a light attack at any point in a hop, no wait before the next
             return (s with { EvadeTicks = 0, EvadeDirection = EvadeDirection.Forward, EvadeLanded = false, Velocity = carried }, remaining);

@@ -49,7 +49,7 @@ public class StompReleaseTests(ITestOutputHelper output)
         s = Step(c, s, InputButtons.None).S;
         output.WriteLine($"tick 36: step {s.MeleeStep}");
         Assert.Equal(0, s.MeleeStep);                                // tick 36, 1.2 s: released (the clip runs to 1.667 s)
-        Assert.True(StompUninterruptibleTests.Stomp.HitTime < StompTuning.ReleaseAt);
+        Assert.True(StompUninterruptibleTests.Stomp.HitTime < StompTuning.DefaultReleaseAt);
     }
 
     [Theory, MemberData(nameof(Modes))]

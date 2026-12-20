@@ -36,7 +36,7 @@ public class KickPushTests
     {
         Assert.Equal(32, PushOf(Config with { KickPushCut = false }, kick: true));   // 2 m = 32 sixteenths
         Assert.Equal(13, PushOf(Config, kick: true));                                // 0.8 m = 12.8
-        Assert.Equal(0.4f, KickTuning.PushScale);
+        Assert.Equal(0.4f, KickTuning.DefaultPushScale);
         Assert.NotEqual(Config.Hash(), (Config with { KickPushCut = false }).Hash());
     }
 
