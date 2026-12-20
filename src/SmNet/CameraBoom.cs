@@ -17,6 +17,12 @@ public sealed class CameraBoom
     /// <summary>feel/flight-camera (ours, provisional): m/s², the most the pull-in's speed changes per second when a leg is stepped with an acceleration limit (the rig camera's legs):
     /// the 28 m/s cap is reached in 0.1 s (7.8 cm per frame² at 60 fps). <c>--old-boom-pull</c> restores the instant pull.</summary>
     public const float PullAccel = 280f;
+    /// <summary>playtest-fixes-1221 (ours, owner direction 2026-12-21 "make the pull in smoother"): m/s, the rig camera's rear pull-in speed cap (<see cref="RearPullRig"/>): at most
+    /// 0.1 m a frame at 60 fps on each of its two lines. Before: 28 m/s (0.47 m a frame). <c>--old-camera-pullin</c> restores the legs.</summary>
+    public const float RearPullMaxSpeed = 6f;
+    /// <summary>playtest-fixes-1221 (ours): m/s², the most the rear pull-in's speed changes in a second, up and down (braked: it slows to a stop at the soft place instead of passing it).
+    /// The cap is reached in 0.1 s; 1.7 cm per frame² at 60 fps. Before: 280 m/s² (7.8 cm per frame²) with no braking.</summary>
+    public const float RearPullAccel = 60f;
     /// <summary>Ours: seconds the cast must stay free by <see cref="ReleaseMargin"/> before the camera starts back out.</summary>
     public const float ReleaseHold = 0.2f;
     /// <summary>Ours: metres of freed distance that count as a gain; less leaves the camera where it is (hysteresis).</summary>
@@ -192,8 +198,10 @@ public sealed class CameraBoom
     /// toward the exponential pull's speed (capped at <paramref name="pullMaxSpeed"/>; 0 once the soft cast is met); while it runs the camera moves in by it (it may pass a little
     /// below the soft cast while the speed runs down: speed² ÷ (2 × accel), at most 1.4 m) and the release waits. <paramref name="hardClamp"/> false: no instant clamp to the hard
     /// cast (the leg reaches it by its own pull; the rig camera's single guard keeps the final camera out of walls). The defaults return exactly what the step did before.</para>
+    /// <para>playtest-fixes-1221: <paramref name="brake"/> (with a finite <paramref name="pullAccel"/>) also caps the speed at what can still stop at the soft place
+    /// (√(2 × accel × distance)), and the pull never passes the soft place nor runs on once the soft place is at or beyond the camera (the release takes over).</para>
     /// </summary>
-    public float Step(float soft, float hard, float length, float delta, bool placed, float pullMaxSpeed = PullMaxSpeed, bool hardClamp = true, float pullAccel = float.PositiveInfinity)
+    public float Step(float soft, float hard, float length, float delta, bool placed, float pullMaxSpeed = PullMaxSpeed, bool hardClamp = true, float pullAccel = float.PositiveInfinity, bool brake = false)
     {
         soft = Sane(soft); hard = Sane(hard);
         delta = MathF.Max(delta, 0f);
@@ -204,11 +212,14 @@ public sealed class CameraBoom
         {
             if (!placed) _pullSpeed = 0f;
             float wanted = !placed ? 0f : soft < f && delta > 0f ? MathF.Min(pullMaxSpeed, (f - soft) * (1f - MathF.Exp(-PullRate * delta)) * length / delta) : 0f;
+            if (brake && soft < f) wanted = MathF.Min(wanted, MathF.Sqrt(2f * pullAccel * (f - soft) * length));
             float dv = pullAccel * delta;
             if (placed) _pullSpeed = MathF.Max(Math.Clamp(wanted, _pullSpeed - dv, _pullSpeed + dv), 0f);
+            if (brake && !(soft < f)) _pullSpeed = 0f;   // nothing left to pull toward: the release decides
             if (placed && _pullSpeed > 0f)
             {
                 f = MathF.Max(0f, f - _pullSpeed * delta / length);
+                if (brake && f <= soft) { f = soft; _pullSpeed = 0f; }
                 _free = 0f; _out = 0f;
                 if (hardClamp && hard < f) f = hard;
                 Fraction = f;
@@ -288,5 +299,60 @@ public sealed class CameraBoom
         float sideLength = side.Length();
         if (sideLength < 1e-6f) return view;
         return Vector3.Normalize(view * MathF.Cos(limit) + side / sideLength * MathF.Sin(limit));
+    }
+}
+
+/// <summary>
+/// playtest-fixes-1221 (owner 2026-12-21: "when a player steps forward into an object the camera should not move inwards"; card: "remove the zoom for objects from the front or side.
+/// also when the camera does pull in for rear obstruction, make the pull in smoother"; every mode), client presentation only: the rig camera's pull-in on two lines instead of the four
+/// legs (head up, out to the side, back to the pivot, back to the camera). The <b>rear line</b> runs from the head straight back to <c>rear</c>, the point behind the head at the camera's
+/// distance and the head's height; the <b>lateral line</b> runs from where the camera sits on the rear line out by the camera's side and height offset (<c>wanted − rear</c>). A crate
+/// or wall in front of the player, or a pillar at the shoulder, crosses neither line, so it moves nothing (it may cover part of the view: the owner was told). A wall behind crosses the
+/// rear line; a wall that would hold the camera's own place crosses the lateral line. Each line is a <see cref="CameraBoom"/> stepped toward its soft cast with the braked, slower pull
+/// (<see cref="CameraBoom.RearPullMaxSpeed"/>, <see cref="CameraBoom.RearPullAccel"/>), and clamped at once to its hard cast: the one instant move left, the hard guard that keeps the
+/// camera out of geometry (the hard sphere has a clear path head → rear line → camera). Lookahead lines (the player a moment ahead) may lower the rear line's soft target only.
+/// A wall right behind leaves the camera at the lateral offset (the shoulder), not in the head. All numbers ours. Tested in <c>RearPullRigTests</c>.
+/// </summary>
+public sealed class RearPullRig(CameraBoom back, CameraBoom side)
+{
+    /// <summary>How far a sphere of <c>radius</c> travels from <c>from</c> toward <c>to</c> before it touches the level (never more than the distance).</summary>
+    public delegate float Cast(Vector3 from, Vector3 to, float radius);
+
+    /// <summary>The rear line's boom (the rig camera's pivot-leg boom).</summary>
+    public CameraBoom Back { get; } = back;
+    /// <summary>The lateral line's boom (the rig camera's outer-leg boom).</summary>
+    public CameraBoom Side { get; } = side;
+
+    /// <summary>
+    /// One frame: the camera's place. <paramref name="head"/> the casts' start, <paramref name="rear"/> the rear line's end, <paramref name="wanted"/> the unobstructed camera (returned
+    /// exactly when nothing is in the way), <paramref name="aheadFrom"/> / <paramref name="aheadTo"/> rear lines a moment ahead (soft target only), <paramref name="placed"/> false on a first
+    /// frame or a respawn (the booms go straight to their soft places). <paramref name="rearAt"/>: where the camera sits on the rear line.
+    /// </summary>
+    public Vector3 Place(Vector3 head, Vector3 rear, Vector3 wanted, ReadOnlySpan<Vector3> aheadFrom, ReadOnlySpan<Vector3> aheadTo, Cast cast, float softRadius, float hardRadius,
+        float delta, bool placed, out Vector3 rearAt)
+    {
+        float backLength = Vector3.Distance(head, rear);
+        if (!(backLength >= 1e-3f) || !float.IsFinite(backLength)) { Back.Reset(); rearAt = rear; }
+        else
+        {
+            float soft = Math.Clamp(cast(head, rear, softRadius) / backLength, 0f, 1f);
+            for (int i = 0; i < Math.Min(aheadFrom.Length, aheadTo.Length); i++)
+            {
+                float l = Vector3.Distance(aheadFrom[i], aheadTo[i]);
+                if (l > 1e-3f) soft = MathF.Min(soft, Math.Clamp(cast(aheadFrom[i], aheadTo[i], softRadius) / l, 0f, 1f));
+            }
+            float hard = Math.Clamp(cast(head, rear, hardRadius) / backLength, 0f, 1f);
+            Back.Step(soft, hard, backLength, delta, placed, CameraBoom.RearPullMaxSpeed, hardClamp: true, CameraBoom.RearPullAccel, brake: true);
+            rearAt = Back.Fraction >= 1f ? rear : head + (rear - head) * Back.Fraction;
+        }
+        var lateral = wanted - rear;
+        var sideEnd = rearAt + lateral;
+        float sideLength = lateral.Length();
+        if (!(sideLength >= 1e-3f) || !float.IsFinite(sideLength)) { Side.Reset(); return Back.Fraction >= 1f ? wanted : sideEnd; }
+        float sideSoft = Math.Clamp(cast(rearAt, sideEnd, softRadius) / sideLength, 0f, 1f);
+        float sideHard = Math.Clamp(cast(rearAt, sideEnd, hardRadius) / sideLength, 0f, 1f);
+        Side.Step(sideSoft, sideHard, sideLength, delta, placed, CameraBoom.RearPullMaxSpeed, hardClamp: true, CameraBoom.RearPullAccel, brake: true);
+        if (Side.Fraction >= 1f) return Back.Fraction >= 1f ? wanted : sideEnd;
+        return rearAt + lateral * Side.Fraction;
     }
 }
