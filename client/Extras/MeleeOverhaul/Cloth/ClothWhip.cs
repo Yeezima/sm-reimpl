@@ -34,7 +34,6 @@ public sealed partial class ClothWhip : Skeleton3D
     readonly Material?[] _mirrored;
     Material? _overlay;
     bool _near = true;
-    int _frame;
 
     // --log-cloth: summed over every cloth of the process.
     static long _ticks, _windowStart = Stopwatch.GetTimestamp();
@@ -64,7 +63,7 @@ public sealed partial class ClothWhip : Skeleton3D
             _targets[k] = new Num.Vector3[b.Rig.Rest.Length];
             _capsules[k] = new (Num.Vector3, Num.Vector3, float)[b.Rig.Capsules.Length];
         }
-        Mirror(true);
+        Mirror();
         if (Log) GD.Print($"CLOTH attach {piece.Name}: blocks {string.Join(",", parts.Blocks.Select(b => $"{b.Block}:{b.Rig.Rest.Length}p/{b.Rig.Free.Length}free/{b.Rig.Capsules.Length}caps"))}, bones {parts.BoneNames.Length}, surfaces {parts.MainSurface.Length}");
     }
 
@@ -101,7 +100,7 @@ public sealed partial class ClothWhip : Skeleton3D
             if (near) foreach (var s in _solvers) s.Restart();
         }
         if (!near) return;
-        Mirror((++_frame & 15) == 0);
+        Mirror();
 
         var (steps, step) = ClothTuning.Steps(delta);
         var toBody = world.AffineInverse();
@@ -161,15 +160,13 @@ public sealed partial class ClothWhip : Skeleton3D
     }
 
     /// <summary>The piece's paint overrides and overlay (the hit flash, the stealth ghost, Low Poly) on the cloth surfaces too.</summary>
-    /// <param name="surfaces">Also the surface overrides (every 16th frame: they change only with the look; the overlay, a hit flash, is read every frame).</param>
-    void Mirror(bool surfaces)
+    void Mirror()
     {
-        if (surfaces)
-            for (int i = 0; i < _mirrored.Length; i++)
-            {
-                var m = _piece.GetSurfaceOverrideMaterial(_parts.MainSurface[i]);
-                if (m != _mirrored[i]) { _mirrored[i] = m; _mesh.SetSurfaceOverrideMaterial(i, m); }
-            }
+        for (int i = 0; i < _mirrored.Length; i++)
+        {
+            var m = _piece.GetSurfaceOverrideMaterial(_parts.MainSurface[i]);
+            if (m != _mirrored[i]) { _mirrored[i] = m; _mesh.SetSurfaceOverrideMaterial(i, m); }
+        }
         var overlay = _piece.MaterialOverlay;
         if (overlay != _overlay) { _overlay = overlay; _mesh.MaterialOverlay = overlay; }
     }
