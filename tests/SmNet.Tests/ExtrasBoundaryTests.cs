@@ -154,6 +154,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.Fx.cs", "ExtrasCameraShake"),          // NetworkView.ExtrasCameraShake(double, ref Vector3, ref Vector3), in FxApplyShake: the Musou Dreadnought's camera effects (offset metres, angles degrees; times the Camera shake option)
         ("client/NetworkView.Sound.cs", "ExtrasFootfall"),         // NetworkView.ExtrasFootfall(string, PlayerState, bool, string?), in TagSound after a tag is admitted: Musou's weight pass reads the foot tags (ground contacts)
         ("client/NetworkView.Sound.cs", "ExtrasShotMaterial"),     // NetworkView.ExtrasShotMaterial(ShotView, int, ref bool?), in SoundShot: the material of another player's ranged hit (Musou: armoured Orks armour and flesh)
+        ("client/NetworkView.Sound.cs", "ExtrasShotHeard"),        // audio-1220 W1: NetworkView.ExtrasShotHeard(ShotView, int, bool), in SoundShot: Classic Extended's bolt fly-by and armour crack (Extras/ShotAudio)
         // musou/gpu-particles: the effect player's GPU spray path (client/Extras/Musou/FxPlayer.MusouGpu.cs); each returns at once unless MusouGpuEnable ran (Musou Mode, or the --fx-gpu test aid).
         ("client/FxPlayer.cs", "ExtrasFxCap"),                     // FxPlayer.ExtrasFxCap(ref int), in Play: the live-effect cap with the GPU path
         ("client/FxPlayer.cs", "ExtrasFxBegin"),                   // FxPlayer.ExtrasFxBegin(double), in Update after the batch's Begin: the GPU clock

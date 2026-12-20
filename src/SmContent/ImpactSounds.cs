@@ -83,6 +83,57 @@ public static class ImpactSounds
     /// <summary>The material the data's confirm event plays for a hit (its switch has <c>ceramite_armour</c> and <c>flesh</c> cases): the victim's armour or flesh. Interpretation.</summary>
     public static string ConfirmMaterial(bool armoured) => armoured ? "ceramite_armour" : "flesh";
 
+    /// <summary>
+    /// audio-1220 W1 (owner card 2026-12-20, "Yes, as described"; ours): a <c>material_type</c> value whose case in the confirm events (<c>play_bolter_smack</c>, <c>play_stalker_smack</c>, ...)
+    /// plays nothing (the data lists <c>energy_shield</c> with no layer), so a post with it plays the smack layer and the kill layer only, never the material layer.
+    /// </summary>
+    public const string NoLayerMaterial = "energy_shield";
+
+    /// <summary>
+    /// The shooter's confirm material in data mode (audio-1220 W1, ours): an armour hit drops the event's <c>ceramite_armour</c> layer (<see cref="NoLayerMaterial"/>), because the positioned impact at
+    /// the victim already plays the same armour case: the shooter hears the smack once and the clang once. A flesh hit keeps the data's flesh layer. <paramref name="old"/>
+    /// (<c>--old-confirm-layer</c>): <see cref="ConfirmMaterial"/> as before.
+    /// </summary>
+    public static string ShooterConfirmMaterial(bool armoured, bool old) => !old && armoured ? NoLayerMaterial : ConfirmMaterial(armoured);
+
+    /// <summary>
+    /// The victim's smack (audio-1220 W1, ours): the shooter's weapon's confirm event plays for the player who was shot, flat on his own emitter, smack layer only (<see cref="NoLayerMaterial"/>;
+    /// the impact at him already plays the armour or flesh case) and no kill layer (the death state cleared for the post, as any non-kill confirm).
+    /// </summary>
+    public const string VictimSmackMaterial = NoLayerMaterial;
+
+    /// <summary>The victim's smack event: the Stalker / Daemon Eye Bolter's <c>play_stalker_smack</c> (as the shooter hears it), otherwise the event the shooter's weapon data names.</summary>
+    public static string? VictimSmackEvent(string? shooterWargear, string? dataEvent) => StalkerHitConfirm.EventFor(shooterWargear, dataEvent);
+
+    /// <summary>
+    /// Whether an own predicted ranged body impact is booked in the late-impact ledger (audio-1220 W1): every body impact that sounded, also one whose victim the client could not name
+    /// (<paramref name="victim"/> at or under 0; the ledger's second pass matches it to any report), so the report's late impact (R3b) never doubles it. <paramref name="old"/>
+    /// (<c>--old-late-impact</c>): only a named victim, as before.
+    /// </summary>
+    public static bool BooksOwnImpact(bool bodyHit, int victim, bool old) => bodyHit && (victim > 0 || !old);
+
+    /// <summary>How far back (s) a shot record may find the own player alive on his trail when he is already shown dead (the killing shot; ours).</summary>
+    public const double KillingShotWindow = 0.6;
+    /// <summary>The own body's reach for the killing shot (m, horizontal; as the client's own victim test) and the height band above the feet (m).</summary>
+    public const float OwnReach = 1.5f, OwnBandLow = -0.3f, OwnBandHigh = 2.4f;
+
+    /// <summary>
+    /// Whether a shot that ended at <paramref name="end"/> (game space) struck the own player on the shot that killed him (audio-1220 W1): his trail (time, feet, health) has a living sample within
+    /// <see cref="KillingShotWindow"/> whose body reach holds the end. The client's own victim test skips a player already predicted dead, so without this the killing shot plays no smack.
+    /// </summary>
+    public static bool OnOwnTrail(System.Numerics.Vector3 end, ReadOnlySpan<(double T, System.Numerics.Vector3 Feet, float Health)> trail, double now)
+    {
+        foreach (var s in trail)
+        {
+            if (s.Health <= 0f || now - s.T > KillingShotWindow || now - s.T < -0.05) continue;
+            float dz = end.Z - s.Feet.Z;
+            if (dz < OwnBandLow || dz > OwnBandHigh) continue;
+            float dx = end.X - s.Feet.X, dy = end.Y - s.Feet.Y;
+            if (dx * dx + dy * dy <= OwnReach * OwnReach) return true;
+        }
+        return false;
+    }
+
     /// <summary>The state the data's confirm event's kill layer reads (group <c>0x47e2171c</c>): set by <c>play_set_state_death_armored</c> / <c>_flesh</c> before a kill's confirm.</summary>
     public static string KillStateEvent(bool armoured) => armoured ? "play_set_state_death_armored" : "play_set_state_death_flesh";
 
