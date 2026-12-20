@@ -18,7 +18,8 @@ public sealed partial record SimConfig
 /// After the playtest (owner 2026-11-24, decision <c>2026-11-24-series-37-playtest-fixes</c> item 1): "Adjust the charge gravity change to be reduced by 50% of what it is in the playtest. The player drops too fast at
 /// the moment." On the card he chose "2x (halve the gravity)": protocol 90's 4 x became 2 x at protocol 92.
 /// <para>
-/// The bull rush held in the air (<see cref="Rush.Held"/>) keeps moving at its held horizontal speed every tick, as at protocol 89, but falls under <see cref="Gravity"/> (2) x gravity: from a ledge with no vertical
+/// The bull rush held in the air (<see cref="Rush.Held"/>) keeps moving at its held horizontal speed every tick, as at protocol 89, but falls under <see cref="DefaultGravity"/> (2) x gravity
+/// (tuning-panel M3c: the config's <see cref="TuneMovementConstants.LedgeChargeAirGravity"/>, a Movement tab row): from a ledge with no vertical
 /// speed the time to fall any height h is √(2h / 2g) = 1/√2 (about 0.71) of √(2h / g), so the horizontal travel to the first landing is about 0.71 of protocol 89's (to the 30 Hz tick; protocol 90-91's 4 x gave half). Only the held ticks: the departure tick (the clip's motion, normal
 /// gravity) and everything after the charge ends in the air (a hop, a light melee, a reaction) fall as before. The charge's landing rule keeps its drop height (<see cref="Rush.EndsOnLanding"/> under the same gravity).
 /// The landing comes at about √2 (1.41) x the protocol 89 downward speed.
@@ -28,13 +29,17 @@ public sealed partial record SimConfig
 /// </summary>
 public static class LedgeChargeAir
 {
-    /// <summary>The gravity multiplier on a Classic PvP bull rush held in the air (2: about 0.71 of the protocol 89 air time and travel from a ledge; owner 2026-11-24 "2x (halve the gravity)", after protocol 90's 4 x
-    /// for answer 2's "half the distance" dropped too fast; kind ours).</summary>
-    public const float Gravity = 2f;
+    /// <summary>The default gravity multiplier on a Classic PvP bull rush held in the air (2: about 0.71 of the protocol 89 air time and travel from a ledge; owner 2026-11-24 "2x (halve the gravity)", after protocol 90's 4 x
+    /// for answer 2's "half the distance" dropped too fast; kind ours). tuning-panel M3c: the simulation reads the config's <see cref="TuneMovementConstants.LedgeChargeAirGravity"/>, whose default this is;
+    /// only that default, the tests and the hash block may name it.</summary>
+    public const float DefaultGravity = 2f;
 
     /// <summary>Whether the rule acts for this config: switched on and Classic PvP (no Musou bit).</summary>
     public static bool Active(SimConfig c) => c.LedgeChargeHalfAir && (c.Extras & ContentExtras.Musou) == 0;
 
-    /// <summary>The gravity factor for a charge tick held in the air (<see cref="Rush.Move"/>, <see cref="Rush.EndsOnLanding"/>): <see cref="Gravity"/> for the bull rush in Classic PvP, else 1.</summary>
-    public static float GravityScale(PlayerState s, SimConfig c) => Active(c) && s.Rush == RushPhase.Rush ? Gravity : 1f;
+    /// <summary>
+    /// The gravity factor for a charge tick held in the air (<see cref="Rush.Move"/>, <see cref="Rush.EndsOnLanding"/>): the config's <see cref="TuneMovementConstants.LedgeChargeAirGravity"/>
+    /// (<see cref="DefaultGravity"/>, 2, unless tuned) for the bull rush in Classic PvP, else 1.
+    /// </summary>
+    public static float GravityScale(PlayerState s, SimConfig c) => Active(c) && s.Rush == RushPhase.Rush ? c.Tunables.Movement.LedgeChargeAirGravity : 1f;
 }

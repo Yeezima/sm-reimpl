@@ -20,7 +20,7 @@ public class TuningM3InterfaceTests
         Assert.Equal(HopTuning.DefaultLockFloor, m.HopLockFloor);
         Assert.Equal(LedgeHop.DefaultEaseSeconds, m.LedgeHopEase);
         Assert.Equal(MeleeCancel.DefaultHopCarry, m.HopCancelCarry);
-        Assert.Equal(LedgeChargeAir.Gravity, TuneMovementConstants.Default.LedgeChargeAirGravity);
+        Assert.Equal(LedgeChargeAir.DefaultGravity, TuneMovementConstants.Default.LedgeChargeAirGravity);
         var s = TuneScoringConstants.Default;
         Assert.Equal(SpawnTimes.PointExtraSeconds, s.PointExtraSeconds);
         Assert.Equal(SpawnTimes.RapidHomeFactor, s.RapidHomeFactor);
