@@ -14,12 +14,12 @@ public class TuningM3InterfaceTests
     public void Every_family_default_equals_the_constant_it_will_replace()
     {
         var m = TuneMeleeConstants.Default;
-        Assert.Equal(KickTuning.PushScale, m.KickPushScale);
-        Assert.Equal(StompTuning.ReleaseAt, m.StompReleaseAt);
-        Assert.Equal(HopTuning.LockKeep, m.HopLockKeep);
-        Assert.Equal(HopTuning.LockFloor, m.HopLockFloor);
-        Assert.Equal(LedgeHop.EaseSeconds, m.LedgeHopEase);
-        Assert.Equal(MeleeCancel.HopCarry, m.HopCancelCarry);
+        Assert.Equal(KickTuning.DefaultPushScale, m.KickPushScale);
+        Assert.Equal(StompTuning.DefaultReleaseAt, m.StompReleaseAt);
+        Assert.Equal(HopTuning.DefaultLockKeep, m.HopLockKeep);
+        Assert.Equal(HopTuning.DefaultLockFloor, m.HopLockFloor);
+        Assert.Equal(LedgeHop.DefaultEaseSeconds, m.LedgeHopEase);
+        Assert.Equal(MeleeCancel.DefaultHopCarry, m.HopCancelCarry);
         Assert.Equal(LedgeChargeAir.Gravity, TuneMovementConstants.Default.LedgeChargeAirGravity);
         var s = TuneScoringConstants.Default;
         Assert.Equal(SpawnTimes.PointExtraSeconds, s.PointExtraSeconds);
@@ -121,7 +121,7 @@ public class TuningM3InterfaceTests
         foreach (var (rows, first, end) in families)
             foreach (var r in rows) Assert.InRange(r.Id, first, end - 1);
         // every family's row is in the default catalog
-        foreach (var (rows, _, _) in families) foreach (var r in rows) Assert.Same(r.Key, TuneCatalog.Default.Find(r.Key)!.Key);
+        foreach (var (rows, _, _) in families) foreach (var r in rows) Assert.Equal(r.Key, TuneCatalog.Default.Find(r.Key)!.Key);
     }
 
     [Fact]
