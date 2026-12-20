@@ -106,7 +106,7 @@ public partial class NetworkView
         {
             _ownDiedAt = _connectedFor;
             if (SoundSystem.MixAuditOn && _sound is not null)
-                GD.Print(string.Create(CultureInfo.InvariantCulture, $"SOUND-DEATH {++_mixAuditDeaths} ms {Time.GetTicksMsec()} t {_connectedFor:F2}: {_sound.RecentLine(1.5)}; {_sound.MeterLine()}"));
+                GD.Print(string.Create(CultureInfo.InvariantCulture, $"SOUND-DEATH {++_mixAuditDeaths} ms {Time.GetTicksMsec()} frame {Engine.GetFramesDrawn()} t {_connectedFor:F2}: {_sound.RecentLine(1.5)}; {_sound.MeterLine()}"));
         }
         _ownWasAlive = me.Alive;
     }
