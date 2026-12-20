@@ -12,8 +12,8 @@ namespace SmTool;
 /// </summary>
 public static class TuningConfigCommand
 {
-    /// <summary>Where the panel writes its exports: <c>%LOCALAPPDATA%\sm-reimpl\tuning-configs\</c>.</summary>
-    public static string Folder() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sm-reimpl", "tuning-configs");
+    /// <summary>Where the panel writes its exports: the panel's own folder (<see cref="SmNet.TuneFileStore.DefaultFolder"/>: <c>%LOCALAPPDATA%\sm-reimpl\tuning-configs\</c>, or a test run's <c>SM_TUNING_CONFIGS</c>).</summary>
+    public static string Folder() => SmNet.TuneFileStore.DefaultFolder();
 
     public static int Run(string[] args)
     {
