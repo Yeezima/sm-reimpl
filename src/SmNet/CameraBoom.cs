@@ -202,7 +202,8 @@ public sealed class CameraBoom
     /// below the soft cast while the speed runs down: speed² ÷ (2 × accel), at most 1.4 m) and the release waits. <paramref name="hardClamp"/> false: no instant clamp to the hard
     /// cast (the leg reaches it by its own pull; the rig camera's single guard keeps the final camera out of walls). The defaults return exactly what the step did before.</para>
     /// <para>playtest-fixes-1221: <paramref name="brake"/> (with a finite <paramref name="pullAccel"/>) also caps the speed at what can still stop at the soft place
-    /// (the discrete stopping speed, pf-int g2; first √(2 × accel × distance)), and the pull never passes the soft place nor runs on once the soft place is at or beyond the camera (the release takes over).</para>
+    /// (the discrete stopping speed, pf-int g2; first √(2 × accel × distance)), so while it closes on the soft place it never passes it. When the soft place jumps out to or past the camera mid-pull
+    /// the speed runs down at the acceleration limit instead of stopping dead: the camera glides on in by speed² ÷ (2 accel), never further than it still had to go to its earlier target (review-2 R2-N2).</para>
     /// </summary>
     public float Step(float soft, float hard, float length, float delta, bool placed, float pullMaxSpeed = PullMaxSpeed, bool hardClamp = true, float pullAccel = float.PositiveInfinity, bool brake = false, float pullRate = PullRate)
     {
@@ -321,10 +322,13 @@ public sealed class CameraBoom
 /// corner or an overhang, the rear-first route's lateral leg starts against the surface and gives up the whole offset (the camera dropped to eye height behind the head); this route
 /// keeps the offset and comes in instead.</item>
 /// </list>
-/// The route with the better place wins (<c>b × |back| + 2 × s × |lateral|</c>: the side and height offset counts double), with <see cref="RouteMargin"/> of hysteresis. Hard guard
-/// (C1-B2): the camera's route at its shares is cast with the hard sphere; where it is blocked, the camera moves toward the blocked place at most <see cref="GuardCutMaxSpeed"/> a second
-/// while a near-plane-sized sphere (<see cref="NearRadius"/>) still reaches the moved place along the route (the camera is then behind no surface: the hard sphere only grazes an edge),
-/// else at once (a surface truly between the head and the camera). Lookahead lines (the player a moment ahead) may lower the back target. All numbers ours. Tested in <c>RearPullRigTests</c>.
+/// Line of sight (pf-int g3, review-2 R2-B1): each route's place comes in along the straight line from the head where a soft sphere cast from <see cref="SightSkip"/> along it is blocked
+/// (head-high cover the shoulder-first route goes over, a lintel the rear-first route goes under), so the camera never rests with geometry between it and the head.
+/// Score <c>b × |back| + 2 × s × |lateral|</c> (the side and height offset counts double): rear first unless shoulder first is better by <see cref="RouteMargin"/>, back to rear first as
+/// soon as it scores as well (R2-S1). Hard guard (C1-B2): the camera's route at its shares and its line of sight are cast with the hard sphere; where either is blocked, the camera moves
+/// toward the blocked place at most <see cref="GuardCutMaxSpeed"/> a second while a near-plane-sized sphere (<see cref="NearRadius"/>) still reaches the moved place along either route
+/// (the camera is in the open: an edge grazed, or cover crossing the line of sight), else at once (a surface truly between the head and the camera). Casts a frame: four route legs,
+/// two per lookahead line, two sight lines (one more where blocked) and the guard's three (two route legs, one sight line); up to seven more when the guard fires. Lookahead lines (the player a moment ahead) may lower the back target. All numbers ours. Tested in <c>RearPullRigTests</c>.
 /// </summary>
 public sealed class RearPullRig(CameraBoom back, CameraBoom side)
 {
@@ -338,6 +342,9 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
     public const float NearRadius = 0.09f;
     /// <summary>pf-int g2 (ours): m of score the other route must gain before the camera changes route (no flicker between two equal places).</summary>
     public const float RouteMargin = 0.3f;
+    /// <summary>pf-int g3 (review-2 R2-B1, ours): m, the first stretch of the line of sight from the head that the sight cast leaves out. Geometry that close is the routes' business (it is
+    /// beside the head, a pillar or crate at the shoulder, and must not move the camera; behind, the back leg meets it first).</summary>
+    public const float SightSkip = 0.5f;
 
     /// <summary>The back share's boom (the rig camera's pivot-leg boom).</summary>
     public CameraBoom Back { get; } = back;
@@ -356,6 +363,18 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
         return l < 1e-3f ? 1f : Math.Clamp(cast(from, to, radius) / l, 0f, 1f);
     }
 
+    /// <summary>The share of the line from <paramref name="head"/> to <paramref name="p"/> a sphere of <paramref name="radius"/> passes, cast from <see cref="SightSkip"/> along it (1 when
+    /// the line is shorter or clear).</summary>
+    float SightFree(Vector3 head, Vector3 p, float radius)
+    {
+        float l = Vector3.Distance(head, p);
+        if (l <= SightSkip + 1e-3f) return 1f;
+        var start = head + (p - head) * (SightSkip / l);
+        float rest = l - SightSkip, clear = _cast!(start, p, radius);
+        return clear >= rest - 1e-3f ? 1f : Math.Clamp((SightSkip + MathF.Max(clear, 0f)) / l, 0f, 1f);
+    }
+    Cast? _cast;
+
     /// <summary>
     /// One frame: the camera's place. <paramref name="head"/> the casts' start, <paramref name="rear"/> the back vector's end, <paramref name="wanted"/> the unobstructed camera (returned
     /// exactly when nothing is in the way), <paramref name="aheadFrom"/> / <paramref name="aheadTo"/> back lines a moment ahead (soft target only; moved by the lateral share on the
@@ -364,7 +383,7 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
     public Vector3 Place(Vector3 head, Vector3 rear, Vector3 wanted, ReadOnlySpan<Vector3> aheadFrom, ReadOnlySpan<Vector3> aheadTo, Cast cast, float softRadius, float hardRadius,
         float delta, bool placed, out Vector3 rearAt)
     {
-        GuardMove = 0f; GuardInstant = false;
+        GuardMove = 0f; GuardInstant = false; _cast = cast;
         var backV = rear - head;
         var lateral = wanted - rear;
         float backLength = backV.Length(), sideLength = lateral.Length();
@@ -391,9 +410,16 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
             for (int i = 0; i < Math.Min(aheadFrom.Length, aheadTo.Length); i++)
                 if (Vector3.Distance(aheadFrom[i], aheadTo[i]) > 1e-3f) bS = MathF.Min(bS, Free(cast, aheadFrom[i] + shift, aheadTo[i] + shift, softRadius));
         }
+        // Sight (pf-int g3, review-2 R2-B1): the straight line from the head to each route's place, from SightSkip on. Where the soft sphere meets the level on it (cover or a lintel
+        // the route goes over or under), that route's place comes in along the line to where it still passes: the player's head is never left behind geometry.
+        float Sight(float bb, float ss) => SightFree(head, head + backV * bb + lateral * ss, softRadius);
+        float fR = Sight(bR, sR), fS = Sight(bS, sS);
+        bR *= fR; sR *= fR; bS *= fS; sS *= fS;
         float scoreR = bR * backLength + 2f * sR * sideLength, scoreS = bS * backLength + 2f * sS * sideLength;
-        if (!placed) ShoulderFirst = scoreS > scoreR;
-        else if (ShoulderFirst ? scoreR > scoreS + RouteMargin : scoreS > scoreR + RouteMargin) ShoulderFirst = !ShoulderFirst;
+        // Rear first unless shoulder first is clearly better (by RouteMargin); back to rear first as soon as it is as good (review-2 R2-S1: no latch in the open). A route change moves
+        // nothing by itself (the same shares, other targets).
+        if (!placed) ShoulderFirst = scoreS > scoreR + RouteMargin;
+        else ShoulderFirst = ShoulderFirst ? scoreS > scoreR + 1e-3f : scoreS > scoreR + RouteMargin;
         float bT = ShoulderFirst ? bS : bR, sT = ShoulderFirst ? sS : sR;
 
         float pb = hasBack ? Back.Fraction : 1f, ps = hasSide ? Side.Fraction : 1f;   // last frame's shares: the guard's cap is measured from that place
@@ -403,22 +429,24 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
         float b = hasBack ? Back.Fraction : 1f, sh = hasSide ? Side.Fraction : 1f;
 
         // The hard guard along the route at the shares: head -> corner -> camera.
-        bool shoulder = ShoulderFirst;
-        Vector3 Corner(float bb, float ss) => shoulder ? head + lateral * ss : head + backV * bb;
+        Vector3 Corner(float bb, float ss, bool shoulder) => shoulder ? head + lateral * ss : head + backV * bb;
         Vector3 At(float bb, float ss) => head + backV * bb + lateral * ss;
-        bool Reaches(float bb, float ss, float radius)
+        bool Reaches(float bb, float ss, float radius, bool shoulder)   // along a route
         {
-            var c = Corner(bb, ss); var p = At(bb, ss);
+            var c = Corner(bb, ss, shoulder); var p = At(bb, ss);
             float l1 = Vector3.Distance(head, c), l2 = Vector3.Distance(c, p);
             return (l1 < 1e-3f || cast(head, c, radius) >= l1 - 1e-3f) && (l2 < 1e-3f || cast(c, p, radius) >= l2 - 1e-3f);
         }
-        if (!Reaches(b, sh, hardRadius))
+        if (!Reaches(b, sh, hardRadius, ShoulderFirst) || SightFree(head, At(b, sh), hardRadius) < 1f)
         {
             // The blocked place: the first leg up to its hard-free share, then the second leg from that corner up to its own hard-free share.
-            float h1 = Free(cast, head, Corner(b, sh), hardRadius);
+            bool shoulder = ShoulderFirst;
+            float h1 = Free(cast, head, Corner(b, sh, shoulder), hardRadius);
             float hb, hs;
-            if (shoulder) { hs = sh * h1; hb = b * Free(cast, Corner(b, hs), At(b, hs), hardRadius); }
-            else { hb = b * h1; hs = sh * Free(cast, Corner(hb, sh), At(hb, sh), hardRadius); }
+            if (shoulder) { hs = sh * h1; hb = b * Free(cast, Corner(b, hs, true), At(b, hs), hardRadius); }
+            else { hb = b * h1; hs = sh * Free(cast, Corner(hb, sh, false), At(hb, sh), hardRadius); }
+            float hl = SightFree(head, At(hb, hs), hardRadius);   // then in along the line of sight to where it is clear
+            hb *= hl; hs *= hl;
             var now = At(b, sh);
             // The cap counts from last frame's place (the pull's own step this frame included); never out past the step's place.
             pb = MathF.Max(pb, b); ps = MathF.Max(ps, sh);
@@ -428,7 +456,9 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
             {
                 float k = 1f - cap / gap;   // the capped place, on the way from last frame's place to the blocked place
                 float cb = MathF.Min(b, hb + (pb - hb) * k), cs = MathF.Min(sh, hs + (ps - hs) * k);
-                if (Reaches(cb, cs, NearRadius)) { nb = cb; ns = cs; }
+                // Capped while either route reaches the capped place (it is in the open: an edge grazed, or cover the camera passes over or round crossing the line of sight,
+                // the head seen again within a few frames); else at once.
+                if (Reaches(cb, cs, NearRadius, shoulder) || Reaches(cb, cs, NearRadius, !shoulder)) { nb = cb; ns = cs; }
                 else GuardInstant = true;
             }
             GuardMove = Vector3.Distance(now, At(nb, ns));

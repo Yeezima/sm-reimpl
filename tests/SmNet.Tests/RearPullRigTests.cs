@@ -151,7 +151,7 @@ public class RearPullRigTests(ITestOutputHelper output)
         }
         output.WriteLine($"rear wall: largest step {worstStep * 100f:F1} cm a frame, least clearance {worstClear:F3} m, nearest the head {nearest:F2} m");
         Assert.True(worstClear >= Hard - 2e-3f, $"camera inside the hard radius: {worstClear:F3} m");
-        Assert.True(worstStep <= 2f * CameraBoom.RearPullMaxSpeed * Dt + 1e-3f, $"a frame moved {worstStep:F3} m");
+        Assert.True(worstStep <= RearPullRig.GuardCutMaxSpeed * Dt + 1e-3f, $"a frame moved {worstStep:F3} m");   // review-2 R2-N4: the stated 0.3 m a frame
         Assert.True(nearest > 0.6f, "a wall right behind keeps the camera at the shoulder, not in the head");
     }
 
@@ -192,10 +192,10 @@ public class RearPullRigTests(ITestOutputHelper output)
         return new Slab(new Vector3(0f, -2f, 0f) - n * 0.25f, n, 0.25f);
     }
 
-    static Vector3 Settle(RearPullRig rig, RearPullRig.Cast cast, int frames = 180)
+    static Vector3 Settle(RearPullRig rig, RearPullRig.Cast cast, int frames = 180, bool fresh = true)
     {
         Vector3 cam = default;
-        for (int i = 0; i < frames; i++) cam = rig.Place(Head, Rear, Wanted, default, default, cast, Soft, Hard, Dt, i > 0, out _);
+        for (int i = 0; i < frames; i++) cam = rig.Place(Head, Rear, Wanted, default, default, cast, Soft, Hard, Dt, i > 0 || !fresh, out _);
         return cam;
     }
 
@@ -214,6 +214,7 @@ public class RearPullRigTests(ITestOutputHelper output)
         Assert.True(cam.Z >= 1.85f, $"height offset given up: {cam.Z:F2} m (wanted 1.90)");
         Assert.True(Vector3.Distance(cam, Head) > 1f, "the camera stays out of the head");
         Assert.True(wall.Distance(cam) >= Hard - 2e-3f, "never inside the wall");
+        Assert.True(SeesHead(World(wall), cam), "the head hidden");
     }
 
     [Fact]
@@ -227,6 +228,7 @@ public class RearPullRigTests(ITestOutputHelper output)
         Assert.True(Clearance(cam, walls) >= Hard - 2e-3f, "never inside a wall");
         Assert.True(Vector3.Distance(cam, Head) > 1f, "the camera stays out of the head");
         Assert.True(cam.Z >= 1.7f, $"most of the height offset given up: {cam.Z:F2} m (head 1.60, wanted 1.90)");
+        Assert.True(SeesHead(World(walls), cam), "the head hidden");
     }
 
     [Fact]
@@ -239,6 +241,7 @@ public class RearPullRigTests(ITestOutputHelper output)
         output.WriteLine($"ledge: camera {cam.X:F2} right, {cam.Y:F2} back, {cam.Z:F2} up, clearance {ledge.Distance(cam):F3} m");
         Assert.True(cam.Z >= 1.85f && cam.X >= 0.6f, $"offset given up: {cam.X:F2} right, {cam.Z:F2} up");
         Assert.True(ledge.Distance(cam) >= Hard - 2e-3f, "never inside the ledge");
+        Assert.True(SeesHead(World(ledge), cam), "the head hidden");
     }
 
     [Fact]
@@ -259,7 +262,7 @@ public class RearPullRigTests(ITestOutputHelper output)
         }
         output.WriteLine($"edge: largest step {worst:F3} m a frame at 60 fps (cap {RearPullRig.GuardCutMaxSpeed * Dt:F3}), least clearance {least:F3} m");
         Assert.True(worst <= RearPullRig.GuardCutMaxSpeed * Dt + 1e-3f, $"a one-frame pull-in of {worst:F2} m");
-        Assert.True(least > 0f, "never inside the box");
+        Assert.True(least >= RearPullRig.NearRadius - 2e-3f, $"a capped place {least:F3} m from the box, nearer than the near-plane sphere");
     }
 
     [Fact]
@@ -316,5 +319,125 @@ public class RearPullRigTests(ITestOutputHelper output)
         float before = Run((shifts, cast, placed) => OldLegs(old, cast, Head, Wanted, pivot, placed, shifts));
         output.WriteLine($"square wall at 4 m/s: largest change of the step between frames old {before * 100f:F2} cm, new {now * 100f:F2} cm");
         Assert.True(now <= 0.6f * before, "the rear pull is not clearly gentler than the old legs (at most 60 % of their largest change between frames)");
+    }
+
+    // ---- review-2 (pf-int g3): R2-B1 the head is never hidden behind geometry between it and the camera; R2-S1 the route does not latch shoulder first; R2-N1 a wall turned past square ----
+
+    // the live rig's shape (g2 CAMTEST, pitch -0.10): the camera 4.29 m back, 0.65 m right and 1.11 m above the head
+    static readonly Vector3 LiveRear = new(0f, -4.29f, 1.6f);
+    static readonly Vector3 LiveWanted = new(0.65f, -4.29f, 2.71f);
+
+    /// <summary>Whether a thin line from the head reaches the camera: nothing of the level between them (the player is seen).</summary>
+    static bool SeesHead(RearPullRig.Cast cast, Vector3 cam) => cast(Head, cam, 0.01f) >= Vector3.Distance(Head, cam) - 2e-3f;
+
+    static Vector3 SettleLive(RearPullRig rig, RearPullRig.Cast cast, int frames = 180)
+    {
+        Vector3 cam = default;
+        for (int i = 0; i < frames; i++) cam = rig.Place(Head, LiveRear, LiveWanted, default, default, cast, Soft, Hard, Dt, i > 0, out _);
+        return cam;
+    }
+
+    public static IEnumerable<object[]> LiveCover() =>
+    [
+        ["a 2.2 m crate 1.5 m behind the head", new Box(new Vector3(-1f, -2.5f, 0f), new Vector3(1f, -1.5f, 2.2f))],
+        ["a 1.9 m barricade 1 m behind the head", new Box(new Vector3(-3f, -1.4f, 0f), new Vector3(3f, -1f, 1.9f))],
+        ["a lintel from 2 m up, 2 m behind the head", new Box(new Vector3(-5f, -2.3f, 2f), new Vector3(5f, -2f, 5f))],
+    ];
+
+    [Theory]
+    [MemberData(nameof(LiveCover))]
+    public void Cover_or_a_lintel_behind_never_hides_the_head_with_the_live_rig(string what, object shape)
+    {
+        var box = (Box)shape;
+        var cast = World(box);
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        var cam = SettleLive(rig, cast);
+        output.WriteLine($"{what}: camera {cam.X:F2} right, {cam.Y:F2} back, {cam.Z:F2} up, {Vector3.Distance(cam, Head):F2} m from the head, clearance {box.Distance(cam):F3} m, route {(rig.ShoulderFirst ? "shoulder" : "rear")} first, head seen {SeesHead(cast, cam)}");
+        Assert.True(SeesHead(cast, cam), "the camera rests behind the geometry with the head hidden");
+        Assert.True(box.Distance(cam) >= Hard - 2e-3f, "never inside the geometry");
+        Assert.True(Vector3.Distance(cam, Head) > 1f, "the camera stays out of the head");
+    }
+
+    [Theory]
+    [MemberData(nameof(LiveCover))]
+    public void Backing_toward_cover_or_a_lintel_keeps_the_head_in_sight_every_frame(string what, object shape)
+    {
+        // the player backs up at 4 m/s from 4 m further away until the geometry stands where the settle test has it (the same relative motion: the geometry moves in)
+        var box = (Box)shape;
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        Vector3 last = default; float worst = 0f; int hidden = 0;
+        for (int i = 0; i < 180; i++)
+        {
+            float off = MathF.Max(4f - 4f * Dt * i, 0f);
+            var moved = new Box(box.Min - new Vector3(0f, off, 0f), box.Max - new Vector3(0f, off, 0f));
+            var cast = World(moved);
+            var cam = rig.Place(Head, LiveRear, LiveWanted, default, default, cast, Soft, Hard, Dt, i > 0, out _);
+            if (!SeesHead(cast, cam)) hidden++;
+            if (i > 0) worst = MathF.Max(worst, Vector3.Distance(cam, last));
+            Assert.True(moved.Distance(cam) >= Hard - 2e-3f, $"{what}, frame {i}: inside the geometry");
+            last = cam;
+        }
+        output.WriteLine($"{what}: frames with the head hidden {hidden}, largest step {worst:F3} m a frame");
+        Assert.Equal(0, hidden);
+    }
+
+    [Fact]
+    public void After_an_angled_wall_objects_in_front_or_beside_still_move_nothing()
+    {
+        // R2-S1: settle shoulder first against an angled wall, step into the open, then meet a crate in front and pillars beside (one 0.9 m right, where a latched shoulder-first route
+        // would lose part of its lateral leg)
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        Settle(rig, World(AngledWall(10f)));
+        Assert.True(rig.ShoulderFirst, "the angled wall takes the shoulder-first route (the scenario's premise)");
+        Settle(rig, World(), 60, fresh: false);
+        output.WriteLine($"in the open after the angled wall: route {(rig.ShoulderFirst ? "shoulder" : "rear")} first");
+        Assert.False(rig.ShoulderFirst, "the route latched shoulder first in the open");
+        var shapes = new IShape[][]
+        {
+            [new Box(new Vector3(0.9f, -0.3f, 0f), new Vector3(1.4f, 0.3f, 3f))],
+            [new Box(new Vector3(0.45f, -0.4f, 0f), new Vector3(1.2f, 0.6f, 2.2f))],
+            [new Box(new Vector3(-0.6f, 0.35f, 0f), new Vector3(0.6f, 1.4f, 1.9f))],
+            [new Box(new Vector3(-3f, -0.4f, 2.18f), new Vector3(3f, 0.4f, 3f))],   // a beam over the head, its underside 0.58 m above it
+        };
+        for (int k = 0; k < shapes.Length; k++)
+        {
+            // two rigs with the same history (shoulder first against the wall, then a moment in the open, still releasing): one meets the object, the other stays in the open
+            var with = new RearPullRig(new CameraBoom(), new CameraBoom());
+            var without = new RearPullRig(new CameraBoom(), new CameraBoom());
+            foreach (var r in new[] { with, without }) { Settle(r, World(AngledWall(10f))); Settle(r, World(), 20, fresh: false); }
+            var cast = World(shapes[k]);
+            for (int i = 0; i < 180; i++)
+            {
+                var cam = with.Place(Head, Rear, Wanted, default, default, cast, Soft, Hard, Dt, true, out _);
+                var open = without.Place(Head, Rear, Wanted, default, default, World(), Soft, Hard, Dt, true, out _);
+                Assert.True(cam == open, $"object {k}, frame {i}: the object moved the camera {Vector3.Distance(cam, open):F3} m (route {(with.ShoulderFirst ? "shoulder" : "rear")} first)");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_wall_turned_through_square_eases_the_camera_across_without_a_dip_or_a_jump(bool live)
+    {
+        // R2-N1: the view turns at 60 degrees a second so the wall 2 m behind goes from 30 degrees one way to 30 degrees the other (the test rig's shape, and the live rig's)
+        var rear = live ? LiveRear : Rear; var wanted = live ? LiveWanted : Wanted;
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        Vector3 last = default; float worst = 0f, lowest = float.MaxValue, leastRight = float.MaxValue; int hidden = 0;
+        for (int i = 0; i < 120; i++)
+        {
+            var wall = AngledWall(30f - i);
+            var cast = World(wall);
+            var cam = rig.Place(Head, rear, wanted, default, default, cast, Soft, Hard, Dt, i > 0, out _);
+            if (i > 0) worst = MathF.Max(worst, Vector3.Distance(cam, last));
+            if (i > 30) { lowest = MathF.Min(lowest, cam.Z); leastRight = MathF.Min(leastRight, cam.X); }
+            if (!SeesHead(cast, cam)) hidden++;
+            Assert.True(wall.Distance(cam) >= Hard - 2e-3f, $"frame {i}: inside the wall");
+            last = cam;
+        }
+        output.WriteLine($"wall turned through square: largest step {worst:F3} m a frame, lowest {lowest:F2} m up, least {leastRight:F2} m right, frames with the head hidden {hidden}");
+        Assert.True(worst <= RearPullRig.GuardCutMaxSpeed * Dt + 1e-3f, $"a frame moved {worst:F3} m");
+        Assert.True(lowest >= wanted.Z - 0.15f, $"the camera dipped to {lowest:F2} m (wanted {wanted.Z:F2})");
+        Assert.Equal(0, hidden);
     }
 }

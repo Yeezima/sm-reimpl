@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5454 spec table rows: **4162 tagged**, 834 not tagged (read from data with high confidence), 458 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1025 rows of the changes document.
+Scanned 5455 spec table rows: **4163 tagged**, 834 not tagged (read from data with high confidence), 458 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1025 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -39,7 +39,7 @@ Scanned 5454 spec table rows: **4162 tagged**, 834 not tagged (read from data wi
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
-| Camera (critical) | 91 | 84 | 73 | 25 | 0 |
+| Camera (critical) | 92 | 85 | 74 | 25 | 0 |
 | HUD and hit feedback (critical) | 162 | 156 | 101 | 20 | 0 |
 | Sound mix (critical) | 366 | 347 | 264 | 81 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
@@ -53,15 +53,15 @@ Scanned 5454 spec table rows: **4162 tagged**, 834 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4162** | 3824 | 2725 | 1221 | 37 |
+| **All areas** | **4163** | 3825 | 2726 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2876 |
+| kind: ours | 2877 |
 | confidence: medium | 1386 |
-| confidence: low | 1219 |
+| confidence: low | 1220 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
@@ -2170,7 +2170,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-4FF3ABD9` | Light melee flinch | a light melee hit (the whole normal combo, the knife's included) shows the graph's "Random Flinches" (`hkbWeightedRandomSelector`, read since this pass, entered on `Hit_Flinch`): `SM_REC_Flinch_L_High_01`, `_L_Mid_01`, `_M_High_01`, `_M_Mid_01`, `_R_High_01`… (s) | kind: ours; kind: user's knowledge; confidence: medium | graph (the clips and weights); the owner's recollection (no stagger, no interrupt); that light hits send `Hit_Flinch` is ours (the original's light hits name… | Light melee flinch: compare with SM1 by watching the reaction and timing it frame by frame. Ours: a light melee hit (the whole normal combo, the knife's included)… | ☐ |
 | `R-5A4C9742` | Flinches never block an action | no flinch is a simulated reaction: gunfire and light melee hits on a player in a reload, a melee combo, an evade or a weapon switch leave its whole action timeline tick for tick as unhit (`HitReactionNoBlockTests`, 8 cases) | notes: user's knowledge | the owner's recollection; tests | Flinches never block an action: compare with SM1 by watching the reaction and timing it frame by frame. Ours: no flinch is a simulated reaction: gunfire and light melee hits on a… | ☐ |
 
-### Camera (gameplay-critical) (91)
+### Camera (gameplay-critical) (92)
 
 *Spec section: Camera, aim mode, shot convergence and hit confirmation (M20; protocol 12)*
 
@@ -2263,10 +2263,11 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-83F10FEF` | Back and lateral shares, two routes | the camera is the head plus a share of the **back** vector (from the head straight back to the point behind the drawn head at the camera's distance and the head's height) plus a share of the **lateral** vector (the camera's side and height offset). The soft… (m) | kind: ours; confidence: low | owner direction 2026-12-21; review-1; values ours | Back and lateral shares, two routes: compare with SM1 by timing a run over a known distance. Ours: the camera is the head plus a share of the back vector (from the head… | ☐ |
+| `R-83F10FEF` | Back and lateral shares, two routes | the camera is the head plus a share of the **back** vector (from the head straight back to the point behind the drawn head at the camera's distance and the head's height) plus a share of the **lateral** vector (the camera's side and height offset). The soft… (m) | kind: ours; confidence: low | owner direction 2026-12-21; review-1; review-2; values ours | Back and lateral shares, two routes: compare with SM1 by timing a run over a known distance. Ours: the camera is the head plus a share of the back vector (from the head… | ☐ |
+| `R-0DD4745C` | Line of sight | the straight line from the head to each route's place is cast with the soft 0.28 m sphere from **0.5 m** along it; where it is blocked, that route's place comes in along the line to where the sphere still passes, so the camera never rests with level geometry… (m) | kind: ours; confidence: low | review-2; values ours | Line of sight: compare with SM1 by measuring on a flat spot of the same map. Ours: the straight line from the head to each route's place is cast with… | ☐ |
 | `R-05FE8DA5` | Rear pull-in speed | each share's pull moves at most **12 m/s** (0.2 m a frame at 60 fps; the old legs 28 m/s), exponential at **20 /s** toward its soft place (the legs' rate); g2 raised the first version's 6 m/s, which let the soft place run ahead of the pull and handed the move… (m/s, 1/s) | kind: ours; confidence: low | owner direction ("smoother"); value ours | Rear pull-in speed: compare with SM1 by timing a run over a known distance. Ours: each share's pull moves at most 12 m/s (0.2 m a frame at 60 fps; the… | ☐ |
 | `R-A92276E7` | Rear pull-in acceleration and braking | the pull's speed changes by at most **30 m/s²** (0.8 cm per frame² at 60 fps; the old legs 280 m/s², 7.8 cm) and is capped at the discrete stopping speed (moving at v, then slowing by 30 m/s² each frame, it stops exactly at the soft place: v²/60 + v × frame… (m/s²) | kind: ours; confidence: low | owner direction ("smoother"); value ours | Rear pull-in acceleration and braking: compare with SM1 by timing a run over a known distance. Ours: the pull's speed changes by at most 30 m/s² (0.8 cm per frame² at 60… | ☐ |
-| `R-BEEA5B89` | Hard guard (capped) | the camera's route at its shares is cast with the hard **0.13 m** sphere; where it is blocked, the blocked place is the first leg up to its hard-free share and the second leg from there up to its own. The camera moves toward it at most **18 m/s** from last… (m/s, m) | kind: ours; confidence: low | review-1; values ours | Hard guard (capped): compare with SM1 by timing a run over a known distance. Ours: the camera's route at its shares is cast with the hard 0.13 m sphere… | ☐ |
+| `R-BEEA5B89` | Hard guard (capped) | the camera's route at its shares, and its line of sight from 0.5 m, are cast with the hard **0.13 m** sphere; where either is blocked, the blocked place is the first leg up to its hard-free share, the second leg from there up to its own, then in along the… (m/s, m) | kind: ours; confidence: low | review-1; values ours | Hard guard (capped): compare with SM1 by timing a run over a known distance. Ours: the camera's route at its shares, and its line of sight from 0.5 m… | ☐ |
 | `R-006F2081` | Rear lookahead | the rear line's soft target also takes the same line for the player 0.12 s and 0.25 s ahead: the head moved by its velocity and stopped **0.1 m** short of where a 0.28 m sphere meets geometry (so its rear line does not start against a face it runs along), the… (s) | kind: ours; confidence: low | ours | Rear lookahead: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the rear line's soft target also takes the same line for the player… | ☐ |
 | `R-733DE681` | Release | unchanged: a 0.2 s hold, a 0.15 m margin, then the eased release (3 /s ramped over 0.25 s, at most 5 m/s) | kind: ours; confidence: low | ours | Release: compare with SM1 with side-by-side screenshots in the same spot. Ours: unchanged: a 0.2 s hold, a 0.15 m margin, then the eased release (3… | ☐ |
 
