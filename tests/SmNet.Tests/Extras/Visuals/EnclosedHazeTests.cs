@@ -5,7 +5,8 @@ namespace SmNet.Tests.Extras.Visuals;
 /// <summary>
 /// fog-glow-1218 T1 (owner cards 2026-12-18 and 2026-12-19, "Five plus Chem Refinery"; grew from waste-haze-1217's Waste Management only): on the six
 /// enclosed maps the effective Distance haze part is off; the saved toggles, every other part and every other map are unchanged, and the next map resolves
-/// from the saved toggles again.
+/// from the saved toggles again. playtest-fixes-1221 H1 (owner 2026-12-21, "remove the haze on the wall on the prison yard map"): the Mapmaker map Prison Yard
+/// (<c>cm_prison_yard</c>) joins the list; every other Mapmaker map keeps the haze.
 /// </summary>
 [Collection(VisualSettingsFile.Name)]
 public sealed class EnclosedHazeTests : IDisposable
@@ -45,6 +46,8 @@ public sealed class EnclosedHazeTests : IDisposable
     [InlineData("mp_dlc2_map1")]
     [InlineData("MP_DLC2_MAP4")]
     [InlineData(" mp_tdm_18 ")]
+    [InlineData("cm_prison_yard")]
+    [InlineData("CM_PRISON_YARD")]
     public void Every_enclosed_map_resolves_the_haze_off(string map)
     {
         Assert.True(VisualStyleRules.HazeExcluded(map));
@@ -52,10 +55,11 @@ public sealed class EnclosedHazeTests : IDisposable
     }
 
     [Fact]
-    public void The_enclosed_set_is_the_owner_s_six_maps()
+    public void The_haze_free_set_is_the_owner_s_six_maps_and_Prison_Yard()
     {
-        // Pinned so an edit of the list is deliberate (owner card 2026-12-19: Waste Management, Manufactorum, Basilica, Hab Center, Dome Mechanicus, Chem Refinery).
-        Assert.Equal(new[] { "mp_dlc2_map1", "mp_dlc2_map4", "mp_tdm_01", "mp_tdm_09", "mp_tdm_11", "mp_tdm_18" },
+        // Pinned so an edit of the list is deliberate (owner card 2026-12-19: Waste Management, Manufactorum, Basilica, Hab Center, Dome Mechanicus, Chem Refinery;
+        // owner 2026-12-21: the Mapmaker map Prison Yard).
+        Assert.Equal(new[] { "cm_prison_yard", "mp_dlc2_map1", "mp_dlc2_map4", "mp_tdm_01", "mp_tdm_09", "mp_tdm_11", "mp_tdm_18" },
             VisualStyleRules.HazeFreeMaps.Order(StringComparer.Ordinal).ToArray());
     }
 
@@ -68,7 +72,11 @@ public sealed class EnclosedHazeTests : IDisposable
     [InlineData("mp_dlc1_map2")]
     [InlineData("mp_dlc2_map2")]
     [InlineData("mp_dlc2_map3")]
-    [InlineData("cm_prison_yard")]
+    [InlineData("cm_arena_b")]
+    [InlineData("cm_other_arena")]
+    [InlineData("cm_prison_yard_2")]
+    [InlineData("cm_prison")]
+    [InlineData("Prison Yard")]
     [InlineData("wf_a1")]
     [InlineData("mp_tdm_110")]
     [InlineData("mp_tdm_11b")]
@@ -133,7 +141,7 @@ public sealed class EnclosedHazeTests : IDisposable
         string file = VisualSettings.PathOverride!;
         byte[] before = File.ReadAllBytes(file);
         var stamp = File.GetLastWriteTimeUtc(file);
-        string[] rotation = ["mp_tdm_02", "mp_tdm_01", "mp_tdm_17", "MP_TDM_09", "mp_dlc2_map2", "mp_dlc2_map1", "cm_prison_yard"];
+        string[] rotation = ["mp_tdm_02", "mp_tdm_01", "mp_tdm_17", "MP_TDM_09", "mp_dlc2_map2", "mp_dlc2_map1", "cm_prison_yard", "cm_arena_b"];
         foreach (var map in rotation)
         {
             VisualSettings.Reset();   // read back from the file, as a fresh run would
