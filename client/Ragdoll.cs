@@ -369,15 +369,29 @@ public sealed partial class Ragdoll : Node3D
         Simulating = true;
         _deathFocus = (skeletonToWorld * _deathGlobal[def.Bodies[def.FocusBody].Bone]).Origin;
         _flightPeak = _deathFocus.Y;
+        _flightAt = _deathFocus;
         Sync();
     }
 
     /// <summary>melee-1221 M2: started by the death fling (<see cref="Start"/>'s even push).</summary>
     public bool Flung { get; private set; }
     float _flightPeak;
+    Vector3 _flightAt;
 
     /// <summary>melee-1221 M2 (measurement): how far a flung corpse's chest came to rest from where it died, horizontally, and its highest point above that (m; set when it settles).</summary>
     public (float Distance, float Peak)? Flight { get; private set; }
+
+    /// <summary>melee-1221 M2 (measurement): once per flung corpse, when it settles or (still moving: a respawn took it first) when it leaves the scene, how far its chest is from where it died.</summary>
+    void NoteFlight(string how)
+    {
+        if (!Flung || Flight is not null || Lost) return;
+        var at = _flightAt;   // the chest as last seen in the tree (a node leaving the tree has no valid global transform)
+        var flight = (Distance: new Vector2(at.X - _deathFocus.X, at.Z - _deathFocus.Z).Length(), Peak: _flightPeak - _deathFocus.Y);
+        Flight = flight;
+        GD.Print($"death fling: P{PlayerId}'s corpse {how} {flight.Distance:F1} m from where it died, {flight.Peak:F1} m at its highest, after {Age:F1} s");
+    }
+
+    public override void _ExitTree() => NoteFlight("was removed before it settled,");
 
     /// <summary>Test aid: bodies started with the death clip's motion (hit reactions).</summary>
     public static int ClipMotionBodies;
@@ -429,7 +443,7 @@ public sealed partial class Ragdoll : Node3D
         // Still for RestSeconds, or too long: bake. Also bake when the body has fallen out of the world.
         _stillFor = linear < RestLinear && angular < RestAngular ? _stillFor + delta : 0.0;
         if (DebugLog && (int)(Age * 2) != (int)((Age - delta) * 2)) GD.Print($"  ragdoll P{PlayerId} age {Age:F1} s: max linear {linear:F2} m/s, max angular {angular:F2} rad/s, still for {_stillFor:F1} s");
-        if (Flung && _bodies[_def.FocusBody] is { } flying) _flightPeak = MathF.Max(_flightPeak, flying.GlobalPosition.Y);
+        if (Flung) { _flightAt = FocusPoint; _flightPeak = MathF.Max(_flightPeak, _flightAt.Y); }
         bool lost = _bodies[_def.FocusBody] is { } chest && chest.GlobalPosition.Y < LostBelowY;
         if (lost) { Lost = true; if (Character is not null) Character.Visible = false; }   // fell out of the world: hide the body, the camera stays at the death place
         if (_stillFor >= RestSeconds || Age >= MaxSeconds || lost) Bake();
@@ -472,13 +486,7 @@ public sealed partial class Ragdoll : Node3D
         if (!Simulating) return;
         Sync();
         SettledAfter = Age;
-        if (Flung && !Lost && _skeleton is not null && _def is not null)
-        {
-            var rest = FocusPoint;
-            var flight = (Distance: new Vector2(rest.X - _deathFocus.X, rest.Z - _deathFocus.Z).Length(), Peak: _flightPeak - _deathFocus.Y);
-            Flight = flight;
-            GD.Print($"death fling: P{PlayerId}'s corpse came to rest {flight.Distance:F1} m from where it died, {flight.Peak:F1} m at its highest, after {Age:F1} s");
-        }
+        NoteFlight("came to rest");   // melee-1221 M2: a flung corpse's measurement
         Simulating = false;
         foreach (var j in _joints) j?.QueueFree();
         foreach (var b in _bodies) b?.QueueFree();
