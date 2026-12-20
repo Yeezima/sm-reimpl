@@ -83,18 +83,18 @@ public sealed partial class TuneCatalog
     internal static IEnumerable<TuneRow> ScoringRows()
     {
         // rewards and spawn times (ids 1300..1309)
-        yield return ScoringRow(1300, "scoring/reward_savior_window", TuneTab.Scoring, "Savior: the opponent hurt a teammate within", "s", 600f, TuneTiming.Live,
-            s => s.SaviorWindow, (s, v) => s with { SaviorWindow = v }) with { Note = "from the next kill" };
-        yield return ScoringRow(1301, "scoring/reward_long_shot_distance", TuneTab.Scoring, "Long Shot: a weapon kill from at least", "m", 10000f, TuneTiming.Live,
-            s => s.LongShotDistance, (s, v) => s with { LongShotDistance = v }) with { Note = "from the next kill (measured at shot time)" };
-        yield return ScoringRow(1302, "scoring/spawn_point_extra", TuneTab.Scoring, "Control point spawn: extra wait", "s over the respawn time", 600f, TuneTiming.NextDeath,
+        yield return ScoringRow(1300, "scoring/reward_savior_window", TuneTab.Scoring, "Savior window", "s", 600f, TuneTiming.Live,
+            s => s.SaviorWindow, (s, v) => s with { SaviorWindow = v }) with { Note = "a kill is a save when the opponent hurt a teammate within this; from the next kill" };
+        yield return ScoringRow(1301, "scoring/reward_long_shot_distance", TuneTab.Scoring, "Long Shot distance", "m", 10000f, TuneTiming.Live,
+            s => s.LongShotDistance, (s, v) => s with { LongShotDistance = v }) with { Note = "a weapon kill from at least this far; from the next kill (measured at shot time)" };
+        yield return ScoringRow(1302, "scoring/spawn_point_extra", TuneTab.Scoring, "Control point extra wait", "s over the respawn time", 600f, TuneTiming.NextDeath,
             s => s.PointExtraSeconds, (s, v) => s with { PointExtraSeconds = v }) with
         {
             Note = "Classic PvP's spawn list (not with --old-spawn-times); the host rule \"Seize point spawn delay\" is catalogued but not wired, so this row edits the value in force",
         };
 
         // Rapid Deployment, on the Perks tab (ids 1310..1319)
-        yield return ScoringRow(1310, "perk/rapid_home_factor", TuneTab.Perks, "Rapid Deployment: spawn room and Teleport Homer time", "x the respawn time", 10f, TuneTiming.NextDeath,
+        yield return ScoringRow(1310, "perk/rapid_home_factor", TuneTab.Perks, "Rapid Deployment: home and Homer spawn", "x the respawn time", 10f, TuneTiming.NextDeath,
             s => s.RapidHomeFactor, (s, v) => s with { RapidHomeFactor = v }) with { Note = "Classic PvP's spawn list (not with --old-spawn-times)" };
         yield return ScoringRow(1311, "perk/rapid_point_factor", TuneTab.Perks, "Rapid Deployment: control point time", "x (respawn time + extra)", 10f, TuneTiming.NextDeath,
             s => s.RapidPointFactor, (s, v) => s with { RapidPointFactor = v }) with { Note = "Classic PvP's spawn list (not with --old-spawn-times)" };

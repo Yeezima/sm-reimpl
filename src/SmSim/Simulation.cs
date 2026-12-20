@@ -1315,7 +1315,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             if (Collision is not null && next.Alive && (next.Position.Z < Collision.Character.Min.Z - Config.KillDepth
                     || (before.Alive && Collision.KillsPlayer(before.Position, next.Position, Config.CapsuleHeight))))
                 next = Combat.Killed(next, Config);   // fell out of the level, or into one of its kill volumes (M18)
-            // A Deploy's death shows for one tick (the kill feed, the scoreboard) before the respawn; death screen M3b: a picked control point waits SpawnTimes.PointExtraSeconds more.
+            // A Deploy's death shows for one tick (the kill feed, the scoreboard) before the respawn; death screen M3b: a picked control point waits the config's Tunables.Scoring.PointExtraSeconds more.
             if (!next.Alive && next.RespawnLeft <= 0f && !deployed && !HoldForPoint(id, next))
             {
                 next = WithNextLoadout(next);   // a loadout change waiting for this respawn
