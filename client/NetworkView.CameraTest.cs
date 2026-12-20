@@ -6,7 +6,7 @@ using SmSim;
 namespace SmClient;
 
 /// <summary>
-/// camera/hop-and-walls capture aid <c>--camera-test hop|wall|corner|pillar|front|side|pass</c> (with <c>--bot</c>; not original behaviour): the bot has the human follow camera, its view
+/// camera/hop-and-walls capture aid <c>--camera-test hop|wall|corner|pillar|front|side|pass|angled</c> (with <c>--bot</c>; not original behaviour): the bot has the human follow camera, its view
 /// pitch is <c>--camera-test-pitch</c> (radians, default -1.4 for hop, -0.1 for the rest; the sets' lower limit still applies) and it runs a fixed script:
 /// <list type="bullet">
 /// <item><c>hop</c>: Space for 0.1 s every 3 s, S and W in turn: backwards and forwards evades (a Devastator or Havoc with <c>--class</c>: the hop).</item>
@@ -15,6 +15,7 @@ namespace SmClient;
 /// <item><c>pillar</c>: finds the nearest narrow obstacle by a ray scan at chest height, walks up to it, stands with it behind and strafes left and right across it.</item>
 /// <item><c>front</c> (playtest-fixes-1221): finds the obstacle the same way, walks straight into it and keeps pushing for 3 s, backs off for 1 s and walks in again.</item>
 /// <item><c>side</c> (playtest-fixes-1221): finds it, turns so it is at the right shoulder, strafes right into it, stands, steps left and strafes in again.</item>
+/// <item><c>angled</c> (pf-int g2): backs up to a wall, then holds the view 25, 10 and 0 degrees off square with the wall nearer on the camera's side, 2 s each.</item>
 /// <item><c>pass</c> (playtest-fixes-1221, the owner's clip): finds it and walks past it with it 0.9 m right of the path (beside the shoulder), on for 3 m, then walks back to the start.</item>
 /// </list>
 /// A <c>CAMTEST</c> line twice a second and a <c>CAMSUM</c> line every 5 s: the camera's distance from the head, how far the character's chest lies off the view axis, the camera's
@@ -28,12 +29,12 @@ public partial class NetworkView
     static readonly float CameraTestPitchArg = CmdFloat("camera-test-pitch");
     static bool CameraTest => CameraTestMode is not null;
     /// <summary>playtest-fixes-1221: metres a frame at 60 fps the rear pull-in may move the camera toward the head (two lines at <see cref="CameraBoom.RearPullMaxSpeed"/>, a margin for the rig's own move).</summary>
-    static readonly float CameraTestPullStepLimit = 2f * CameraBoom.RearPullMaxSpeed / 60f + 0.02f;
+    static readonly float CameraTestPullStepLimit = RearPullRig.GuardCutMaxSpeed / 60f + 0.02f;
     float CameraTestPitch => float.IsFinite(CameraTestPitchArg) ? CameraTestPitchArg : CameraTestMode == "hop" ? -1.4f : -0.1f;
 
     double _ctStart = -1, _ctLogAt, _ctSumAt, _ctBlockAt, _ctPhaseStart;
     int _ctPhase, _ctCycle = -1, _ctPressTicks;
-    float _ctYaw, _ctSide = 1f;
+    float _ctYaw, _ctSide = 1f, _ctAngleBase;
     System.Numerics.Vector3 _ctLast, _ctTarget, _ctFrom, _ctPass;
     bool _ctHasTarget;
 
@@ -67,6 +68,17 @@ public partial class NetworkView
                     else if (_ctPhase == 1) { if (CtElapsed(2.0)) CtNext(); }
                     else if (_ctPhase == 2) { y = 1f; if (CtElapsed(0.9)) CtNext(); }
                     else if (CtElapsed(0.8)) _ctPhase = 0;
+                    break;
+                case "angled":
+                    // pf-int g2 (review-1 C1-B1): backs up to a wall, then turns the view so the wall is 25, 10 and 0 degrees off square, nearer on the camera's side (2 s each), and back in
+                    if (_ctPhase == 0) { y = -1f; if (blocked) { _ctAngleBase = _ctYaw; CtNext(); } }
+                    else
+                    {
+                        float[] turns = [-25f, -10f, 0f, -25f];
+                        int k = Math.Min(_ctPhase - 1, turns.Length - 1);
+                        _ctYaw = _ctAngleBase + turns[k] * MathF.PI / 180f;
+                        if (CtElapsed(2.0)) { if (_ctPhase >= turns.Length) { _ctYaw = _ctAngleBase; _ctPhase = 0; } else CtNext(); }
+                    }
                     break;
                 case "corner":
                     if (_ctPhase == 0) { y = -1f; if (blocked) { _ctYaw += MathF.PI / 2f; CtNext(); } }
@@ -176,8 +188,8 @@ public partial class NetworkView
     }
 
     // ---- the measurements ----
-    float _ctMaxOff, _ctMaxStep, _ctMinDist = float.MaxValue, _ctMaxDist, _ctMaxAimShift, _ctPrevDist = -1f, _ctPrevSign, _ctMaxPull, _ctMaxDistStep, _ctMaxPullStep60;
-    int _ctPullStepsOver;
+    float _ctMaxOff, _ctMaxStep, _ctMinDist = float.MaxValue, _ctMaxDist, _ctMaxAimShift, _ctPrevDist = -1f, _ctPrevSign, _ctMaxPull, _ctMaxDistStep, _ctMaxPullStep60, _ctMaxGuard, _ctMaxStepChange60, _ctPrevStep60 = float.NaN;
+    int _ctPullStepsOver, _ctGuardInstant, _ctGuardCapped;
     Vector3 _ctPrevPos, _ctPrevWanted;
     bool _ctPrevValid;
     int _ctReversals, _ctFrames;
@@ -212,6 +224,15 @@ public partial class NetworkView
             float pullStep60 = change < 0f && !viewTurn ? -change * to60 : 0f;
             _ctMaxPullStep60 = MathF.Max(_ctMaxPullStep60, pullStep60);
             if (pullStep60 > CameraTestPullStepLimit) _ctPullStepsOver++;
+            // pf-int g2 (review-1 C1-S1): the camera's step outside view turns at 60 fps and its change from the last frame (the camera's acceleration), and the hard guard's moves
+            float step60 = viewTurn ? float.NaN : ((position - _ctPrevPos) - (wanted - _ctPrevWanted)).Length() * to60;
+            if (float.IsFinite(step60) && float.IsFinite(_ctPrevStep60)) _ctMaxStepChange60 = MathF.Max(_ctMaxStepChange60, MathF.Abs(step60 - _ctPrevStep60));
+            _ctPrevStep60 = step60;
+            if (RearPull && _rearRig is { } rig && rig.GuardMove > 0f)
+            {
+                _ctMaxGuard = MathF.Max(_ctMaxGuard, rig.GuardMove);
+                if (rig.GuardInstant) _ctGuardInstant++; else _ctGuardCapped++;
+            }
             if (MathF.Abs(change) > 0.01f)
             {
                 float sign = MathF.Sign(change);
@@ -223,13 +244,13 @@ public partial class NetworkView
         if (_connectedFor - _ctLogAt >= 0.5)
         {
             _ctLogAt = _connectedFor;
-            GD.Print($"t {_connectedFor:F2} s: CAMTEST {CameraTestMode} pitch {_pitch:F2} evading {Evade.Evading(me)} head {dist:F2} m, chest {off:F1} deg off axis, cam up {position.Y - feet.Y:F2}, hidden {_ownHidden}, aim shift {aimShift:F2} m, pull {pull:F2} m{(RearPull ? $" (rear line {_rigFractionA.Fraction:F2} of soft {_rigFractionA.LastSoft:F2}, lateral {_rigFraction.Fraction:F2} of soft {_rigFraction.LastSoft:F2})" : "")}, at {me.Position.X:F1},{me.Position.Y:F1},{me.Position.Z:F1}");
+            GD.Print($"t {_connectedFor:F2} s: CAMTEST {CameraTestMode} pitch {_pitch:F2} evading {Evade.Evading(me)} head {dist:F2} m, chest {off:F1} deg off axis, cam up {position.Y - feet.Y:F2}, hidden {_ownHidden}, aim shift {aimShift:F2} m, pull {pull:F2} m{(RearPull ? $" (route {(_rearRig?.ShoulderFirst == true ? "shoulder" : "rear")} first, back {_rigFractionA.Fraction:F2} of soft {_rigFractionA.LastSoft:F2}, lateral {_rigFraction.Fraction:F2} of soft {_rigFraction.LastSoft:F2})" : "")}, at {me.Position.X:F1},{me.Position.Y:F1},{me.Position.Z:F1}");
         }
         if (_connectedFor - _ctSumAt >= 5.0)
         {
             _ctSumAt = _connectedFor;
-            GD.Print($"t {_connectedFor:F2} s: CAMSUM {CameraTestMode} {_ctFrames} frames: chest off axis at most {_ctMaxOff:F1} deg, collision step at most {_ctMaxStep:F3} m, head distance {_ctMinDist:F2}..{_ctMaxDist:F2} m, {_ctReversals} reversals, aim shift at most {_ctMaxAimShift:F2} m, pull-in at most {_ctMaxPull:F2} m, head distance step at most {_ctMaxDistStep:F3} m, pull-in step at 60 fps at most {_ctMaxPullStep60:F3} m ({_ctPullStepsOver} frames over {CameraTestPullStepLimit:F2} m), casts {_ctCostTotal * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(_ctFrames, 1):F3} ms a frame, at most {_ctCostMax * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms");
-            _ctMaxOff = _ctMaxStep = _ctMaxDist = _ctMaxAimShift = _ctMaxPull = _ctMaxDistStep = _ctMaxPullStep60 = 0f; _ctPullStepsOver = 0; _ctMinDist = float.MaxValue; _ctReversals = 0; _ctFrames = 0; _ctCostTotal = 0; _ctCostMax = 0;
+            GD.Print($"t {_connectedFor:F2} s: CAMSUM {CameraTestMode} {_ctFrames} frames: chest off axis at most {_ctMaxOff:F1} deg, collision step at most {_ctMaxStep:F3} m, head distance {_ctMinDist:F2}..{_ctMaxDist:F2} m, {_ctReversals} reversals, aim shift at most {_ctMaxAimShift:F2} m, pull-in at most {_ctMaxPull:F2} m, head distance step at most {_ctMaxDistStep:F3} m, pull-in step at 60 fps at most {_ctMaxPullStep60:F3} m ({_ctPullStepsOver} frames over {CameraTestPullStepLimit:F2} m), step change at 60 fps at most {_ctMaxStepChange60 * 100f:F2} cm, guard moves {_ctGuardCapped} capped and {_ctGuardInstant} instant (largest {_ctMaxGuard:F3} m), casts {_ctCostTotal * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(_ctFrames, 1):F3} ms a frame, at most {_ctCostMax * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms");
+            _ctMaxOff = _ctMaxStep = _ctMaxDist = _ctMaxAimShift = _ctMaxPull = _ctMaxDistStep = _ctMaxPullStep60 = _ctMaxGuard = _ctMaxStepChange60 = 0f; _ctPullStepsOver = _ctGuardInstant = _ctGuardCapped = 0; _ctMinDist = float.MaxValue; _ctReversals = 0; _ctFrames = 0; _ctCostTotal = 0; _ctCostMax = 0;
         }
     }
 }
