@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using SmClient.ImpactRules;
 using SmContent;
 using SmFormats.Audio;
 using SmFormats.Havok;
@@ -787,7 +788,7 @@ public partial class NetworkView
                     {
                         // hit-signatures R1: what the shot strikes by the armour book (booked once per shot; the effects and the predicted confirm read the same)
                         PostStruckSound(hitSound, at, offset, OwnShotStruck(victim), melee: false, "R1", VictimLabel(victim));
-                        if (victim > 0) _ownImpacts.Predict(victim, hit == ShotHit.Head, _connectedFor);   // R3b: this hit's body impact has sounded
+                        if (ImpactSounds.BooksOwnImpact(bodyHit: true, victim, OldLateImpact)) _ownImpacts.Predict(victim, hit == ShotHit.Head, _connectedFor);   // R3b: this hit's body impact has sounded (audio-1220 W1: an unnamed victim too, so the late impact never doubles it)
                         OrkShotHit(victim, hit, index);
                     }
                     CountSound(hit == ShotHit.World ? "impact" : "body hit");
@@ -818,9 +819,12 @@ public partial class NetworkView
         if (_config is null || _soundTriggers is null || _client is null || shot.Shooter == _client.PlayerId) return;
         var t = Track(shot.Shooter, own: false);
         PostFire(shot.Weapon, shot.Stage, t.Emitter, own: false, braced: BracedNow(shot.Shooter));
+        int shotVictim = shot.Hit is ShotHit.Body or ShotHit.Head ? VictimAt(shot.End, shot.Shooter) : -1;
+        bool ownVictim = shotVictim == _client.PlayerId || (shot.Hit is ShotHit.Body or ShotHit.Head && OwnKillingShot(shot, shotVictim));
+        if (ownVictim) VictimSmack(shot);   // audio-1220 W1: the player who was shot hears the shooter's smack (Classic, both profiles)
+        ExtrasShotHeard(shot, shotVictim, ownVictim);   // EXTRAS-HOOK: audio-1220 W1, Classic Extended's bolt fly-by and armour crack (Extras/ShotAudio)
         if (shot.Hit == ShotHit.None || shot.Weapon < 0 || shot.Weapon >= _config.Weapons.Count) return;
         if (_soundTriggers.HitSound(_config.Weapons[shot.Weapon].Name) is not { } hitSound) return;
-        int shotVictim = shot.Hit is ShotHit.Body or ShotHit.Head ? VictimAt(shot.End, shot.Shooter) : -1;
         if (shot.Hit is ShotHit.Body or ShotHit.Head) OrkShotHit(shotVictim, shot.Hit, shot.Weapon);   // Ork O8: a remote Ork grunts at a hit
         using var call = HitCall(shot.Hit == ShotHit.World ? HitCallClass.WorldImpact : HitCallClass.BodyImpact, "other shot", shot.Hit == ShotHit.World ? WorldSubject(shot.End) : $"P{shotVictim}");   // sound-reliability-1209
         var at = new SoundEmitter { Position = ToGodot(shot.End), Label = $"impact of P{shot.Shooter}", OneShot = true };
@@ -837,6 +841,60 @@ public partial class NetworkView
             else PostStruckSound(hitSound, at, offset, RemoteShotStruck(shot, shotVictim), melee: false, "R4", VictimLabel(shotVictim));   // hit-signatures R4: the server's armour bit (the own player: his own state)
         }
         CountSound(shot.Hit == ShotHit.World ? "impact" : "body hit");
+    }
+
+    /// <summary>Added content: another player's shot record as the own player hears it (<paramref name="victim"/>: the player its end struck, -1 for none; <paramref name="ownVictim"/>: the own player was hit,
+    /// the killing shot included), for Classic Extended's bolt fly-by and armour crack (Extras/ShotAudio).</summary>
+    partial void ExtrasShotHeard(ShotView shot, int victim, bool ownVictim);
+
+    /// <summary><c>--old-victim-smack</c>: the player who was shot hears no smack (before audio-1220).</summary>
+    static readonly bool OldVictimSmack = OS.GetCmdlineUserArgs().Contains("--old-victim-smack");
+    /// <summary><c>--old-confirm-layer</c>: the shooter's data-mode confirm plays its armour layer again on an armour hit (before audio-1220).</summary>
+    static readonly bool OldConfirmLayer = OS.GetCmdlineUserArgs().Contains("--old-confirm-layer");
+    /// <summary><c>--old-late-impact</c>: only an own body impact with a named victim is booked against the late impact (before audio-1220).</summary>
+    static readonly bool OldLateImpact = OS.GetCmdlineUserArgs().Contains("--old-late-impact");
+    int _victimSmacks;
+
+    /// <summary>
+    /// audio-1220 W1: the killing shot on the own player. The client's victim test skips a player already predicted dead, so a shot record whose end no one else took (<paramref name="victim"/> under 0)
+    /// is matched against the own player's living trail (<see cref="ImpactSounds.OnOwnTrail"/>). Classic only; <c>--old-victim-smack</c> off.
+    /// </summary>
+    bool OwnKillingShot(ShotView shot, int victim)
+    {
+        if (OldVictimSmack || victim >= 0 || _client is null || _client.Predicted.Alive || !PlayerHitFxRules.Classic(MatchExtras) || _shieldTrail.Count == 0) return false;
+        Span<(double, System.Numerics.Vector3, float)> trail = _shieldTrail.Count <= 256 ? stackalloc (double, System.Numerics.Vector3, float)[_shieldTrail.Count] : new (double, System.Numerics.Vector3, float)[_shieldTrail.Count];
+        for (int i = 0; i < _shieldTrail.Count; i++) trail[i] = (_shieldTrail[i].T, _shieldTrail[i].Position, _shieldTrail[i].Health);
+        return ImpactSounds.OnOwnTrail(shot.End, trail, _connectedFor);
+    }
+
+    /// <summary>
+    /// audio-1220 W1 (owner card 2026-12-20, "Yes, as described"; ours): the own player, shot by another, hears the shooter's weapon's smack (<c>player_hit_something_action</c>: <c>play_bolter_smack</c>,
+    /// the rifles' <c>play_stalker_smack</c>) flat on his own emitter, smack layer only (the impact at him already plays the armour or flesh case), no kill layer, with the hit mix pass (the rifles' at the data's
+    /// level, as the shooter hears them). Classic PvP, both profiles; Musou Mode and Warfront unchanged. <c>--old-victim-smack</c> restores none; <c>--hit-confirm off</c> silences it with the shooter's.
+    /// </summary>
+    void VictimSmack(ShotView shot)
+    {
+        if (OldVictimSmack || HitConfirmArg == HitConfirmMode.Off || _client is null || _config is null || _soundTriggers is null || _audio is null || _sound is null) return;
+        if (!PlayerHitFxRules.Classic(MatchExtras) || shot.Weapon < 0 || shot.Weapon >= _config.Weapons.Count) return;
+        var spec = _config.Weapons[shot.Weapon];
+        var dataEvent = _soundTriggers.File(spec.Name)?.Of("player_hit_something_action").FirstOrDefault()?.StartEvent;
+        string? wargear = SoundNameOf(spec.Name);
+        bool stalker = !OldStalkerHitConfirm && StalkerHitConfirm.Is(wargear);
+        if (ImpactSounds.VictimSmackEvent(stalker ? wargear : null, dataEvent) is not { Length: > 0 } smack) return;
+        using var call = HitCall(HitCallClass.VictimSmack, "victim smack", $"P{shot.Shooter}");   // audio-1220 review S1: its own class, never a double of the own confirm on the same player
+        int ownId = _client.PlayerId;
+        var at = new SoundEmitter { Own = true, Follow = () => PlayerSoundPoint(ownId), Label = "victim smack", OneShot = true };
+        at.Switches.Set(AudioCatalog.PlayerGroup, AudioCatalog.LocalPlayerValue);
+        at.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32(ImpactSounds.VictimSmackMaterial));
+        var offset = stalker ? StalkerHitConfirm.Offset : SoundMixPass.Hit(SoundSystem.MixClassic);
+        uint? stateBefore = _audio.State(ImpactSounds.DeathStateGroup);
+        _audio.SetState(ImpactSounds.DeathStateGroup, ImpactSounds.StateBeforeConfirm(HitConfirmMode.Data, stateBefore, kill: false, armoured: shot.Armoured));   // no kill layer
+        var play = _sound.Post(smack, at, offset: offset);
+        _audio.SetState(ImpactSounds.DeathStateGroup, ImpactSounds.StateAfterConfirm(HitConfirmMode.Data, stateBefore, _audio.State(ImpactSounds.DeathStateGroup)));
+        _victimSmacks++;
+        CountSound("victim smack");
+        if (LogSound("hitconfirm"))
+            GD.Print($"VICTIM SMACK t {_connectedFor:F3} event {smack}{(stalker ? " (stalker rule)" : "")} shooter P{shot.Shooter} {(shot.Armoured ? "armour" : "flesh")}{(_client.Predicted.Alive ? "" : " killing shot")} offset {offset} | {VoiceMixText(play, at, offset)}");
     }
 
     /// <summary>Own hit reports (from <see cref="UpdateHits"/>): the weapon's hit confirmation, a melee hit.</summary>
@@ -919,7 +977,8 @@ public partial class NetworkView
         if (!OldHitConfirmDistance && hits.LastVictim > 0 && _lastOthers.FirstOrDefault(o => o.PlayerId == hits.LastVictim) is { } far && far.PlayerId == hits.LastVictim)
             distanceDb = ImpactSounds.HitConfirmDistanceDb(System.Numerics.Vector3.Distance(_client.Predicted.Position, far.Position));
         // Data mode: the data's event as it is (no cooldown; the kill layer plays only when the data itself set a death state, i.e. the Ork Boy's death_action).
-        if (HitConfirmArg == HitConfirmMode.Data) at.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32(ImpactSounds.ConfirmMaterial(armoured)));
+        // audio-1220 W1: in Classic an armour hit's confirm drops its armour layer (the impact at the victim plays that clang): the smack once, the clang once; --old-confirm-layer restores it.
+        if (HitConfirmArg == HitConfirmMode.Data) at.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32(ImpactSounds.ShooterConfirmMaterial(armoured, OldConfirmLayer || !PlayerHitFxRules.Classic(MatchExtras))));
         else
         {
             if (!_hitConfirmGate.Admit(_connectedFor, kill)) { if (LogSound("hitconfirm")) GD.Print($"HIT CONFIRM t {_connectedFor:F3} held back (cooldown {ImpactSounds.HitConfirmCooldown:F2} s)"); return; }

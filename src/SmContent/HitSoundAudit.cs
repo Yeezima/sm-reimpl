@@ -4,8 +4,11 @@ using System.Linq;
 
 namespace SmContent;
 
-/// <summary>The kinds of on-hit sound call the audit counts (sound-reliability-1209).</summary>
-public enum HitCallClass { BodyImpact, WorldImpact, Confirm, Melee, Blast }
+/// <summary>
+/// The kinds of on-hit sound call the audit counts (sound-reliability-1209). <see cref="VictimSmack"/> (audio-1220 review S1): the shot player's smack, subject the shooter; a class of its own so that,
+/// in a duel, it never pairs with the own confirm on that same player id as a false double.
+/// </summary>
+public enum HitCallClass { BodyImpact, WorldImpact, Confirm, Melee, Blast, VictimSmack }
 
 /// <summary>What became of one voice of a post (sound-reliability-1209): the audit's outcome of each voice a sound call queued.</summary>
 public enum VoiceFate

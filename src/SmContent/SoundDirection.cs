@@ -114,6 +114,31 @@ public static class SoundDirection
         return (RearLpf * behind, RearDb * behind);
     }
 
+    // ---- audio-1220 W2: the measured loudness pass softens the cues (owner 2026-12-20 card "Measured loudness pass (Recommended)": "our direction cues muffle most enemy sounds") ----
+
+    /// <summary>
+    /// The softened behind cue (audio-1220, ours): low-pass units (15: about 9.6 kHz with the client's mapping, was 30: about 4.6 kHz) and dB (-1.5, was -3) straight behind. A source behind still
+    /// reads duller than one ahead; most enemy sounds (behind or round a corner) are no longer muffled. <c>--old-classic-loudness</c> restores <see cref="RearLpf"/> / <see cref="RearDb"/>.
+    /// </summary>
+    public const float SoftRearLpf = 15f, SoftRearDb = -1.5f;
+
+    /// <summary>The softened occlusion cue (audio-1220, ours): low-pass units (18: about 8.3 kHz, was 30) and dB (-3, was -5) for a fully hidden source.</summary>
+    public const float SoftOcclusionLpf = 18f, SoftOcclusionDb = -3f;
+
+    /// <summary>The behind cue with the cue set in force: <paramref name="soft"/> (the default since audio-1220) <see cref="SoftRearLpf"/> / <see cref="SoftRearDb"/>, else <see cref="Rear(DirectionMode, bool, float)"/>.</summary>
+    public static (float Lpf, float Db) Rear(DirectionMode mode, bool own, float frontDot, bool soft)
+    {
+        var (lpf, db) = Rear(mode, own, frontDot);
+        return soft ? (lpf * SoftRearLpf / RearLpf, db * SoftRearDb / RearDb) : (lpf, db);
+    }
+
+    /// <summary>The occlusion cue with the cue set in force: <paramref name="soft"/> <see cref="SoftOcclusionLpf"/> / <see cref="SoftOcclusionDb"/>, else <see cref="Occlusion(float)"/>.</summary>
+    public static (float Lpf, float Db) Occlusion(float amount, bool soft)
+    {
+        var (lpf, db) = Occlusion(amount);
+        return soft ? (lpf * SoftOcclusionLpf / OcclusionLpf, db * SoftOcclusionDb / OcclusionDb) : (lpf, db);
+    }
+
     /// <summary>The occlusion amount eased toward 1 (hidden) or 0 (in sight) over <paramref name="dt"/> s.</summary>
     public static float EaseOcclusion(float current, bool hidden, float dt)
     {

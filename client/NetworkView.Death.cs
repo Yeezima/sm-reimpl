@@ -221,6 +221,7 @@ public partial class NetworkView
             // Animation pass 2 (NetworkView.UpperBody.cs): a marine plays the graph's death clip for the blow until the clip's powered-ragdoll tag; the ragdoll starts from that pose.
             if (IsInstanceValid(character) && !IsOrkCharacter(character) && MarineDeathHold(id, character, state, own)) { _pendingDeaths.Add(_deathBatch[index]); continue; }
             long heavy = HeavyStart();
+            long tRemove = 0, tWorld = 0, tAdd = 0, tStart = 0, tFx = 0, tLog = 0;   // audio-1220 W3 (--frame-profile): where a slow death's time went
             Ragdoll? rd = null;
             try
             {
@@ -229,6 +230,7 @@ public partial class NetworkView
                 var def = IsOrkCharacter(character) && character.Assets is { } orkAssets ? OrkRagdollDefinition(orkAssets) : marineDef;   // Ork O7a: the boy's own ragdoll
                 if (def is null) continue;
                 RemoveRagdolls(id, keepDeathState: true);   // one player never has two corpses
+                tRemove = System.Diagnostics.Stopwatch.GetTimestamp();
                 KillView? kill = _deathCauses.TryGetValue(id, out var c) && _connectedFor - c.At < 3.0 ? c.Kill : null;
                 var kick = DeathKick(state, kill, out string why);   // Ork O7a: the push keeps the marine mass (parity) until the Ork blueprint's own push is read: spec "The networked Ork"
                 if (JumpDeathHeld(id)) { kick = Vector3.Zero; why = "jump death: no push at its hand-over (ours)"; }   // the blow came seconds ago; the body has fallen since (NetworkView.JumpDeath.cs)
@@ -246,12 +248,15 @@ public partial class NetworkView
                 int slot = Enumerable.Range(0, Ragdoll.MaxSlots).FirstOrDefault(s => !_ragdolls.Any(r => r.Simulating && r.Slot == s), -1);
                 if (slot < 0) { MarineDeathForget(id); continue; }   // every physics slot simulating (only when added content keeps more corpses than the cap): this death gets no ragdoll
                 EnsureRagdollWorld();
+                tWorld = System.Diagnostics.Stopwatch.GetTimestamp();
                 rd = new Ragdoll { Name = $"Ragdoll{id}", PlayerId = id, Own = own, StartedAt = _connectedFor };
                 _gameSpace.AddChild(rd);
+                tAdd = System.Diagnostics.Stopwatch.GetTimestamp();
                 var spawnWatch = System.Diagnostics.Stopwatch.StartNew();
                 var motion = IsOrkCharacter(character) ? null : DeathClipMotion(id);   // hit reactions: the death clip's motion carries on into the ragdoll
                 rd.Start(def, character, slot, _gameSpace.Basis * start, _gameSpace.Basis * kick, motion?.From, motion?.Seconds ?? 0f);
                 spawnWatch.Stop();
+                tStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (spawnWatch.Elapsed.TotalMilliseconds > 30) GD.Print($"t {_connectedFor:F1} s: slow ragdoll start for P{id}: {spawnWatch.Elapsed.TotalMilliseconds:F0} ms ({Ragdoll.LastSplits})");
                 if (character.Overlay is { } overlay) rd.Character?.SetOverlay(overlay);
                 _ragdolls.Add(rd);
@@ -260,6 +265,7 @@ public partial class NetworkView
                 try { if (!JumpDeathHandOver(id, rd)) ScheduleDeathFx(id, character, state, own, kill, rd); }   // F-D1: the data's death effects (queued; played in later frames, so the death frame costs nothing more); a held jump death's were queued at its death and move on to this ragdoll
                 catch (Exception ex) when (ex is not (StackOverflowException or AccessViolationException or OutOfMemoryException)) { if (_fxNoted.Add("deathfx-fault")) GD.PrintErr($"death effects failed: {ex}"); }
                 MarineDeathForget(id);   // pass 2: the hold is over, its state was used above
+                tFx = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (own) _cameraPlaced = false;
                 if (_bot || own || FrameProfileOn) GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} ragdoll for P{id}{(own ? " (own)" : "")} at {state.Position.X:F1},{state.Position.Y:F1},{state.Position.Z:F1}: " +
                                           $"body velocity {start.X:F1},{start.Y:F1},{start.Z:F1} m/s (raw {rawVelocity.X:F1},{rawVelocity.Y:F1},{rawVelocity.Z:F1}; death seen {deathSeenAgo:F2} s ago), push {kick.X:F1},{kick.Y:F1},{kick.Z:F1} m/s ({why}); slot {slot}, {_ragdolls.Count} ragdoll(s); corpse weapons {rd.Character?.Weapons?.WeaponCount ?? 0} ({string.Join(", ", rd.Character?.Weapons?.Description ?? [])}); death clip's motion {(motion is { } mo ? $"over {mo.Seconds * 1000f:F0} ms" : "none")}; built in {spawnWatch.Elapsed.TotalMilliseconds:F1} ms");
@@ -270,12 +276,28 @@ public partial class NetworkView
                 if (rd is not null) { _ragdolls.Remove(rd); if (IsInstanceValid(rd)) rd.QueueFree(); }
                 if (_ragdollErrors++ < 5) GD.PrintErr($"ragdoll for P{id} failed: {ex.GetType().Name}: {ex.Message}");
             }
+            tLog = System.Diagnostics.Stopwatch.GetTimestamp();
             HeavyEnd(heavy);
-            if (FrameProfileOn) GD.Print($"t {_connectedFor:F1} s: death of P{id} handled in {System.Diagnostics.Stopwatch.GetElapsedTime(heavy).TotalMilliseconds:F1} ms");
+            if (FrameProfileOn) GD.Print($"t {_connectedFor:F1} s: death of P{id} handled in {System.Diagnostics.Stopwatch.GetElapsedTime(heavy).TotalMilliseconds:F1} ms ({DeathSplits(heavy, tRemove, tWorld, tAdd, tStart, tFx, tLog)})");
         }
     }
 
     readonly List<(int Id, CharacterViewer Character, PlayerState State, bool Own, Vector3 Velocity)> _deathBatch = new();
+
+    /// <summary>audio-1220 W3 test aid (<c>--frame-profile</c>): the ms of each step of one death's handling (0 marks: the step was not reached).</summary>
+    static string DeathSplits(long begin, params long[] marks)
+    {
+        string[] names = ["clear and remove", "ragdoll world", "add node", "ragdoll start", "overlay and effects", "log line"];
+        var parts = new System.Collections.Generic.List<string>();
+        long last = begin;
+        for (int i = 0; i < marks.Length && i < names.Length; i++)
+        {
+            if (marks[i] == 0) continue;
+            parts.Add($"{names[i]} {System.Diagnostics.Stopwatch.GetElapsedTime(last, marks[i]).TotalMilliseconds:F1}");
+            last = marks[i];
+        }
+        return string.Join(", ", parts);
+    }
 
     /// <summary>Most speed (m/s) a new ragdoll inherits from its player's last motion.</summary>
     const float MaxRagdollSpeed = 25f;

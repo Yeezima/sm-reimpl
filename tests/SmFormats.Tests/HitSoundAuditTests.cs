@@ -74,6 +74,25 @@ public class HitSoundAuditTests
         Assert.Equal(1, a.Repeats(HitCallClass.BodyImpact));
     }
 
+    /// <summary>
+    /// audio-1220 review S1: in a duel the own player is smacked by P5's shot (the victim smack, subject the shooter) and confirms an own hit on P5 inside the cross-source window. Two
+    /// different hits, both heard once: no double of either class.
+    /// </summary>
+    [Fact]
+    public void A_duels_victim_smack_and_own_confirm_on_the_same_player_are_not_a_double()
+    {
+        var a = new HitSoundAudit();
+        Call(a, HitCallClass.VictimSmack, "victim smack", "P5", 1.00, VoiceFate.Heard);   // P5 hit the own player
+        Call(a, HitCallClass.Confirm, "report", "P5", 1.10, VoiceFate.Heard);              // the own player hit P5
+        Call(a, HitCallClass.VictimSmack, "victim smack", "P5", 1.30, VoiceFate.Heard);   // P5 again
+        Call(a, HitCallClass.Confirm, "report", "P5", 1.50, VoiceFate.Heard);              // the own player again (past the same-source window: no repeat)
+        Assert.Equal((2, 2, 0, 0, 0, 0), a.Counts(HitCallClass.Confirm));
+        Assert.Equal((2, 2, 0, 0, 0, 0), a.Counts(HitCallClass.VictimSmack));
+        Assert.Equal(0, a.Repeats(HitCallClass.Confirm) + a.Repeats(HitCallClass.VictimSmack));
+        Assert.DoesNotContain(a.Lines(2.0), l => l.Contains("doubles:", StringComparison.Ordinal));
+        Assert.Contains(a.Lines(2.0), l => l.Contains("VictimSmack: calls 2 played 2", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Other_posts_voices_are_tallied_by_fate()
     {
