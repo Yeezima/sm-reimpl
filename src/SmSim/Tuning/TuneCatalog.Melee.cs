@@ -318,10 +318,8 @@ public sealed partial class TuneCatalog
             yield return PackAttack(781, "dash_armour", "Dash attack armour damage", "armour points", 0f, 10000f, A, p => p.DashAttack?.Charge.Primary.ShieldDamage,
                 (p, v) => WithDash(p, r => r with { Primary = r.Primary with { ShieldDamage = v } }));
             const string Timing = "moves the simulation, not the animation";
-            yield return PackAttack(790, "pound_delay", "Ground pound possible after", "s from the lift-off", 0f, 60f, A, p => Pounds(p, p.PoundDelay), (p, v) => p with { PoundDelay = v }) with
-            {
-                Advanced = true, Note = Timing,
-            };
+            // id 790 retired (M3 review P1): "Ground pound possible after" edited PoundDelay, which Loadouts.JumpPack sets to 0 for every player (sim/pound-any-weapon), so it never acted;
+            // row ids are never reused
             yield return PackAttack(791, "pound_recovery", "Ground pound recovery", "s from the impact", 0f, 60f, A, p => Pounds(p, p.PoundRecovery), (p, v) => p with { PoundRecovery = v }) with
             {
                 Advanced = true, Note = Timing,

@@ -61,11 +61,11 @@ public sealed partial class TuneCatalog
     /// A row over the config's weapons or thrown items: what the first drop of <paramref name="kind"/> adds to that target (<see cref="PickupType.WeaponAmounts"/> or
     /// <see cref="PickupType.ThrownAmounts"/>, index for index with the target list). Listed for a target only where the amount list reaches it.
     /// </summary>
-    static TuneRow PickupAmountRow(ushort id, string field, string label, string unit, float max, PickupKind kind, Func<SimConfig, IReadOnlyList<string>> names,
+    static TuneRow PickupAmountRow(ushort id, string list, string field, string label, string unit, float max, PickupKind kind, Func<SimConfig, IReadOnlyList<string>> names,
         Func<PickupType, IReadOnlyList<int>> amounts, Func<PickupType, IReadOnlyList<int>, PickupType> with)
     {
         bool Reaches(SimConfig c, int t) => FirstOfKind(c, kind) is var k and >= 0 && t >= 0 && t < amounts(c.Pickups!.Types[k]).Count;
-        return new TuneRow(id, "pickup/" + TuneRow.TargetSlot + "/" + field, TuneTab.Scoring, label, unit, 0f, max, 0f, TuneTiming.Live)
+        return new TuneRow(id, list + "/" + TuneRow.TargetSlot + "/" + field, TuneTab.Scoring, label, unit, 0f, max, 0f, TuneTiming.Live)
         {
             Get = (c, t, _) => Reaches(c, t) ? amounts(c.Pickups!.Types[FirstOfKind(c, kind)])[t] : float.NaN,
             Set = (c, t, _, v) =>
@@ -122,7 +122,7 @@ public sealed partial class TuneCatalog
         yield return PickupTypeRow(1332, "collect_radius", "Collected within", "m of the feet", 0f, 100f, TuneTiming.Live, t => t.Radius, (t, v) => t with { Radius = v });
 
         // pickups: amounts per weapon and per thrown item (ids 1340..1349)
-        yield return PickupAmountRow(1340, "ammo_rounds", "Ammunition drop gives", "rounds", 10000f, PickupKind.Ammo, WeaponNames, t => t.WeaponAmounts, (t, l) => t with { WeaponAmounts = l });
-        yield return PickupAmountRow(1341, "grenade_items", "Grenade drop gives", "items", 255f, PickupKind.Grenades, ThrownNames, t => t.ThrownAmounts, (t, l) => t with { ThrownAmounts = l });
+        yield return PickupAmountRow(1340, "ammodrop", "ammo_rounds", "Ammunition drop gives", "rounds", 10000f, PickupKind.Ammo, WeaponNames, t => t.WeaponAmounts, (t, l) => t with { WeaponAmounts = l });
+        yield return PickupAmountRow(1341, "grenadedrop", "grenade_items", "Grenade drop gives", "items", 255f, PickupKind.Grenades, ThrownNames, t => t.ThrownAmounts, (t, l) => t with { ThrownAmounts = l });
     }
 }

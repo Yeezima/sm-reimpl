@@ -55,9 +55,14 @@ public sealed partial class TuneCatalog
             Get = (c, t, v) => v == TuneEntry.BaseVariant || v >= c.Weapons[t].PerkPierces.Count ? float.NaN : get(c.Weapons[t].PerkPierces[v].Spec) ?? float.NaN,
             Set = (c, t, v, value) =>
             {
+                // M3 review B2: a holder fires the perk copy (a WeaponSpec of its own with its own PerkPierces), so the edit goes to the base entry (what the row shows) and to the same
+                // upgrade's entry in every copy; Pierces.Of then gives the edited spec whichever spec the holder fires
                 var w = c.Weapons[t];
-                var p = w.PerkPierces[v];
-                return c with { Weapons = Replace(c.Weapons, t, w with { PerkPierces = Replace(w.PerkPierces, v, p with { Spec = set(p.Spec, value) }) }) };
+                string upgrade = w.PerkPierces[v].Upgrade;
+                IReadOnlyList<UpgradePierce> Edit(IReadOnlyList<UpgradePierce> list) =>
+                    list.Select(e => string.Equals(e.Upgrade, upgrade, StringComparison.OrdinalIgnoreCase) ? e with { Spec = set(e.Spec, value) } : e).ToArray();
+                var copies = w.Variants.Select(x => x.Spec.PerkPierces.Count == 0 ? x : x with { Spec = x.Spec with { PerkPierces = Edit(x.Spec.PerkPierces) } }).ToArray();
+                return c with { Weapons = Replace(c.Weapons, t, w with { PerkPierces = Edit(w.PerkPierces), Variants = copies }) };
             },
             Has = (_, _) => false,
             TargetNames = WeaponNames,
