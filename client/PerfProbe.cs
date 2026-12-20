@@ -132,6 +132,7 @@ sealed partial class PerfProbe
             };
             foreach (var m in _marks) root.CallDeferred(Node.MethodName.AddChild, m);
         }
+        double procMs = M(Performance.Monitor.TimeProcess) * 1000.0; _procSum += procMs; if (procMs > _procMax) _procMax = procMs;
         _total += delta; _elapsed += delta;
         float ms = (float)(delta * 1000.0);
         _frames.Add(ms);
@@ -166,6 +167,7 @@ sealed partial class PerfProbe
                       + $"nodes {M(Performance.Monitor.ObjectNodeCount):F0}; lights {lights} ({shadowed} with shadows), decals {decals}, particle nodes {particles}, mesh instances {meshes}; "
                       + $"managed heap {GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:F0} MB, allocated {(alloc - _allocStart) / (double)n / 1024.0:F1} KB/frame, gc gen0 +{gc0 - _gc0} gen2 +{gc2 - _gc2}; "
                       + $"working set {System.Environment.WorkingSet / 1048576.0:F0} MB"
+                      + $"; process (all nodes' _Process) {_procSum / Math.Max(1, n):F2} ms (worst {_procMax:F1}); pipeline compilations canvas {M(Performance.Monitor.PipelineCompilationsCanvas) - _pc0:F0}, mesh {M(Performance.Monitor.PipelineCompilationsMesh) - _pc1:F0}, surface {M(Performance.Monitor.PipelineCompilationsSurface) - _pc2:F0}, draw {M(Performance.Monitor.PipelineCompilationsDraw) - _pc3:F0}, specialization {M(Performance.Monitor.PipelineCompilationsSpecialization) - _pc4:F0}"
                       + $"; scene physics callbacks {(_cbSteps == 0 ? 0 : _cbSum / _cbSteps):F2} ms a step (worst {_cbMax:F1}, {_cbSteps} steps), audio players 3D {_audio3D} ({_audio3DPlaying} playing)"
                       + (_awake.Count == 0 ? "" : "; awake rigid bodies by name " + string.Join(", ", _awake.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}")));
         GD.Print(line);
@@ -179,7 +181,9 @@ sealed partial class PerfProbe
             _abSwitches++;
             _abShotAt = _total + 0.6;
         }
-        _cbSum = 0; _cbSteps = 0; _cbMax = 0;
+        _cbSum = 0; _cbSteps = 0; _cbMax = 0; _procSum = 0; _procMax = 0;
+        _pc0 = M(Performance.Monitor.PipelineCompilationsCanvas); _pc1 = M(Performance.Monitor.PipelineCompilationsMesh); _pc2 = M(Performance.Monitor.PipelineCompilationsSurface);
+        _pc3 = M(Performance.Monitor.PipelineCompilationsDraw); _pc4 = M(Performance.Monitor.PipelineCompilationsSpecialization);
         _frames.Clear(); _elapsed = 0; _cpuSum = _gpuSum = _drawSum = _objSum = _primSum = _physSum = 0; _samples = 0;
     }
 
@@ -206,6 +210,7 @@ sealed partial class PerfProbe
     /// <summary>perf-1221 P0 test aid: the scene's awake (not sleeping, not frozen) rigid bodies at the line's moment, by node name without its digits.</summary>
     readonly Dictionary<string, int> _awake = new();
     PerfPhysicsMark[]? _marks;
+    double _procSum, _procMax, _pc0, _pc1, _pc2, _pc3, _pc4;
     long _physMark;
     double _cbSum, _cbMax;
     int _cbSteps;
