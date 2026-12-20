@@ -95,7 +95,7 @@ public sealed class ProjectAgentsTests
         Assert.Null(Field(fm, "tools"));
         Assert.Contains("Agent", List(fm, "disallowedTools"));
         Assert.Matches(@"(?m)^\s*- matcher: ""\*""\s*$", fm);   // MCP tools (a terminal, file tools) are checked too, not only the built-in ones
-        foreach (string name in new[] { "swarm-tester", "swarm-reviewer", "swarm-architect", "swarm-designer" })
+        foreach (string name in new[] { "swarm-tester", "swarm-reviewer", "swarm-architect", "swarm-designer", "swarm-clerk" })
         {
             string other = Fm(name);
             Assert.NotEmpty(Tools(other));   // an explicit list of built-in tools: no MCP tool slips past the narrower matcher
@@ -104,7 +104,7 @@ public sealed class ProjectAgentsTests
     }
 
     [Fact]
-    public void The_guard_script_has_the_three_modes_and_its_self_test()
+    public void The_guard_script_has_its_four_modes_and_its_self_test()
     {
         string guard = File.ReadAllText(Path.Combine(Root(), ".claude", "hooks", "agent_guard.py"));
         foreach (string mode in new[] { "\"base\"", "\"tester\"", "\"readonly\"", "\"clerk\"" }) Assert.Contains(mode, guard);

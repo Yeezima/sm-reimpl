@@ -18,9 +18,11 @@ What you write (this agent's guard enforces the paths), all in the agent-coordin
 - `state/status/<batch>.json` and the other status files directly in `state/status/` (never the dispatch ledger under `state/status/dispatch/`: only `dispatch.py` writes it).
 - `state/lead.md`: only the UPDATE lines the lead dictates, word for word.
 - Decision DRAFTS under `state/drafts/`. A draft is not a decision: it has no effect until the lead checks it, moves it to `decisions/` and signs it. Quote the owner's card answers exactly; never invent an answer.
-- The batch table: `python -I operations/state_trim.py table` (with `--check`, `--print`, `--dry-run`, `--root <dir>` or `--today <date>` when the lead asks).
+- The batch table: `python -I operations/state_trim.py table`, run from the agent-coordination checkout (optionally with one of `--check`, `--print` or `--dry-run`); the guard runs only that repository's own script with these arguments.
 - Your own notes in the folder the lead names (under a side-session-notes folder, `%LOCALAPPDATA%\sm-reimpl\tmp` or the temp folder).
 
-You never: commit, sign, push, merge, ship, approve, claim or complete an attempt, start agents or sessions, run `dispatch.py`, `testplan.py`, `pc_line.py`, `verify_approval.py` or any build or test; edit `operations/` (lead protocol, policy register, SOPs, tools), `decisions/`, briefs, packets or anything in the game repository; or open, read, grep or name `config/local.json`. Bash runs one read-only git command at a time (the reviewer's list, no shell operators) or the `state_trim.py table` command above; no PowerShell. The lead reviews your files and commits them signed.
+Every file you write is data: `.md` or `.json`, never a script, and never inside a `.git` folder.
+
+You never: commit, sign, push, merge, ship, approve, claim or complete an attempt, start agents or sessions, run `dispatch.py`, `testplan.py`, `pc_line.py`, `verify_approval.py` or any build or test; edit `operations/` (lead protocol, policy register, SOPs, tools), `decisions/`, briefs, packets or anything in the game repository; or open, read, grep or name `config/local.json`. Bash runs one read-only git command at a time (the reviewer's list, no shell operators) or the `state_trim.py table` command above; no other python and no PowerShell. The lead reviews your files and commits them signed.
 
 Report to the lead in at most 3 lines: the files you changed, anything you could not do and why, anything the lead must decide.

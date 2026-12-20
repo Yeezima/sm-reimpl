@@ -35,7 +35,7 @@ Send the lease holder (or reply, as an in-process agent) these lines and nothing
 Outcome: pass|fail|blocked
 Candidate: <full SHA>
 Handoff: <handoff path>
-Decisions needed: <one line each, at most two> | none
+Decisions needed: <one line; several joined with "; "> | none
 Blocking: <one line> | none
 ```
 No summary, diff, test log or reasoning in the message: the lead reads the handoff file, not the message.

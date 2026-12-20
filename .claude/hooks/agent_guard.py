@@ -20,12 +20,15 @@ Modes (first argument):
             the user's Claude settings folder: the reviewer and the architect write only to their notes folder, which
             must lie under an allowed root (a folder with a side-session-notes segment, %LOCALAPPDATA%/sm-reimpl/tmp,
             or the temp folder); a lock file, pc-line state or a Startup folder elsewhere is refused.
-  clerk     base, and the records clerk (swarm-clerk): Write/Edit only to state/status/<name>.json, state/lead.md and
-            state/drafts/... of a work tree that is not an sm-reimpl tree (the coordination repository; never the
-            dispatch ledger under state/status/dispatch/, protocol, policy or decision files), or to its notes folder (the
-            read-only roles' roots); Bash runs the readonly mode's commands plus
-            python -I <...>/operations/state_trim.py table [--root DIR] [--today D] [--dry-run|--check|--print]; no
-            PowerShell. The clerk never commits, signs, merges, ships or starts agents: the lead commits its files.
+  clerk     base, and the records clerk (swarm-clerk): Write/Edit only data files (.md or .json, never a path with a
+            .git segment) at state/status/<name>.json, state/lead.md and state/drafts/... of a work tree that is not an
+            sm-reimpl tree (the coordination repository; never the dispatch ledger under state/status/dispatch/,
+            protocol, policy or decision files), or in its notes folder (the read-only roles' roots); Bash runs the
+            readonly mode's git commands plus exactly python -I <coordination>/operations/state_trim.py table
+            [--check|--print|--dry-run], where the script resolves to an existing operations/state_trim.py at the top of
+            its work tree and lies under no writable root, so the clerk never runs a file it could have written (review-1
+            F1); no other python (not even the guard's self-test), no PowerShell. The clerk never commits, signs, merges,
+            ships or starts agents: the lead commits its files.
   every mode: Write/Edit never land on a path with a steamapps segment (the game install is read-only).
 
 python -I agent_guard.py --self-test   runs the built-in cases and prints "agent_guard self-test: ok (N cases)".
@@ -322,15 +325,20 @@ def _strings(value):
             yield from _strings(v)
 
 
-CLERK_FILES = (re.compile(r"state/status/[^/]+\.json"), re.compile(r"state/lead\.md"), re.compile(r"state/drafts/.+"))
+CLERK_FILES = (re.compile(r"state/status/[^/]+\.json"), re.compile(r"state/lead\.md"),
+               re.compile(r"state/drafts/.+\.(md|json)", re.IGNORECASE))
+CLERK_DATA_EXT = (".md", ".json")
 TRIM_FLAGS = {"--dry-run", "--check", "--print"}
-TRIM_VALUE_FLAGS = {"--root", "--today"}
 
 
 def clerk_write_reason(path, home, write_roots=None):
     """None when the clerk may write path, else why not."""
     if home and under(path, os.path.join(home, ".claude")):
         return "clerk: the Claude settings folder is not a record"
+    if has_segment(path, ".git"):
+        return "clerk: never write inside a .git folder"
+    if not path.lower().endswith(CLERK_DATA_EXT):
+        return "clerk: write only data files (.md or .json), never a script or program"
     root = work_tree_root(path)
     if root is None:
         roots = default_write_roots() if write_roots is None else write_roots
@@ -347,42 +355,44 @@ def clerk_write_reason(path, home, write_roots=None):
             "drafts under state/drafts/; never the dispatch ledger, protocol, policy or decision files")
 
 
-def _is_state_trim_table(words, cwd):
-    """python -I <...>/operations/state_trim.py table [listed flags], outside an sm-reimpl tree."""
-    if len(words) < 4 or words[1] != "-I" or words[3] != "table":
-        return False
-    path = os.path.abspath(words[2] if os.path.isabs(words[2]) else os.path.join(cwd or os.getcwd(), words[2]))
-    if os.path.basename(path) != "state_trim.py" or os.path.basename(os.path.dirname(path)) != "operations":
-        return False
-    if is_sm_reimpl_tree(path):
-        return False
-    rest, i = words[4:], 0
-    while i < len(rest):
-        name = rest[i].split("=", 1)[0]
-        if name in TRIM_VALUE_FLAGS:
-            i += 1 if "=" in rest[i] else 2
-        elif rest[i] in TRIM_FLAGS:
-            i += 1
-        else:
-            return False
-    return i == len(rest)
+def _writable_by_clerk_or_readonly(path, write_roots=None):
+    roots = default_write_roots() if write_roots is None else write_roots
+    return has_segment(path, "side-session-notes") or any(under(path, r) or under(path, os.path.realpath(r)) for r in roots)
 
 
-def clerk_command_reason(command, cwd=None):
-    """None for a read-only git command, the guard's self-test or state_trim.py table, else why it is refused."""
-    if not shell_hazard(command):
-        try:
-            words = shlex.split(command, posix=True)
-        except ValueError:
-            words = []
-        if words and os.path.basename(words[0]).lower() in ("python", "python3", "python.exe", "python3.exe") \
-                and _is_state_trim_table(words, cwd):
+def _is_state_trim_table(words, cwd, write_roots=None):
+    """python -I <coordination>/operations/state_trim.py table [--check|--print|--dry-run], exactly: the script (real
+    path) is an existing operations/state_trim.py at the top of its work tree, not an sm-reimpl tree, and lies under
+    no root the clerk or a read-only role may write, so a planted copy is never run (review-1 F1)."""
+    if len(words) not in (4, 5) or words[1] != "-I" or words[3] != "table":
+        return False
+    if len(words) == 5 and words[4] not in TRIM_FLAGS:
+        return False
+    path = os.path.realpath(words[2] if os.path.isabs(words[2]) else os.path.join(cwd or os.getcwd(), words[2]))
+    root = work_tree_root(path)
+    if root is None or not os.path.isfile(path) or os.path.isfile(os.path.join(root, "SmReimpl.slnx")):
+        return False
+    own = os.path.realpath(os.path.join(root, "operations", "state_trim.py"))
+    if os.path.normcase(path) != os.path.normcase(own):
+        return False
+    return not _writable_by_clerk_or_readonly(path, write_roots)
+
+
+def clerk_command_reason(command, cwd=None, write_roots=None):
+    """None for a read-only git command or the coordination repository's own state_trim.py table, else why not."""
+    hazard = shell_hazard(command)
+    if hazard:
+        return "only a single command without shell features; found " + hazard
+    try:
+        words = shlex.split(command, posix=True)
+    except ValueError:
+        return "the command could not be parsed"
+    if words and os.path.basename(words[0]).lower() in ("python", "python3", "python.exe", "python3.exe"):
+        if _is_state_trim_table(words, cwd, write_roots):
             return None
-    reason = readonly_command_reason(command, cwd)
-    if reason and reason.startswith("python runs here only as"):
-        return ("clerk: python runs here only as python -I <coordination>/operations/state_trim.py table [--root DIR] "
-                "[--today D] [--dry-run|--check|--print] (or the guard's self-test)")
-    return reason
+        return ("clerk: python runs here only as python -I <coordination checkout>/operations/state_trim.py table "
+                "[--check|--print|--dry-run], the coordination repository's own script")
+    return readonly_command_reason(command, cwd)
 
 
 def decide(mode, tool, tool_input, cwd, home, write_roots=None):
@@ -408,7 +418,7 @@ def decide(mode, tool, tool_input, cwd, home, write_roots=None):
         if tool in WRITE_TOOLS:
             return clerk_write_reason(path, home, write_roots) if path is not None else None
         if tool == "Bash":
-            return clerk_command_reason(str(tool_input.get("command") or ""), cwd)
+            return clerk_command_reason(str(tool_input.get("command") or ""), cwd, write_roots)
         if tool == "PowerShell":
             return "clerk: use the Bash tool (read-only git and state_trim.py table)"
         return None
@@ -537,9 +547,12 @@ def self_test():
         # clerk: records only (state/status/<x>.json, state/lead.md, state/drafts/) in a coordination tree, its notes
         # folder, read-only git and state_trim.py table; never the game repo, protocol, policy, decisions or the ledger.
         trim = os.path.join(coord, "operations", "state_trim.py")
+        os.makedirs(os.path.dirname(trim))
+        open(trim, "w").close()
         for ok_file in (status_file, os.path.join(coord, "state", "lead.md"),
                         os.path.join(coord, "state", "drafts", "2026-12-20-x.md"),
-                        os.path.join(coord, "state", "drafts", "b", "card.md"), note_file):
+                        os.path.join(coord, "state", "drafts", "b", "card.json"), note_file,
+                        os.path.join(scratch, "clerk", "notes.md")):
             expect(True, "clerk", "Write", {"file_path": ok_file})
             expect(True, "clerk", "Edit", {"file_path": ok_file})
         for bad_file in (game_file, os.path.join(repo, "state", "status", "x.json"),
@@ -559,7 +572,34 @@ def self_test():
         expect(True, "clerk", "Bash", {"command": "git -C ../coord log --oneline -5"})
         expect(True, "clerk", "Bash", {"command": "python -I operations/state_trim.py table"}, cwd=coord)
         expect(True, "clerk", "Bash", {"command": "python -I " + shlex.quote(trim) + " table --check"})
-        expect(True, "clerk", "Bash", {"command": "python -I " + shlex.quote(trim) + " table --root " + shlex.quote(coord)})
+        expect(False, "clerk", "Bash", {"command": "python -I " + shlex.quote(trim) + " table --root " + shlex.quote(coord)})
+        # review-1 F1: the clerk never runs anything it can write. Data files only (.md/.json, no .git segment), and
+        # state_trim.py only as the coordination work tree's own operations/state_trim.py, outside every writable root.
+        for script in (os.path.join(coord, "state", "drafts", "operations", "state_trim.py"),
+                       os.path.join(notes, "operations", "state_trim.py"),
+                       os.path.join(scratch, "fake", "operations", "state_trim.py"),
+                       os.path.join(coord, "state", "drafts", "x.py"), os.path.join(coord, "state", "drafts", "x.txt"),
+                       os.path.join(coord, "state", "drafts", "run.cmd"), os.path.join(notes, "x.ps1"),
+                       os.path.join(coord, "state", "status", "x.py"), os.path.join(notes, "w", ".git", "config.json"),
+                       os.path.join(notes, "w", ".git"), os.path.join(notes, "w", "SmReimpl.slnx")):
+            expect(False, "clerk", "Write", {"file_path": script})
+            expect(False, "clerk", "Edit", {"file_path": script})
+        fake_coord = os.path.join(scratch, "fake")       # a work tree a writer could have planted under a writable root
+        os.makedirs(os.path.join(fake_coord, ".git"))
+        planted = [os.path.join(coord, "state", "drafts", "operations", "state_trim.py"),
+                   os.path.join(notes, "operations", "state_trim.py"), os.path.join(fake_coord, "operations", "state_trim.py")]
+        for f in planted:
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            open(f, "w").close()   # even when the planted script exists, it is not run
+        expect(False, "clerk", "Bash", {"command": "python -I state/drafts/operations/state_trim.py table"}, cwd=coord)
+        for f in planted + [os.path.join(coord, "state", "operations", "state_trim.py")]:
+            expect(False, "clerk", "Bash", {"command": "python -I " + shlex.quote(f) + " table"})
+        expect(False, "clerk", "Bash", {"command": "python -I operations/state_trim.py table"}, cwd=fake_coord)
+        expect(False, "clerk", "Bash", {"command": "python -I " + shlex.quote(repo_guard) + " --self-test"})
+        expect(False, "clerk", "Bash", {"command": "python -I operations/state_trim.py table --today 2026-12-20"}, cwd=coord)
+        expect(False, "clerk", "Bash", {"command": "python -I operations/state_trim.py table --check --print"}, cwd=coord)
+        expect(True, "clerk", "Bash", {"command": "python -I operations/state_trim.py table --print"}, cwd=coord)
+        expect(True, "clerk", "Bash", {"command": "python -I operations/state_trim.py table --dry-run"}, cwd=coord)
         for bad in ("git commit -S -m x", "git push", "git merge origin/x", "python -I operations/state_trim.py all",
                     "python -I operations/state_trim.py lead", "python operations/state_trim.py table",
                     "python -I operations/dispatch/dispatch.py claim --batch b", "python -I operations/state_trim.py",
