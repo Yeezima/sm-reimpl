@@ -67,7 +67,7 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
 
     /// <summary>
     /// Kills a living player through a Deploy of its current loadout (the quickest death a test can cause), and steps until it is back. <paramref name="pick"/>: the respawn choice made while dead (death
-    /// screen M3b: each death starts with the spawn room picked, so a choice is made on the death screen); a held point then waits its extra <see cref="SpawnTimes.PointExtraSeconds"/>.
+    /// screen M3b: each death starts with the spawn room picked, so a choice is made on the death screen); a held point then waits its extra <see cref="TuneScoringConstants.PointExtraSeconds"/>.
     /// </summary>
     static PlayerState DieAndRespawn(World w, int id, SpawnChoice? pick = null, bool picked = true)
     {

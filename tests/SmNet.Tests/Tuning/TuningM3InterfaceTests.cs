@@ -22,12 +22,12 @@ public class TuningM3InterfaceTests
         Assert.Equal(MeleeCancel.DefaultHopCarry, m.HopCancelCarry);
         Assert.Equal(LedgeChargeAir.DefaultGravity, TuneMovementConstants.Default.LedgeChargeAirGravity);
         var s = TuneScoringConstants.Default;
-        Assert.Equal(SpawnTimes.PointExtraSeconds, s.PointExtraSeconds);
-        Assert.Equal(SpawnTimes.RapidHomeFactor, s.RapidHomeFactor);
-        Assert.Equal(SpawnTimes.RapidPointFactor, s.RapidPointFactor);
-        Assert.Equal(Loadouts.RapidDeploymentSeconds, s.RapidDeploymentSeconds);
-        Assert.Equal(ServerRewards.SaviorWindow, s.SaviorWindow);
-        Assert.Equal(ServerRewards.LongShotDistance, s.LongShotDistance);
+        Assert.Equal(SpawnTimes.DefaultPointExtraSeconds, s.PointExtraSeconds);
+        Assert.Equal(SpawnTimes.DefaultRapidHomeFactor, s.RapidHomeFactor);
+        Assert.Equal(SpawnTimes.DefaultRapidPointFactor, s.RapidPointFactor);
+        Assert.Equal(Loadouts.DefaultRapidDeploymentSeconds, s.RapidDeploymentSeconds);
+        Assert.Equal(ServerRewards.DefaultSaviorWindow, s.SaviorWindow);
+        Assert.Equal(ServerRewards.DefaultLongShotDistance, s.LongShotDistance);
     }
 
     [Fact]
@@ -121,7 +121,9 @@ public class TuningM3InterfaceTests
         foreach (var (rows, first, end) in families)
             foreach (var r in rows) Assert.InRange(r.Id, first, end - 1);
         // every family's row is in the default catalog
-        foreach (var (rows, _, _) in families) foreach (var r in rows) Assert.Equal(r.Key, TuneCatalog.Default.Find(r.Key)!.Key);
+
+        foreach (var (rows, _, _) in families) foreach (var r in rows) Assert.Equal(r.Key, TuneCatalog.Default.Find(r.Key)!.Key);   // M3d: Equal, not Same (a key built from parts is a new string each enumeration)
+
     }
 
     [Fact]
