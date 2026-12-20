@@ -52,7 +52,7 @@ public partial class NetworkView
         public SimConfig TuneBaseline => Client.TuneJoinConfig;
         public TuningSet TuneSet => Client.LiveTuning;
         public bool TuneInSync => Client.TuneInSync;
-        public string TuneStatus => Client.Dev is null ? "this server takes no edits (it was not started with --dev-tools on 127.0.0.1)" : Client.TuneAnnounced ? "" : "waiting for the server's tuning beacon";
+        public string TuneStatus => Client.Dev is null ? "this server takes no edits (it was not started with --dev-tools on 127.0.0.1)" : Client.TuneAnnounced ? "" : "waiting for the server's tuning beacon";   // M3-P: the footer shows the first clause, the tooltip all of it
         readonly TuneAnswers _answers = new();
         string _explainedFrom = "", _explained = "";
         /// <summary>M2 (review N1): the server's answer to this client's last edit, from the developer state every client gets.</summary>
@@ -88,7 +88,13 @@ public partial class NetworkView
         int colon = rest.IndexOf(':');
         string verb = colon < 0 ? rest : rest[..colon], arg = colon < 0 ? "" : rest[(colon + 1)..];
         var baseline = link.TuneBaseline;
-        var model = new TuningPanelModel(TuneCatalog.Default);
+        var model = new TuningPanelModel(TuneCatalog.Default) { ReadOnly = !link.TuneCanEdit };
+        // M3-P (review N13): a word that edits logs only what was sent; a spectator or a server without the tools sends nothing
+        if (verb is "set" or "reset" or "resetall" or "import" && (!link.TuneLive || !link.TuneCanEdit))
+        {
+            GD.Print($"tuning: script {word}: not sent ({(!link.TuneCanEdit ? "a spectator cannot edit the set" : link.TuneStatus)})");
+            return false;
+        }
         TunePanelRow? RowOf(string key)
         {
             if (!TuneCatalog.Default.TryParseKey(key, baseline, out ushort row, out ushort target, out byte variant, out string why)) { GD.Print($"tuning: script {word}: {why}"); return null; }
@@ -188,7 +194,8 @@ public partial class NetworkView
     /// <c>--tuning-proof &lt;png prefix&gt;</c> (tuning-panel M2-B test aid; <c>godot.cmd --windowed</c> and a <c>--bind 127.0.0.1 --dev-tools</c> server): eight seconds into the match opens the panel
     /// on the Weapons tab (<c>_weapons.png</c>), edits the shown weapon's damage (linked: its twins too, <c>_weapons-edited.png</c>), sends a fall-off start past the fall-off end (the server refuses
     /// it: the footer shows why, <c>_refused.png</c>), unlinks the FIRE group (the twins listed on their own, <c>_unlinked.png</c>), links it again, shows the Equipment tab (<c>_equipment.png</c>)
-    /// and the item list's second entry (<c>_equipment-2.png</c>), resets everything and quits. Log lines <c>TUNING proof ...</c> with the footer, the items and the text audit.
+    /// and the item list's second entry (<c>_equipment-2.png</c>); M3-P: walks the pad on the Weapons tab (items by D-pad left / right, rows, UNLINK / LINK and the top bar by up / down:
+    /// <c>_pad-row.png</c>, <c>_pad-topbar.png</c>) and shows every tab with its text audit (<c>_tab-&lt;tab&gt;.png</c>), then resets everything and quits. Log lines <c>TUNING proof ...</c> with the footer, the items and the text audit.
     /// </summary>
     async System.Threading.Tasks.Task RunTuningProof(string prefix)
     {
@@ -235,6 +242,28 @@ public partial class NetworkView
         if (bolter >= 0) { _tuningPanel.Press("item:" + bolter); await Wait(0.5); GD.Print($"TUNING proof bolter rows: {Rows()}"); Shot("bolter"); }
         audit = SmClient.FrontEnd.UiSelfTest.AuditText(_tuningPanel);
         GD.Print($"TUNING proof text audit equipment: {audit.Count} finding(s){(audit.Count > 0 ? ": " + string.Join(" | ", audit.Take(12)) : "")}");
+
+        // M3-P: the P6 pad walk on the Weapons tab (D-pad right / left pick the item; up / down reach UNLINK / LINK and the top bar), then every tab with its text audit
+        _tuningPanel.Press("tab:Weapons"); await Wait(0.4);
+        string Picked() => _tuningPanel.Model.SelectedItem(link.TuneBaseline) is { } it ? it.Label : "(none)";
+        var walk = new List<string> { "start " + Picked() };
+        for (int i = 0; i < 2; i++) { _tuningPanel.Press("pad:right"); await Wait(0.2); walk.Add("right " + Picked()); }
+        _tuningPanel.Press("pad:left"); await Wait(0.2); walk.Add("left " + Picked());
+        GD.Print($"TUNING proof pad items: {string.Join(" | ", walk)}");
+        var stops = new List<string>();
+        for (int i = 0; i < 4; i++) { _tuningPanel.Press("pad:down"); await Wait(0.1); stops.Add(_tuningPanel.PadFocus); }
+        Shot("pad-row");
+        for (int i = 0; i < 8; i++) { _tuningPanel.Press("pad:up"); await Wait(0.1); stops.Add(_tuningPanel.PadFocus); }
+        Shot("pad-topbar");
+        GD.Print($"TUNING proof pad walk: {string.Join(" | ", stops)}");
+        foreach (var tab in TuningPanelModel.Tabs)
+        {
+            _tuningPanel.Press("tab:" + tab); await Wait(0.5);
+            var tabItems = _tuningPanel.Model.ItemList(link.TuneBaseline);
+            var tabAudit = SmClient.FrontEnd.UiSelfTest.AuditText(_tuningPanel);
+            GD.Print($"TUNING proof tab {tab}: {tabItems.Count} item(s), {_tuningPanel.DrawnRows.Count} row(s); text audit {tabAudit.Count} finding(s){(tabAudit.Count > 0 ? ": " + string.Join(" | ", tabAudit.Take(12)) : "")}");
+            Shot("tab-" + tab.ToString().ToLowerInvariant());
+        }
         link.SendTuneResetAll();
         await Wait(1.0);
         GD.Print($"TUNING proof reset: {link.TuneSet.Count} value(s) in force");
