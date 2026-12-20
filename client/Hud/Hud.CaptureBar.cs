@@ -6,72 +6,133 @@ using SmClient.Customizer.Model;
 
 namespace SmClient;
 
-// capture-feedback-1220 (owner 2026-12-20, cards "Above the score box" and "Mockup and build at once"; ours): the capture bar above the Seize Ground score box while the local living player stands
-// on a point being captured, neutralised or contested: the point's letter and the word over a progress bar whose fill takes the taking side's team colour (the HUD's point colour slots, which follow
-// the Team colours setting and the HUD editor's overrides). What it shows is CaptureBarRules (src/SmNet, tested); this draws it. --no-capture-bar removes it.
+// capture-feedback-1220 (owner 2026-12-20, cards "Above the score box" and "Mockup and build at once"; owner-approved mockup bar.png and its notes; ours): the capture group above the Seize Ground
+// score box while the local living player stands on a point being captured, neutralised or contested: the point's letter on the neutral plate, the word centred over the bar, and the bar whose fill
+// takes the HUD point colour slots (the Team colours setting and the HUD editor's overrides). Both Classic profiles (an "ours" HUD change, not an Extras feature). What it shows is CaptureBarRules
+// (src/SmNet, tested); this draws it in the score box's HUD part. --no-capture-bar removes it; --hud-capture-demo shows it for screenshots.
 public sealed partial class Hud
 {
     /// <summary><c>--no-capture-bar</c> (rollback switch, capture-feedback-1220): no capture bar above the score box, as before 2026-12-20.</summary>
     public static readonly bool NoCaptureBar = Array.IndexOf(OS.GetCmdlineUserArgs(), "--no-capture-bar") >= 0;
 
+    /// <summary><c>--hud-capture-demo capturing|neutralising|contested[,fill]</c> (screenshot aid, not saved): the group in that state over any Seize Ground HUD with a living player.</summary>
+    static readonly string? CaptureDemoArg = ReadCaptureDemoArg();
+
+    static string? ReadCaptureDemoArg()
+    {
+        var args = OS.GetCmdlineUserArgs();
+        int i = Array.IndexOf(args, "--hud-capture-demo");
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+
     /// <summary>The index of the Seize Ground point the local living player stands in (-1: none); <see cref="NetworkView"/> sets it every frame.</summary>
     public int CapturePoint { get; set; } = -1;
 
     /// <summary>
-    /// The bar's geometry in the score box's part frame (virtual units, ours, provisional until the approved mockup): its width and height, the gap from the score frame's top to the bar's bottom
-    /// (clears the corner row of point markers that stands over the frame), the word's size and its baseline's height over the bar, and the place used when the score frame was not drawn.
+    /// The group's geometry (approved mockup, virtual units at HUD scale 100 %, 1080 high): the bar 236 x 10 with a 2 px rim, the letter plate 24 x 24 (chamfer 5, rim 1.5) 6 px left of it (the
+    /// group 266 wide, centred over the score frame), the word and the letter 16 px (the edge-pin word level, <see cref="PointHudRules.PinWordSize"/>) with outline 3, the word's baseline 5 above the
+    /// bar, the bar's centre 75 over the score frame's top (y 812 at 1080 in the default layout: about 20 px over the point row's letters), or 40 under its bottom when the box sits at the top edge.
     /// </summary>
-    public const float CaptureBarWidth = 260f, CaptureBarHeight = 12f, CaptureBarGap = 78f, CaptureBarWordGap = 9f;
-    public const int CaptureBarWordSize = 22;
-    static readonly Vector2 CaptureBarFallback = new(380f, 290f);   // centre x, height of the bar's bottom over the screen's bottom
+    public const float CaptureBarWidth = 236f, CaptureBarHeight = 10f, CaptureBarRim = 2f, CapturePlate = 24f, CapturePlateGap = 6f, CaptureWordGap = 5f,
+        CaptureBarOverFrame = 75f, CaptureBarUnderFrame = 40f, CaptureTopMargin = 12f;
+    /// <summary>The bar's place when the score frame was not drawn (the centred box, the old HUD): the group's centre x and the bar centre's height over the screen's bottom.</summary>
+    static readonly Vector2 CaptureBarFallback = new(376f, 268f);
+    /// <summary>Bone white of the word and the letter (mockup: 0.97, 0.96, 0.91).</summary>
+    static readonly Color CaptureBone = new(0.97f, 0.96f, 0.91f);
 
-    /// <summary>The bar's last drawn state and box (virtual units in the score box's part; tests and captures read it).</summary>
+    /// <summary>The group's last drawn state (captures and the log read it).</summary>
     public CaptureBarState LastCaptureBar { get; private set; } = CaptureBarState.Hidden;
 
-    /// <summary>The bar: in the score box's part (its place and scale from the HUD options) and SegPoints, which has no recolour (the fill is the slot's colour, once).</summary>
+    /// <summary><c>--log-capture-bar</c> (test aid): a <c>CAPTURE BAR</c> line whenever the bar's word, point or fill side changes, and every 1 s while it shows (HUD clock, point, word, fill, box).</summary>
+    static readonly bool LogCaptureBar = Array.IndexOf(OS.GetCmdlineUserArgs(), "--log-capture-bar") >= 0;
+    (CaptureBarPhase Phase, int Point, Team Side) _capLogged = (CaptureBarPhase.Hidden, -1, Team.None);
+    double _capLogAt;
+
+    void LogCaptureBarLine(CaptureBarState state, int point, string letter, Rect2 box)
+    {
+        if (!LogCaptureBar) return;
+        bool hidden = state.Phase == CaptureBarPhase.Hidden;
+        var key = hidden ? (CaptureBarPhase.Hidden, -1, Team.None) : (state.Phase, point, state.FillSide);
+        if (key == _capLogged && (hidden || _time < _capLogAt)) return;
+        _capLogged = key;
+        _capLogAt = _time + 1.0;
+        GD.Print($"CAPTURE BAR t {_time:F2} point {letter} {(hidden ? "hidden" : state.Word)} fill {state.Fill:F3} side {state.FillSide}{(state.FillHeld ? " held" : "")} box {box.Position.X:F0},{box.Position.Y:F0} {box.Size.X:F0}x{box.Size.Y:F0}");
+    }
+
+    /// <summary>The group (SegPoints, no recolour: the fill is the slot's colour, once), in the score box's part: its place and scale from the HUD options.</summary>
     void DrawCaptureProgress(Vector2 vs)
     {
         LastCaptureBar = CaptureBarState.Hidden;
+        DrawCaptureBarCore(vs);
+        if (LastCaptureBar.Phase == CaptureBarPhase.Hidden) LogCaptureBarLine(LastCaptureBar, -1, "-", default);
+    }
+
+    void DrawCaptureBarCore(Vector2 vs)
+    {
         var d = Data;
         if (NoCaptureBar || !d.Seize || !d.Teams || d.NoScorePanel || !d.Alive || d.Spectating || d.ClassicDeathUp) return;
-        if (!SmClient.ImpactRules.PlayerHitFxRules.Classic(Content)) return;   // Classic PvP only (Musou Mode's own HUD has its on-point line)
+        if (!SmClient.ImpactRules.PlayerHitFxRules.Classic(Content)) return;   // Classic PvP, both profiles (Musou Mode's own HUD has its on-point line)
         int i = CapturePoint;
-        if (i < 0 || i >= d.Points.Count) return;
-        var p = d.Points[i];
-        var view = new ControlPointView(p.OwnerTeam, TeamOf(p.Side, d.OwnTeam), p.Progress, p.Contested);
-        bool moving = _pointTrack.TryGetValue(p.Letter, out var t) && _time - t.ChangedAt <= WorkingHold;
-        var state = CaptureBarRules.Of(view, d.OwnTeam, onPoint: true, moving);
+        string letter;
+        CaptureBarState state;
+        if (CaptureDemoArg is not null)
+        {
+            if (CaptureBarRules.Demo(CaptureDemoArg, d.OwnTeam) is not { } demo) return;
+            state = demo;
+            if (i < 0 || i >= d.Points.Count) i = d.Points.Count > 1 ? 1 : d.Points.Count - 1;
+            letter = i >= 0 ? d.Points[i].Letter : "B";
+        }
+        else
+        {
+            if (i < 0 || i >= d.Points.Count) return;
+            var p = d.Points[i];
+            var view = new ControlPointView(p.OwnerTeam, TeamOf(p.Side, d.OwnTeam), p.Progress, p.Contested);
+            bool moving = _pointTrack.TryGetValue(p.Letter, out var t) && _time - t.ChangedAt <= WorkingHold;
+            state = CaptureBarRules.Of(view, d.OwnTeam, onPoint: true, moving);
+            letter = p.Letter;
+        }
         if (state.Phase == CaptureBarPhase.Hidden) return;
         LastCaptureBar = state;
 
         BeginPart(HudPart.MatchBar);
-        float cx, bottom;
+        float cx, cy;
         if (_lastScorePanel is { Frame.Length: 4 } probe)
         {
             float top = MathF.Min(MathF.Min(probe.Frame[0].Y, probe.Frame[1].Y), MathF.Min(probe.Frame[2].Y, probe.Frame[3].Y));
+            float bottom = MathF.Max(MathF.Max(probe.Frame[0].Y, probe.Frame[1].Y), MathF.Max(probe.Frame[2].Y, probe.Frame[3].Y));
             cx = probe.FrameCentreX != 0f ? probe.FrameCentreX : (probe.Frame[0].X + probe.Frame[1].X) / 2f;
-            bottom = top - CaptureBarGap;
+            cy = top - CaptureBarOverFrame;
+            // Mockup Q4: the group belongs to the score panel's part; when the box sits at the top edge it flips under the box.
+            float wordTop = cy - CaptureBarHeight / 2f - CaptureWordGap - PointHudRules.PinWordSize - CaptureTopMargin;
+            if ((_base * new Vector2(cx, wordTop)).Y < 0f) cy = bottom + CaptureBarUnderFrame;
         }
-        else { cx = CaptureBarFallback.X; bottom = vs.Y - CaptureBarFallback.Y; }
-        var box = new Rect2(cx - CaptureBarWidth / 2f, bottom - CaptureBarHeight, CaptureBarWidth, CaptureBarHeight);
+        else { cx = CaptureBarFallback.X; cy = vs.Y - CaptureBarFallback.Y; }
+        float groupLeft = cx - (CapturePlate + CapturePlateGap + CaptureBarWidth) / 2f;
+        var box = new Rect2(groupLeft + CapturePlate + CapturePlateGap, cy - CaptureBarHeight / 2f, CaptureBarWidth, CaptureBarHeight);
+        LogCaptureBarLine(state, i, letter, box);
 
-        // The word line: the letter, then the word; contested pulses as the point markers do (never under 35 %).
-        float alpha = state.Phase == CaptureBarPhase.Contested ? PointHudRules.PulseShown(ContestPulseNow, 1f) : 1f;
-        var bone = PC(PointSlot.Neutral);
-        string letter = p.Letter;
-        int size = CaptureBarWordSize;
-        float baseline = box.Position.Y - CaptureBarWordGap;
-        float letterW = TextWidth(letter, size, 2), gap = 0.6f * size, wordW = TextWidth(state.Word, size, 2);
-        float x0 = cx - (letterW + gap + wordW) / 2f;
-        Txt(letter, x0, baseline, size, new Color(bone, 1f), -1, 3, 2);
-        var wordColour = state.Taker == Team.None ? bone : PC(SlotOf(state.Taker, d.OwnTeam));
-        Txt(state.Word, x0 + letterW + gap, baseline, size, new Color(wordColour, alpha), -1, 3, 2);
+        // Mockup Q5: only CONTESTED pulses, the whole group (the point markers' 1 s pulse at the editor's speed, never under 35 %); capturing and neutralising are steady.
+        float a = state.Phase == CaptureBarPhase.Contested ? PointHudRules.PulseShown(ContestPulseNow, 1f) : 1f;
+        int size = PointHudRules.PinWordSize;
 
-        // The bar: the point HUD's capture bar look (dark track, light rim), the fill from the left in the taking side's colour.
-        DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, 0.85f));
-        if (state.Fill > 0f && state.Taker != Team.None)
-            DrawRect(new Rect2(box.Position, new Vector2(CaptureBarWidth * Math.Clamp(state.Fill, 0f, 1f), CaptureBarHeight)), new Color(PC(SlotOf(state.Taker, d.OwnTeam)), 1f));
-        DrawRect(box, new Color(0.73f, 0.70f, 0.63f, 0.9f), false, MathF.Max(1f, CaptureBarHeight * 0.18f));
+        // The letter plate: the neutral plate of the ORIGINAL marker (dark fill, chamfer 5, light rim), the letter in bone white.
+        var plate = new Vector2(groupLeft + CapturePlate / 2f, cy);
+        Poly(Chamfered(groupLeft, cy - CapturePlate / 2f, CapturePlate, CapturePlate, 5f), new Color(0.03f, 0.03f, 0.03f, 0.8f * a), new Color(0.75f, 0.75f, 0.75f, 0.7f * a), 1.5f);
+        Txt(letter, plate.X, plate.Y + 0.36f * size, size, new Color(CaptureBone, a), 0, 3, 2);
+
+        // The word: centred over the bar, bone white in every state (mockup Q2).
+        Txt(state.Word, box.Position.X + CaptureBarWidth / 2f, box.Position.Y - CaptureWordGap, size, new Color(CaptureBone, a), 0, 3, 2);
+
+        // The bar: Hud.Bar's look (dark track grown 1.5, rim 2), a flat fill from the left and a 2 px tick at its moving end, the fill lifted 60 % toward white.
+        DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, 0.85f * a));
+        if (state.Fill > 0f && state.FillSide != Team.None)
+        {
+            var fill = PC(SlotOf(state.FillSide, state.FillHeld, d.OwnTeam));
+            float w = CaptureBarWidth * Math.Clamp(state.Fill, 0f, 1f);
+            DrawRect(new Rect2(box.Position, new Vector2(w, CaptureBarHeight)), new Color(fill, a));
+            if (w >= 2f) DrawRect(new Rect2(box.Position.X + w - 2f, box.Position.Y, 2f, CaptureBarHeight), new Color(fill.Lerp(Colors.White, 0.6f), a));
+        }
+        DrawRect(box, new Color(0.73f, 0.70f, 0.63f, 0.9f * a), false, CaptureBarRim);
         EndPart();
     }
 
@@ -82,5 +143,8 @@ public sealed partial class Hud
         _ => Team.None,
     };
 
-    static PointSlot SlotOf(Team taker, Team own) => taker == own ? PointSlot.CaptureOurs : PointSlot.CaptureEnemy;
+    /// <summary>The fill's colour slot: a side's held colour (an owned point's hold) or its capture colour.</summary>
+    static PointSlot SlotOf(Team side, bool held, Team own) => side == own
+        ? (held ? PointSlot.HeldOurs : PointSlot.CaptureOurs)
+        : (held ? PointSlot.HeldEnemy : PointSlot.CaptureEnemy);
 }

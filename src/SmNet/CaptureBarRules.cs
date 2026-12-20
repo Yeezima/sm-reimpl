@@ -6,10 +6,10 @@ namespace SmNet;
 public enum CaptureBarPhase { Hidden, Capturing, Neutralising, Contested }
 
 /// <summary>
-/// The capture bar this frame: its <paramref name="Phase"/>, the <paramref name="Fill"/> (0..1) and the <paramref name="Taker"/>, whose team colour the fill takes
-/// (<see cref="Team.None"/>: no fill colour, an empty bar).
+/// The capture bar this frame: its <paramref name="Phase"/>, the <paramref name="Fill"/> (0..1), the side whose colour the fill takes (<paramref name="FillSide"/>; <see cref="Team.None"/>: an empty
+/// bar) and whether that is the side's held colour (<paramref name="FillHeld"/>: an owned point's hold) or its capture colour.
 /// </summary>
-public readonly record struct CaptureBarState(CaptureBarPhase Phase, float Fill, Team Taker)
+public readonly record struct CaptureBarState(CaptureBarPhase Phase, float Fill, Team FillSide, bool FillHeld = false)
 {
     public static readonly CaptureBarState Hidden = new(CaptureBarPhase.Hidden, 0f, Team.None);
 
@@ -24,22 +24,20 @@ public readonly record struct CaptureBarState(CaptureBarPhase Phase, float Fill,
 }
 
 /// <summary>
-/// capture-feedback-1220 (owner 2026-12-20, card "Above the score box"; ours, the original names a decorator bar only, <c>bar_capping_mc</c> / <c>bar_uncapping_mc</c>): the bar above the Seize
-/// Ground score box while the local living player stands on a point that is being captured, neutralised or is contested. Pure; the client draws it (<c>Hud.CaptureBar.cs</c>).
+/// capture-feedback-1220 (owner 2026-12-20, card "Above the score box", approved mockup <c>bar.png</c>; ours, the original names only the point decorator's <c>bar_capping_mc</c> /
+/// <c>bar_uncapping_mc</c>): the bar above the Seize Ground score box while the local living player stands on a point that is being captured, neutralised or is contested. Pure; the client draws
+/// it (<c>Hud.CaptureBar.cs</c>).
 /// <list type="bullet">
 /// <item>Hidden off the point, dead (the caller passes <c>onPoint</c> false), without a side, or when the point is idle: not contested and its progress has not moved within the caller's hold.</item>
-/// <item>Contested: shown at once (the point is frozen); the fill as it stands.</item>
-/// <item>A neutral point: the local side's own progress rising is CAPTURING; the other side's partial progress draining is NEUTRALISING.</item>
-/// <item>An owned point: the enemy's hold draining is NEUTRALISING (the fill drains toward neutral); the own side refilling its eroded hold is CAPTURING (the fill rises to full).</item>
-/// <item>The fill is the point's progress in its current phase (a neutral point's capture, an owned point's hold); its colour the side taking the point: the local side while it works the
-/// point alone; while contested, the side whose work the fill shows (a neutral point's capturing side, an owned point's attacker).</item>
+/// <item>CAPTURING: a neutral point gaining the own side's progress, or the own eroded hold refilling (owner answer: "ours fills while capturing"); the own capture colour.</item>
+/// <item>NEUTRALISING (owner answer "Enemy hold draining"): an enemy point's remaining hold in the enemy's held colour, shrinking; a neutral point's enemy partial capture, shrinking, in the
+/// enemy's capture colour.</item>
+/// <item>CONTESTED: shown at once (the point is frozen); the fill as it stands in the colour of whoever held the point or was taking it first (today's <c>PointHudRules.Look</c> contested rule).</item>
 /// </list>
 /// </summary>
 public static class CaptureBarRules
 {
     const float Epsilon = 1e-4f;
-
-    static Team Opposite(Team t) => t switch { Team.SpaceMarines => Team.Chaos, Team.Chaos => Team.SpaceMarines, _ => Team.None };
 
     /// <summary>
     /// The bar for <paramref name="point"/> (the point the local player stands on). <paramref name="own"/>: the local side; <paramref name="onPoint"/>: the local player is alive and inside the
@@ -51,17 +49,41 @@ public static class CaptureBarRules
         float progress = Math.Clamp(float.IsFinite(point.Progress) ? point.Progress : 0f, 0f, 1f);
         if (point.Contested)
         {
-            var taker = point.Owner != Team.None ? Opposite(point.Owner) : point.Side;
-            return new CaptureBarState(CaptureBarPhase.Contested, progress <= Epsilon || taker == Team.None ? 0f : progress, taker);
+            if (point.Owner != Team.None) return new CaptureBarState(CaptureBarPhase.Contested, progress, point.Owner, FillHeld: true);
+            return point.Side == Team.None || progress <= Epsilon
+                ? new CaptureBarState(CaptureBarPhase.Contested, 0f, Team.None)
+                : new CaptureBarState(CaptureBarPhase.Contested, progress, point.Side);
         }
         if (!moving) return CaptureBarState.Hidden;
         if (point.Owner == Team.None)
         {
             if (point.Side == Team.None || progress <= Epsilon) return CaptureBarState.Hidden;
-            return new CaptureBarState(point.Side == own ? CaptureBarPhase.Capturing : CaptureBarPhase.Neutralising, progress, own);
+            return point.Side == own
+                ? new CaptureBarState(CaptureBarPhase.Capturing, progress, own)
+                : new CaptureBarState(CaptureBarPhase.Neutralising, progress, point.Side);
         }
         if (point.Owner == own)
             return progress >= 1f - Epsilon ? CaptureBarState.Hidden : new CaptureBarState(CaptureBarPhase.Capturing, progress, own);
-        return new CaptureBarState(CaptureBarPhase.Neutralising, progress, own);
+        return new CaptureBarState(CaptureBarPhase.Neutralising, progress, point.Owner, FillHeld: true);
+    }
+
+    /// <summary>
+    /// The screenshot aid's state (<c>--hud-capture-demo capturing|neutralising|contested[,fill]</c>): capturing in the own capture colour, neutralising the enemy's held colour, contested the own
+    /// capture frozen; null for an unknown word. The fill defaults to 0.4 and is clamped to 0..1.
+    /// </summary>
+    public static CaptureBarState? Demo(string? spec, Team own)
+    {
+        if (string.IsNullOrWhiteSpace(spec) || own == Team.None) return null;
+        var parts = spec.Split(',', StringSplitOptions.TrimEntries);
+        float fill = parts.Length > 1 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) && float.IsFinite(f)
+            ? Math.Clamp(f, 0f, 1f) : 0.4f;
+        var enemy = own == Team.SpaceMarines ? Team.Chaos : Team.SpaceMarines;
+        return parts[0].ToLowerInvariant() switch
+        {
+            "capturing" => new CaptureBarState(CaptureBarPhase.Capturing, fill, own),
+            "neutralising" or "neutralizing" => new CaptureBarState(CaptureBarPhase.Neutralising, fill, enemy, FillHeld: true),
+            "contested" => new CaptureBarState(CaptureBarPhase.Contested, fill, own),
+            _ => null,
+        };
     }
 }

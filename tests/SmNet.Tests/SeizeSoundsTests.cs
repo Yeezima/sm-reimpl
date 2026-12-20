@@ -146,6 +146,21 @@ public class SeizeSoundsTests
     }
 
     [Fact]
+    public void No_tick_follows_a_completed_capture_on_the_next_frames()
+    {
+        // capture-feedback-1220 live check: the frame after the capture completed (the point now owned at full hold, changed just now) ticked once more.
+        var s = new SeizeSounds();
+        s.Step(Points(Neutral()), 0, Team.SpaceMarines, 0, 0.0);
+        s.Step(Points(Capturing(Team.SpaceMarines, 0.99f)), 0, Team.SpaceMarines, 0, 0.1);
+        s.Step(Points(Owned(Team.SpaceMarines)), 0, Team.SpaceMarines, 0, 0.2);
+        Assert.Empty(s.Step(Points(Owned(Team.SpaceMarines)), 0, Team.SpaceMarines, 0, 0.25));
+        Assert.Empty(s.Step(Points(Owned(Team.SpaceMarines)), 0, Team.SpaceMarines, 0, 0.35));
+        // The own eroded hold refilling still ticks.
+        Assert.Equal(new[] { new SeizeSoundEvent(SeizeSoundKind.CaptureTick, 0) },
+            s.Step(Points(new ControlPointView(Team.SpaceMarines, Team.SpaceMarines, 0.5f, false)), 0, Team.SpaceMarines, 0, 2.0));
+    }
+
+    [Fact]
     public void An_enemy_capture_or_a_neutralisation_is_no_objective_noise()
     {
         var s = new SeizeSounds();

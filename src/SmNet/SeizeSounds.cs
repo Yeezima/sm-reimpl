@@ -113,8 +113,10 @@ public sealed class SeizeSounds
             }
         }
         // The tick: the point the player stands on moves (not just completed); capture-feedback-1220 (owner 2026-12-20, card "Yes, contested too"): or it is contested, frozen or not.
+        // An owned point at full hold is idle even within the hold after its last change (live check 2026-12-20: the frame after a capture completed ticked once more).
         bool on = insidePoint >= 0 && insidePoint < points.Count && !completedHere;
-        int moving = on && (points[insidePoint].Contested || (now - _changedAt[insidePoint] <= MovingHold && points[insidePoint].Side != Team.None)) ? insidePoint : -1;
+        int moving = on && (points[insidePoint].Contested || (now - _changedAt[insidePoint] <= MovingHold && points[insidePoint].Side != Team.None
+                     && !(points[insidePoint].Owner != Team.None && points[insidePoint].Progress >= 1f - Epsilon))) ? insidePoint : -1;
         if (moving < 0)
         {
             if (_tickPoint >= 0) events.Add(new SeizeSoundEvent(SeizeSoundKind.CaptureStop, _tickPoint));
