@@ -330,11 +330,13 @@ public sealed class CameraBoom
 /// toward the blocked place at most <see cref="GuardCutMaxSpeed"/> a second while a near-plane-sized sphere (<see cref="NearRadius"/>) still reaches the moved place along either route
 /// (the camera is in the open: an edge grazed, or cover crossing the line of sight; the head can then stay hidden up to about 13 frames at 60 fps, 4 m at 0.3 m a frame), else at once
 /// (a surface truly between the head and the camera). The guard's sight cast uses <see cref="SightGuardRadius"/>, thinner than the targets', so a target the head is seen from never trips it.
-/// Lookahead (pf-int g4): the lookahead lines lower the back targets and, cast at the foreseen head, the lateral targets; where a lookahead back line is hard-blocked further than the
-/// braked pull can close in <see cref="GuardLeadSeconds"/>, the guard starts its capped move early (never instant for a foreseen contact alone: a ledge face rising behind a falling player).
-/// Casts a frame: four route legs, four per lookahead line (two back, two lateral), two sight lines (1 + <see cref="SightSteps"/> more for a blocked one) and the guard's three (two
-/// route legs, one sight line); the guard's lookahead lines are cast hard only where their soft cast was blocked; when the guard fires, three for the blocked place
-/// (+ 1 + <see cref="SightSteps"/> where its sight line is blocked) and up to four for the capped place. All numbers ours. Tested in <c>RearPullRigTests</c>.
+/// Lookahead (pf-int g4, g5): the lookahead lines lower the back targets and, cast at the foreseen head, the lateral targets. Only the vertical part of the foreseen move (a fall, a
+/// jump; <see cref="Up"/>) on the straight back line lets the guard start its capped move early, where that line is hard-blocked further than the braked pull can close in
+/// <see cref="GuardLeadSeconds"/> (a ledge face rising behind a falling player); never instant for a foreseen contact alone, and only to a place a route reaches. A view turn or a strafe
+/// lowers the soft targets alone (review-4 R4-S1).
+/// Casts a frame (review-4 R4-N1, by count of <c>Place</c>): 17 moving with the client's two lookahead lines (back legs 3 + 3, lateral legs 1 + 1 and 4 at the foreseen head, sight 2,
+/// guard 3), 13 standing (the lateral lookahead casts drop out), 19 falling or jumping (2 vertical lookahead lines); a blocked sight line adds 1 + <see cref="SightSteps"/>; a frame the
+/// guard fires adds 3 for the blocked place (+ 1 + <see cref="SightSteps"/> where its sight line is blocked) and up to 4 for the capped or reached place. All numbers ours. Tested in <c>RearPullRigTests</c>.
 /// </summary>
 public sealed class RearPullRig(CameraBoom back, CameraBoom side)
 {
@@ -366,6 +368,8 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
     /// <summary>Whether this frame's guard move was instant (a surface truly between the head and the camera).</summary>
     public bool GuardInstant { get; private set; }
     bool _leading;   // the guard's early move for a foreseen hard contact is under way
+    /// <summary>pf-int g5: the unit vector up in the casts' space (Godot: +Y). The guard's early move takes only the vertical part of the foreseen move; zero: no early move.</summary>
+    public Vector3 Up { get; set; }
 
     static float Free(Cast cast, Vector3 from, Vector3 to, float radius)
     {
@@ -423,12 +427,11 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
 
         // Soft targets of both routes.
         float bR = 1f, sS = 1f;
-        bool aheadHitR = false, aheadHitS = false;   // a lookahead back line met the level (soft): only then the guard casts it hard (no cost in the open)
-        if (hasBack)
+                if (hasBack)
         {
             bR = Free(cast, head, rear, softRadius);
             for (int i = 0; i < Math.Min(aheadFrom.Length, aheadTo.Length); i++)
-                if (Vector3.Distance(aheadFrom[i], aheadTo[i]) > 1e-3f) { float f = Free(cast, aheadFrom[i], aheadTo[i], softRadius); if (f < 1f) aheadHitR = true; bR = MathF.Min(bR, f); }
+                if (Vector3.Distance(aheadFrom[i], aheadTo[i]) > 1e-3f) bR = MathF.Min(bR, Free(cast, aheadFrom[i], aheadTo[i], softRadius));
         }
         float sR = hasSide ? Free(cast, head + backV * bR, head + backV * bR + lateral, softRadius) : 1f;
         if (hasSide) sS = Free(cast, head, head + lateral, softRadius);
@@ -447,7 +450,7 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
             var shift = lateral * sS;
             bS = Free(cast, head + shift, head + shift + backV, softRadius);
             for (int i = 0; i < Math.Min(aheadFrom.Length, aheadTo.Length); i++)
-                if (Vector3.Distance(aheadFrom[i], aheadTo[i]) > 1e-3f) { float f = Free(cast, aheadFrom[i] + shift, aheadTo[i] + shift, softRadius); if (f < 1f) aheadHitS = true; bS = MathF.Min(bS, f); }
+                if (Vector3.Distance(aheadFrom[i], aheadTo[i]) > 1e-3f) bS = MathF.Min(bS, Free(cast, aheadFrom[i] + shift, aheadTo[i] + shift, softRadius));
         }
         // Sight (pf-int g3, review-2 R2-B1; g4, review-3 R3-B1): the whole straight line from the head to each route's place, cast with the thin near-plane sphere (only what hides the
         // head: an object beside the line moves nothing). Where it is blocked (cover or a lintel the route goes over or under), the route's second leg is shortened until the head is seen.
@@ -477,12 +480,19 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
         }
         // pf-int g4 (QA g3, live: walking off a ledge, its face rises behind the head faster than the braked pull can follow and the guard cut up to 4 m at once): the guard also takes
         // the lookahead back lines with the hard sphere, so its capped move starts while the camera is still clear; a move only the lookahead asks for is never instant.
+        // pf-int g5 (review-4 R4-S1): only the vertical part of the foreseen move (a fall, a jump), on the straight, untwisted back line. A view turn or a strafe only foresees a
+        // contact that may not happen (a quick look beside a wall moved the camera 0.68 m in two 0.3 m frames): those lines lower the soft target alone, as before g4.
         float aheadB = 1f;
-        if (hasBack && (ShoulderFirst ? aheadHitS : aheadHitR))
+        if (hasBack && Up.LengthSquared() > 0.5f)
         {
             var shift = ShoulderFirst ? lateral * sh : Vector3.Zero;
-            for (int i = 0; i < Math.Min(aheadFrom.Length, aheadTo.Length); i++)
-                if (Vector3.Distance(aheadFrom[i], aheadTo[i]) > 1e-3f) aheadB = MathF.Min(aheadB, Free(cast, aheadFrom[i] + shift, aheadTo[i] + shift, hardRadius));
+            for (int i = 0; i < aheadFrom.Length; i++)
+            {
+                float rise = Vector3.Dot(aheadFrom[i] - head, Up);
+                if (MathF.Abs(rise) < 0.05f) continue;
+                var v = Up * rise;
+                aheadB = MathF.Min(aheadB, Free(cast, head + v + shift, rear + v + shift, hardRadius));
+            }
         }
         if (aheadB >= b - 1e-3f) _leading = false;
         else if (!_leading)
@@ -523,6 +533,8 @@ public sealed class RearPullRig(CameraBoom back, CameraBoom side)
                 else if (nowBlocked) GuardInstant = true;
                 else { nb = b; ns = sh; }   // only the lookahead asks for it: no jump
             }
+            // review-4 R4-N3: a move only the lookahead asks for, within the cap, also only where a route reaches the place
+            else if (!nowBlocked && !(Reaches(hb, hs, NearRadius, shoulder) || Reaches(hb, hs, NearRadius, !shoulder))) { nb = b; ns = sh; }
             GuardMove = Vector3.Distance(now, At(nb, ns));
             if (hasBack) Back.Fraction = MathF.Min(Back.Fraction, nb);
             if (hasSide) Side.Fraction = MathF.Min(Side.Fraction, ns);

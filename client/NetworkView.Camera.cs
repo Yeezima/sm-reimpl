@@ -641,7 +641,7 @@ public partial class NetworkView
     /// </summary>
     Vector3 RearPullPlace(PlayerState me, System.Numerics.Vector3 cam, Vector3 head, Vector3 wanted, float sin, float cos, float delta, out Vector3 rearAt)
     {
-        _rearRig ??= new RearPullRig(_rigFractionA, _rigFraction);
+        _rearRig ??= new RearPullRig(_rigFractionA, _rigFraction) { Up = System.Numerics.Vector3.UnitY };   // Godot space: +Y up (pf-int g5: the guard's early move takes the vertical move only)
         _rearCast ??= (a, b, r) => CastClear(new Vector3(a.X, a.Y, a.Z), new Vector3(b.X, b.Y, b.Z), r);
         if (!_cameraPlaced) _rigFocus = 0f;   // a respawn or first frame: nothing carries over (as on the legs path)
         _rigFractionU.Reset(); _rigFractionS.Reset(); _rigGuard.Reset(); _rigGuardCut = 0f; _rigGuardLength = 0f;
