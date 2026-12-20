@@ -522,6 +522,7 @@ public sealed partial class Hud : Control
         if (Shown(HudElement.PointMarkers)) { BeginMarkerRecolour(); DrawObjectives(vs); EndRecolour(); }
         Seg(SegPoints);
         DrawPointOverlay(vs);   // seize-point-hud-1208: the point HUD's directly coloured pieces (no recolour: one colour treatment each)
+        DrawCaptureProgress(vs);   // capture-feedback-1220: the capture bar above the score box while the player stands on a point being taken or contested (Hud/Hud.CaptureBar.cs)
         Seg(SegCross);
         DrawCentre(vs);   // the crosshair here; the rest of the centre in SegCentre
         Seg(SegTop);
