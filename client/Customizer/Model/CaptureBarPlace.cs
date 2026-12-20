@@ -33,18 +33,22 @@ public static class CaptureBarPlace
     /// <summary>The first clear bar centre from <paramref name="cy"/> stepping past covering parts in <paramref name="dir"/> (-1 up, +1 down); null when it leaves the screen.</summary>
     static float? Clear(float cy, int dir, float cx, float halfWidth, float up, float down, float gap, float edge, float screenHeight, IReadOnlyList<HudRect> parts)
     {
+        HudRect? passed = null;
         for (int step = 0; step <= MaxSteps; step++)
         {
             float top = cy - up, bottom = cy + down;
             if (top - edge < 0f || bottom + edge > screenHeight) return null;
             HudRect? hit = null;
             foreach (var p in parts)
-                if (p.W > 0f && p.H > 0f && p.X < cx + halfWidth && p.Right > cx - halfWidth && p.Y < bottom + gap && p.Bottom > top - gap)
+                // trust-first-1220 G2 (review-2 R2-1): the part just stepped past is not tested again: the float sums of the step need not cancel exactly, and one unit in the last place would
+                // count it as still covering, repeat the same step and give up
+                if (p != passed && p.W > 0f && p.H > 0f && p.X < cx + halfWidth && p.Right > cx - halfWidth && p.Y < bottom + gap && p.Bottom > top - gap)
                 {
                     hit = dir < 0 ? (hit is { } h && h.Y <= p.Y ? h : p) : (hit is { } h2 && h2.Bottom >= p.Bottom ? h2 : p);
                 }
             if (hit is not { } r) return cy;
             cy = dir < 0 ? r.Y - gap - down : r.Bottom + gap + up;
+            passed = r;
         }
         return null;
     }
