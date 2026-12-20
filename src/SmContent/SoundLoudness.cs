@@ -114,4 +114,70 @@ public readonly record struct SoundLoudness(float GainDb, float RangeScale, floa
         }
         return mix with { VolumeDb = mix.VolumeDb + lift + GainDb };
     }
+
+    // ---- audio-1220 W2: Classic PvP's measured loudness pass and the data's bus actions (owner 2026-12-20 cards "Measured loudness pass (Recommended)"; ours) ----
+
+    /// <summary>
+    /// Classic PvP's make-up gain on every voice (dB, ours, audio-1220): the data's master bus takes 7 dB off every voice and the loudness rule's <see cref="DefaultGainDb"/> gives back 9 under its
+    /// distance floor, a recorded 2-minute bot fight on the base (mp_tdm_01) already measured -15.9 LUFS integrated with a true peak of 0.0 dBFS, so the make-up is 0 (a hook, provisional) until the
+    /// measurement decides; it would sit ahead of the sound bus's hard limiter. Faithful and Extended alike; Musou Mode, Warfront and the menus none; <c>--old-classic-loudness</c> none.
+    /// </summary>
+    public const float ClassicMakeUpDb = 0f;
+
+    /// <summary>The share of a data bus Set action's volume or low-pass value Classic PvP applies (ours, audio-1220: half as deep; a grenade's deafening low-pass of 60 to 80 units became 30 to 40).</summary>
+    public const float ClassicBusDepth = 0.5f;
+
+    /// <summary>
+    /// Seconds a data bus Set action may hold in Classic PvP after its own delay and fade before it is reset (ours, audio-1220): the data resets most of them from a later event, and one whose reset
+    /// never comes (or comes late) no longer leaves the whole mix muffled or ducked until the next life.
+    /// </summary>
+    public const float ClassicBusHoldSeconds = 1.5f;
+
+    /// <summary>The fade (seconds) of the reset <see cref="ClassicBusActions"/> adds after <see cref="ClassicBusHoldSeconds"/>.</summary>
+    public const float ClassicBusReleaseSeconds = 0.5f;
+
+    /// <summary>
+    /// What a data bus Set/Reset action becomes in Classic PvP (audio-1220 W2): a Set's volume or low-pass value at <see cref="ClassicBusDepth"/> of the data's (pitch and mute as they are), followed
+    /// by a Reset of the same property and target <see cref="ClassicBusHoldSeconds"/> after it has faded in (over <see cref="ClassicBusReleaseSeconds"/>); a Reset as it is. Only bus targets are passed here.
+    /// </summary>
+    public static IEnumerable<SoundPropertyAction> ClassicBusActions(SoundPropertyAction a)
+    {
+        if (a.Reset) { yield return a; yield break; }
+        float value = a.Property is SoundProperty.Volume or SoundProperty.Lpf ? a.Value * ClassicBusDepth : a.Value;
+        yield return a with { Value = value };
+        yield return a with { Reset = true, Value = 0f, Delay = a.Delay + a.Fade + ClassicBusHoldSeconds, Fade = ClassicBusReleaseSeconds };
+    }
+
+    // ---- audio-1220 W2 g3 (lead 64 decision 2026-12-20, option 1; ours): the own player's flat voices on a limiter of their own, and Classic's -1.5 dB ceilings ----
+
+    /// <summary>
+    /// The bus the own player's flat voices take in Classic PvP's loudness pass (ours, audio-1220): a sibling of the sound bus with its own reverb (following the map's) and its own hard
+    /// limiter, straight into Master. Measured on the branch before it (a recorded bot fight): the own player's stacked flat gunfire drove the sound bus up to +11.6 dBFS ahead of its
+    /// limiter, which then took up to 12 dB off every other sound, the enemy's killing fire included (the "silence before death"). On its own bus the own fire's peaks only limit the own fire.
+    /// </summary>
+    public const string OwnBusName = "SmSfxOwn";
+
+    /// <summary>
+    /// Whether a voice takes <see cref="OwnBusName"/>: in the Classic loudness pass (<paramref name="classicLoudness"/>: a Classic PvP match without <c>--old-classic-loudness</c>) the own
+    /// player's flat voice that is not low-passed (<paramref name="lpfLevel"/> 0) and not on the on-hit high-pass buses (<paramref name="hitFilter"/>: the hit confirm keeps those). Every other
+    /// voice keeps its bus.
+    /// </summary>
+    public static bool OnOwnBus(bool classicLoudness, bool own, bool positioned, int lpfLevel, bool hitFilter) =>
+        classicLoudness && own && !positioned && lpfLevel == 0 && !hitFilter;
+
+    /// <summary>
+    /// The hard limiters' ceiling in the Classic loudness pass (dBFS, ours, audio-1220): on the sound bus, the own bus and Master. The limiters are sample-peak; the recorded fights reached a true
+    /// peak of 0.0 dBFS with sample peaks at -0.3, so 1.5 dB keeps the true peak at or under -1 dBFS (the lead's target, about -16 LUFS integrated).
+    /// </summary>
+    public const float ClassicCeilingDb = -1.5f;
+
+    /// <summary>The sound bus's (and the own bus's) hard limiter ceiling: <see cref="ClassicCeilingDb"/> in the Classic loudness pass, else -0.5 dBFS as before.</summary>
+    public static float SfxCeilingDb(bool classicLoudness) => classicLoudness ? ClassicCeilingDb : -0.5f;
+
+    /// <summary>
+    /// Master's hard limiter ceiling in the Classic loudness pass: the lower of <paramref name="ceilingDb"/> (the one in force without the pass: -0.3 dB less a positive bus volume, or the
+    /// clip guard's) and <see cref="ClassicCeilingDb"/> less a positive <paramref name="busDb"/> (Godot applies the bus volume after the effects). Outside the pass <paramref name="ceilingDb"/>.
+    /// </summary>
+    public static float MasterCeilingDb(float ceilingDb, float busDb, bool classicLoudness) =>
+        classicLoudness ? Math.Min(ceilingDb, ClassicCeilingDb - Math.Max(0f, busDb)) : ceilingDb;
 }

@@ -39,6 +39,10 @@ public partial class NetworkView
         _sound.ClassicSteal = classic && !SoundSystem.MainSoundPool;   // Fable recheck F5: the new steal rules in Classic PvP only (--main-sound-pool: main's)
         bool always = classic && !SoundSystem.OldSoundPool && !SoundSystem.MainSoundPool;   // owner 2026-12-14: every new sound starts in Classic PvP
         _sound.AlwaysStart = always;   // the pool size follows it (SoundSystem.PoolCap)
+        bool loud = classic && !SoundSystem.OldClassicLoudness;   // audio-1220 W2: the measured loudness pass, Classic PvP only (--old-classic-loudness: as before)
+        _sound.ClassicGainDb = loud ? SoundLoudness.ClassicMakeUpDb : 0f;
+        _sound.ClassicBusShaping = loud;
+        _sound.ApplyClassicLoudness(loud);   // audio-1220 g3: the own player's flat voices on their own limiter, Classic's -1.5 dB ceilings
         var mode = !OldSoundDirection && PlayerHitFxRules.Classic(MatchExtras) && ClassicScape == ScapeMode.Clear ? DirectionMode.Precise : DirectionMode.Old;
         if (!_directionSet || _sound.Direction != mode)
         {
@@ -52,6 +56,10 @@ public partial class NetworkView
             if (CmdFlag("sound-direction-table")) _ = RunDirectionTable();
             if (CmdFlag("sound-direction-tour")) _ = RunDirectionTour();
         }
+        if (always && !_poolPolicySaid) { _poolPolicySaid = true; GD.Print($"sound: Classic PvP voice pool {SoundPool.Describe(SoundSystem.PoolPolicy)} (audio-1220; {SoundPool.CapFlag} restores the 128+32 cap)"); }
+        OwnDeathTrack(me);   // audio-1220 W2: the own player's last death (the killing shot's placement, the death audit)
+        SoundMixAuditFrame(me);   // --sound-mix-audit (test aid)
+        if (VoiceBurstArg is int burst && !_voiceBurstStarted && classic) { _voiceBurstStarted = true; _ = RunVoiceBurst(burst); }   // --sound-voice-burst (test aid)
         OwnDamageMelee(me, others);   // Fable coverage item 3: melee hits on the own player inferred from his damage
         if (_sound.Coverage is not { } coverage) return;
         coverage.MissLog ??= GD.Print;
@@ -81,6 +89,80 @@ public partial class NetworkView
             .Select(q => (q, d: Num.Vector3.Distance(q.Position, victim.Position))).Where(t => t.d <= 8f).OrderBy(t => t.d).Take(3)
             .Select(t => $"P{t.q.PlayerId} {t.d:0.0} m{(t.q.MeleeStep > 0 ? $" melee {(t.q.MeleeHeavy ? "heavy" : "light")} {t.q.MeleeStep}" : "")}{(t.q.Rush != RushPhase.None ? $" {t.q.Rush}" : "")}");
         return $"health {victim.Health:0} shield {victim.Shield:0}; enemies near: {string.Join(", ", near.DefaultIfEmpty("none"))}";
+    }
+
+    // ---- audio-1220 W2: the pool policy line, the own death, the mix audit and the voice burst (test aids) ----
+
+    bool _poolPolicySaid;
+    bool _ownWasAlive;
+    /// <summary>The connection time the own player last died at (negative infinity: not in this connection).</summary>
+    double _ownDiedAt = double.NegativeInfinity;
+    double _mixAuditAt;
+    int _mixAuditDeaths;
+
+    void OwnDeathTrack(PlayerState me)
+    {
+        if (_ownWasAlive && !me.Alive)
+        {
+            _ownDiedAt = _connectedFor;
+            if (SoundSystem.MixAuditOn && _sound is not null)
+                GD.Print(string.Create(CultureInfo.InvariantCulture, $"SOUND-DEATH {++_mixAuditDeaths} ms {Time.GetTicksMsec()} frame {Engine.GetFramesDrawn()} t {_connectedFor:F2}: {_sound.RecentLine(1.5)}; {_sound.MeterLine()}"));
+        }
+        _ownWasAlive = me.Alive;
+    }
+
+    /// <summary><c>--sound-mix-audit</c> (<see cref="SoundSystem.MixAuditOn"/>): the bus actions as <c>DUCK</c> lines with the uptime, and a <c>SOUND-MIX</c> line every 10 s.</summary>
+    void SoundMixAuditFrame(PlayerState me)
+    {
+        if (!SoundSystem.MixAuditOn || _sound is null) return;
+        if (_mixAuditAt == 0)
+        {
+            _sound.AddMeters();
+            _sound.MixLog ??= line => { if (line.StartsWith("DUCK", StringComparison.Ordinal)) GD.Print($"{line} ms {Time.GetTicksMsec()}"); };
+            _mixAuditAt = _connectedFor + 10;
+        }
+        if (_connectedFor < _mixAuditAt) return;
+        _mixAuditAt = _connectedFor + 10;
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"SOUND-MIX ms {Time.GetTicksMsec()} t {_connectedFor:F1} alive {me.Alive}: capacity refused {_sound.CapacityRefused}, steals {_sound.Steals}; {_sound.PoolLine()}; {_sound.MixLine()}; {_sound.MeterLine()}"));
+    }
+
+    /// <summary><c>--sound-voice-burst &lt;n&gt;</c> (audio-1220 W2 test aid; Classic PvP): the dense fight in one go (see <see cref="RunVoiceBurst"/>).</summary>
+    static readonly int? VoiceBurstArg = CmdArg("sound-voice-burst") is { } burstText && int.TryParse(burstText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int burstN) && burstN > 0 ? Math.Min(burstN, 2000) : null;
+    bool _voiceBurstStarted;
+
+    /// <summary>
+    /// <c>--sound-voice-burst &lt;n&gt;</c>: ten seconds into the match, <paramref name="n"/> positioned one-shots (another player's bolter shot) at places 4 to 20 m around the listener and n / 8 flat
+    /// ones (the own hit confirm) are posted over 0.4 s, all through the sound system like any sound; 0.15 s after the last post one <c>SOUND-BURST</c> line gives the voices holding a player by kind,
+    /// the voices started, the capacity losses (cuts and refusals) and the pool line; the run goes on. Logs only.
+    /// </summary>
+    async System.Threading.Tasks.Task RunVoiceBurst(int n)
+    {
+        async System.Threading.Tasks.Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+        await Wait(10);
+        if (_sound is null || _audio is null || !IsInstanceValid(this) || _sound.ListenerPose() is not var (ear, _)) return;
+        string shot = new[] { "play_sm_bolter_fire", "play_ch_bolter_fire" }.FirstOrDefault(_audio.HasEvent) ?? "";
+        string flat = new[] { "play_bolter_smack", "play_stalker_smack" }.FirstOrDefault(_audio.HasEvent) ?? "";
+        if (shot.Length == 0) { GD.Print("SOUND-BURST no shot event in the banks"); return; }
+        int started = _sound.VoicesStarted, steals = _sound.Steals, refused = _sound.CapacityRefused;
+        var rng = new Random(1220);
+        int flats = n / 8, posts = 0, peak3 = 0, peak2 = 0;
+        for (int step = 0; step < 4 && IsInstanceValid(this); step++)
+        {
+            for (int i = step * n / 4; i < (step + 1) * n / 4; i++)
+            {
+                float angle = (float)(rng.NextDouble() * Math.PI * 2), metres = 4f + (float)rng.NextDouble() * 16f;
+                var at = ear + new Vector3(MathF.Cos(angle) * metres, 0f, MathF.Sin(angle) * metres);
+                _sound.Post(shot, new SoundEmitter { Position = at, Label = "burst shot", OneShot = true });
+                posts++;
+            }
+            if (flat.Length > 0) for (int i = step * flats / 4; i < (step + 1) * flats / 4; i++) { _sound.Post(flat, new SoundEmitter { Position = ear, Own = true, Label = "burst flat", OneShot = true }); posts++; }
+            await Wait(0.1);
+            peak3 = Math.Max(peak3, _sound.Holding(true)); peak2 = Math.Max(peak2, _sound.Holding(false));
+        }
+        await Wait(0.15);
+        if (_sound is null || !IsInstanceValid(this)) return;
+        peak3 = Math.Max(peak3, _sound.Holding(true)); peak2 = Math.Max(peak2, _sound.Holding(false));
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"SOUND-BURST ms {Time.GetTicksMsec()} posts {posts} ({n} positioned '{shot}', {flats} flat '{flat}'): holding now {_sound.Holding(true)} positioned + {_sound.Holding(false)} flat, peak seen {peak3} + {peak2}; voices started +{_sound.VoicesStarted - started}, cut or demoted for capacity +{_sound.Steals - steals}, refused for capacity +{_sound.CapacityRefused - refused}; {_sound.PoolLine()}"));
     }
 
     // ---- the own player as victim (Fable B2 and coverage item 3) ----
