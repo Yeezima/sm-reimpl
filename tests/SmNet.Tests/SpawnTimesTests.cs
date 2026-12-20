@@ -151,6 +151,29 @@ public class SpawnTimesTests(ITestOutputHelper output)
         Assert.True(A.Contains(w.Players[2].Position), $"{w.Players[2].Position}");
     }
 
+    /// <summary>tuning-panel M3d: the scoring constants as config (<see cref="SimConfig.Tunables"/>): a point extra of 2 s, Rapid Deployment 0.4 at home and 0.5 at a point.</summary>
+    static readonly SimConfig Tuned = Config with { Tunables = TuneConstants.Default with { Scoring = TuneScoringConstants.Default with { PointExtraSeconds = 2f, RapidHomeFactor = 0.4f, RapidPointFactor = 0.5f } } };
+
+    [Theory]
+    [InlineData(ChPlain, 5f, 7f)]     // 5 + 2
+    [InlineData(ChRapid, 2f, 3.5f)]   // home 5 x 0.4; point (5 + 2) x 0.5
+    public void Tuned_spawn_times_reach_the_world_at_the_next_death(int perk, float seconds, float pointSeconds)
+    {
+        var w = SeizeWithA(Tuned, targetPerk: perk);
+        uint died = Kill(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
+        int ticks = UntilAlive(w, 2, died);
+        output.WriteLine($"perk {perk}: back after {ticks} ticks");
+        Assert.InRange(ticks, Ticks(pointSeconds), Ticks(pointSeconds) + 1);
+        Assert.True(A.Contains(w.Players[2].Position));
+        Assert.Equal(seconds, Loadouts.RespawnTime(Tuned, w.Players[2]), 4);
+        // the spawn room on the tuned home time
+        died = Kill(w, 2);
+        ticks = UntilAlive(w, 2, died);
+        Assert.InRange(ticks, Ticks(seconds), Ticks(seconds) + 1);
+        Assert.True(InRoom(w.Players[2].Position, MarineRoom));
+    }
+
     [Fact]
     public void A_point_the_side_does_not_hold_and_a_pick_changed_to_the_spawn_room_during_the_wait_spawn_on_the_spawn_rooms_time()
     {
@@ -246,15 +269,15 @@ public class SpawnTimesTests(ITestOutputHelper output)
     public void The_times_are_the_owners_scaled_rule_and_the_point_timer_runs_behind_the_home_timer()
     {
         // The named values (the later host rules make the base configurable).
-        Assert.Equal((5f, 0.6f, 0.7f), (SpawnTimes.PointExtraSeconds, SpawnTimes.RapidHomeFactor, SpawnTimes.RapidPointFactor));
-        Assert.Equal(5f, SpawnTimes.HomeTime(5f, false));
-        Assert.Equal(3f, SpawnTimes.HomeTime(5f, true), 4);
-        Assert.Equal(10f, SpawnTimes.PointTime(5f, false));
-        Assert.Equal(7f, SpawnTimes.PointTime(5f, true), 4);
-        Assert.Equal(6f, SpawnTimes.HomeTime(10f, true), 4);
-        Assert.Equal(10.5f, SpawnTimes.PointTime(10f, true), 4);
-        Assert.Equal(4f, SpawnTimes.PointExtra(5f, true), 4);
-        Assert.Equal(5f, SpawnTimes.PointExtra(5f, false), 4);
+        Assert.Equal((5f, 0.6f, 0.7f), (SpawnTimes.DefaultPointExtraSeconds, SpawnTimes.DefaultRapidHomeFactor, SpawnTimes.DefaultRapidPointFactor));
+        Assert.Equal(5f, SpawnTimes.HomeTime(Config, 5f, false));
+        Assert.Equal(3f, SpawnTimes.HomeTime(Config, 5f, true), 4);
+        Assert.Equal(10f, SpawnTimes.PointTime(Config, 5f, false));
+        Assert.Equal(7f, SpawnTimes.PointTime(Config, 5f, true), 4);
+        Assert.Equal(6f, SpawnTimes.HomeTime(Config, 10f, true), 4);
+        Assert.Equal(10.5f, SpawnTimes.PointTime(Config, 10f, true), 4);
+        Assert.Equal(4f, SpawnTimes.PointExtra(Config, 5f, true), 4);
+        Assert.Equal(5f, SpawnTimes.PointExtra(Config, 5f, false), 4);
         // The point timer: the home time left plus the extra, then the extra counting down.
         Assert.Equal(10f, SpawnTimes.PointLeft(5f, 5f, 0f));
         Assert.Equal(7f, SpawnTimes.PointLeft(3f, 4f, 0f), 4);   // Rapid Deployment
@@ -306,7 +329,7 @@ public class SpawnTimesTests(ITestOutputHelper output)
         var picked = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 1f, 0f, 5f);
         Assert.True(picked.Rows.Single(r => r.Choice == CpC).Picked);
         Assert.Equal(6f, picked.PickedLeft);
-        var rapid = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 3f, 0f, SpawnTimes.PointExtra(5f, true));
+        var rapid = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 3f, 0f, SpawnTimes.PointExtra(Config, 5f, true));
         Assert.Equal("00:03", rapid.HomeTimer);
         Assert.Equal("00:07", rapid.PointTimer);   // Rapid Deployment: 3 s home, 7 s point
         Assert.False(picked.Rows.Single(r => r.Choice == CpC).Ready);
