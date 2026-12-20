@@ -252,6 +252,49 @@ public class SeizeGroundTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_match_that_ends_during_a_contest_keeps_the_flag_but_the_client_neither_ticks_nor_shows_the_bar()
+    {
+        // capture-feedback-1220 review-1 F1: the sim stops stepping the points when the match ends, so a point contested on the last playing tick stays Contested until the restart
+        // (up to the 15 s restart delay). The client gates the capture tick and the capture bar on the match playing (SeizeSounds.OnPointWhilePlaying).
+        var w = Started(Seize with { TimeLimit = 3f }, A.Center, A.Center, A);
+        var s = new SeizeSounds();
+        var ungated = new SeizeSounds();                                      // 0d876dba's path: the player's point whatever the match state
+        int ticksPlaying = 0, ticksAfter = 0, stopsAfter = 0, ungatedAfter = 0;
+        for (int i = 0; w.State == MatchState.Playing; i++)
+        {
+            Assert.True(i < 200);
+            foreach (var e in s.Step(GameServer.PointsOf(w), SeizeSounds.OnPointWhilePlaying(0, w.State), Team.SpaceMarines, 0, i / 30.0))
+                if (e.Kind == SeizeSoundKind.CaptureTick) ticksPlaying++;
+            ungated.Step(GameServer.PointsOf(w), 0, Team.SpaceMarines, 0, i / 30.0);
+            w.Step(Idle(w));
+        }
+        Assert.Equal(MatchState.Ended, w.State);
+        Assert.True(w.Points[0].Contested);                                  // the latched flag (the cause; the sim keeps it)
+        Assert.InRange(ticksPlaying, 2, 4);                                  // the contest ticked once a second while playing
+        for (int i = 0; i < 5 * 30; i++)                                     // 5 s of the end screens, both still standing on the point
+        {
+            var views = GameServer.PointsOf(w);
+            Assert.True(views[0].Contested);
+            int inside = SeizeSounds.OnPointWhilePlaying(0, w.State);
+            foreach (var e in s.Step(views, inside, Team.SpaceMarines, 0, 3.0 + i / 30.0))
+            {
+                if (e.Kind == SeizeSoundKind.CaptureTick) ticksAfter++;
+                if (e.Kind == SeizeSoundKind.CaptureStop) stopsAfter++;
+            }
+            foreach (var e in ungated.Step(views, 0, Team.SpaceMarines, 0, 3.0 + i / 30.0))
+                if (e.Kind == SeizeSoundKind.CaptureTick) ungatedAfter++;
+            Assert.Equal(CaptureBarState.Hidden, CaptureBarRules.Of(views[0], Team.SpaceMarines, onPoint: inside >= 0, moving: false));
+            w.Step(Idle(w));
+            Assert.Equal(MatchState.Ended, w.State);
+        }
+        Assert.InRange(ungatedAfter, 4, 6);                                  // the bug review-1 found: ungated, the latched flag ticks on over the end screens
+        Assert.Equal((0, 1), (ticksAfter, stopsAfter));                      // the tick stops once at the end and stays silent
+        Assert.Equal(0, SeizeSounds.OnPointWhilePlaying(0, MatchState.Playing));
+        foreach (var st in new[] { MatchState.None, MatchState.Warmup, MatchState.Countdown, MatchState.Ended })
+            Assert.Equal(-1, SeizeSounds.OnPointWhilePlaying(0, st));
+    }
+
+    [Fact]
     public void An_ended_round_that_goes_back_to_warm_up_clears_its_scores_and_points()
     {
         var w = Started(Seize with { ScoreLimit = 2, RestartDelay = 1f }, A.Center, Far, A);

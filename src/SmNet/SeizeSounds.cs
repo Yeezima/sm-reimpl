@@ -23,7 +23,7 @@ public readonly record struct SeizeSoundEvent(SeizeSoundKind Kind, int Point);
 /// (<c>In_Game_Default</c>): <see cref="CaptureTickEvent"/> and its stop, <see cref="ObjectiveCompleteEvent"/> (the lua's
 /// <c>Sound_PlayObjectiveCompleteNoise</c>), <see cref="PointsTotalEvent"/> (posted by the HUD movie for the XP tally). **When they are posted is not in the data**
 /// (the scripts are compiled; only their constant pools are read): the capture sound is a 36 ms click, so it is read as a tick, posted once per
-/// <see cref="TickInterval"/> while a point the local player stands on is moving (**ours**); the objective noise plays when a point becomes the local side's
+/// <see cref="TickInterval"/> while a point the local player stands on is moving or contested (**ours**; contested since capture-feedback-1220); the objective noise plays when a point becomes the local side's
 /// (**interpretation**); the points-total tick, which has no XP tally to belong to, plays when the local side's score rises (**ours**, at most every
 /// <see cref="ScoreTickSpacing"/> s). Pure: it keeps the last points seen and returns the posts.
 /// </summary>
@@ -38,6 +38,24 @@ public sealed class SeizeSounds
     public const double ScoreTickSpacing = 1.0;
     /// <summary>A point's progress counts as moving for this long after it last changed (s; snapshots carry it in 1/255 steps, a 20 s capture steps about every 80 ms).</summary>
     public const double MovingHold = 0.4;
+    /// <summary>Margin over one 1/255 progress step in <see cref="MovingHoldFor"/> (s; snapshot timing jitter; ours, capture-feedback-1220 review-1 F3).</summary>
+    public const double MovingHoldMargin = 0.15;
+
+    /// <summary>
+    /// The moving hold for a layout's capture and neutralise times (s): <see cref="MovingHold"/>, or one 1/255 progress step of the longer time plus <see cref="MovingHoldMargin"/> when that is longer
+    /// (capture-feedback-1220 review-1 F3: the host rules allow up to 120 s, a step every 0.47 s, so the fixed 0.4 s hold stopped and restarted the tick between steps). Bad times: the default.
+    /// </summary>
+    public static double MovingHoldFor(float captureTime, float neutraliseTime)
+    {
+        float longest = MathF.Max(float.IsFinite(captureTime) ? captureTime : 0f, float.IsFinite(neutraliseTime) ? neutraliseTime : 0f);
+        return Math.Max(MovingHold, longest / 255.0 + MovingHoldMargin);
+    }
+
+    /// <summary>
+    /// The point the capture tick and the capture bar read (capture-feedback-1220 review-1 F1): <paramref name="inside"/> while the match is <see cref="MatchState.Playing"/>, else -1. The sim stops stepping
+    /// the points when a match ends, so a point contested on the last playing tick stays flagged Contested over the end screens until the restart; the client ignores it there.
+    /// </summary>
+    public static int OnPointWhilePlaying(int inside, MatchState state) => state == MatchState.Playing ? inside : -1;
     const float Epsilon = 1e-4f;
 
     readonly List<SeizeSoundEvent> _events = new();
@@ -55,6 +73,24 @@ public sealed class SeizeSounds
     /// </summary>
     public static bool SingleShot(SeizeSoundKind kind) => kind != SeizeSoundKind.CaptureStop;
 
+    /// <summary>
+    /// Whether the client plays a post of <paramref name="kind"/> (capture-feedback-1220): the capture tick when <paramref name="captureTick"/> (on by default in Classic since 2026-12-20,
+    /// owner card "Yes, contested too"; <c>--no-capture-tick</c> turns it off), the score tick only when <paramref name="scoreTicks"/> (<c>--sound-seize-ticks</c>; off since the sound hunt of
+    /// 2026-10-31); the stop and the objective noise always.
+    /// </summary>
+    public static bool Plays(SeizeSoundKind kind, bool captureTick, bool scoreTicks) => kind switch
+    {
+        SeizeSoundKind.CaptureTick => captureTick,
+        SeizeSoundKind.ScoreTick => scoreTicks,
+        _ => true,
+    };
+
+    /// <summary>
+    /// The capture tick's switch on the client: on by default in Classic PvP (<paramref name="classic"/>), off with <paramref name="noCaptureTick"/> (<c>--no-capture-tick</c>), and on whatever
+    /// else with <paramref name="seizeTicks"/> (<c>--sound-seize-ticks</c>, the older restore switch for both ticks).
+    /// </summary>
+    public static bool CaptureTickOn(bool classic, bool noCaptureTick, bool seizeTicks) => seizeTicks || (classic && !noCaptureTick);
+
     /// <summary>The event name of a post kind.</summary>
     public static string EventOf(SeizeSoundKind kind) => kind switch
     {
@@ -66,10 +102,10 @@ public sealed class SeizeSounds
 
     /// <summary>
     /// One step. <paramref name="insidePoint"/>: the index of the point the local living player stands on (-1: none), <paramref name="own"/> the local side,
-    /// <paramref name="ownScore"/> its score, <paramref name="now"/> seconds. The first call and a change of the point count only note the state. The returned list is a buffer
+    /// <paramref name="ownScore"/> its score, <paramref name="now"/> seconds, <paramref name="movingHold"/> the hold after a progress change (<see cref="MovingHoldFor"/>). The first call and a change of the point count only note the state. The returned list is a buffer
     /// the next call clears (no allocation per frame): read it before stepping again.
     /// </summary>
-    public IReadOnlyList<SeizeSoundEvent> Step(IReadOnlyList<ControlPointView> points, int insidePoint, Team own, int ownScore, double now)
+    public IReadOnlyList<SeizeSoundEvent> Step(IReadOnlyList<ControlPointView> points, int insidePoint, Team own, int ownScore, double now, double movingHold = MovingHold)
     {
         var events = _events;
         events.Clear();
@@ -94,9 +130,11 @@ public sealed class SeizeSounds
                 if (i == insidePoint) completedHere = true;
             }
         }
-        // The tick: the point the player stands on moves (not contested into a standstill, not just completed).
-        int moving = insidePoint >= 0 && insidePoint < points.Count && !completedHere && now - _changedAt[insidePoint] <= MovingHold
-                     && points[insidePoint].Side != Team.None ? insidePoint : -1;
+        // The tick: the point the player stands on moves (not just completed); capture-feedback-1220 (owner 2026-12-20, card "Yes, contested too"): or it is contested, frozen or not.
+        // An owned point at full hold is idle even within the hold after its last change (live check 2026-12-20: the frame after a capture completed ticked once more).
+        bool on = insidePoint >= 0 && insidePoint < points.Count && !completedHere;
+        int moving = on && (points[insidePoint].Contested || (now - _changedAt[insidePoint] <= movingHold && points[insidePoint].Side != Team.None
+                     && !(points[insidePoint].Owner != Team.None && points[insidePoint].Progress >= 1f - Epsilon))) ? insidePoint : -1;
         if (moving < 0)
         {
             if (_tickPoint >= 0) events.Add(new SeizeSoundEvent(SeizeSoundKind.CaptureStop, _tickPoint));

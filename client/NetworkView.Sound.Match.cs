@@ -9,7 +9,7 @@ namespace SmClient;
 
 /// <summary>
 /// Fidelity gap 9: the match sounds the original's scripts post and the first version missed. The Seize Ground ones (<see cref="SeizeSounds"/>, tested): the capture tick
-/// <c>play_mp_point_being_captured</c> (and its stop) while the local player stands on a point that is moving, <c>Play_Objective_Complete</c> when a point passes to the local
+/// <c>play_mp_point_being_captured</c> (and its stop) while the local player stands on a point that is moving or contested (on by default in Classic since capture-feedback-1220), <c>Play_Objective_Complete</c> when a point passes to the local
 /// side, <c>Play_MP_Points_Total</c> when the local side's score rises; the events are the data's (<c>In_Game_Default</c>), the moments are ours (spec "Match sounds
 /// (fidelity gap 9)"). The menus' sounds (<see cref="UiSounds"/>) are handed to this view when a match starts, so the in-match customizer's buttons sound through the match's
 /// sound system. All of them play on one non-positioned emitter. <c>--log-sound match</c> prints each post with the voices it resolved to.
@@ -47,9 +47,29 @@ public partial class NetworkView
         return play;
     }
 
-    bool? _seizeTicks;
-    /// <summary><c>--sound-seize-ticks</c> (restore switch, sound-hunt, owner 2026-10-31 "a sound heard over and over"): plays Seize Ground's capture tick (about 25 a minute while capturing) and score tick (a second apart while the side scores) again; default off. The objective-complete sound and the end tally stay.</summary>
+    bool? _seizeTicks, _noCaptureTick;
+    /// <summary><c>--sound-seize-ticks</c> (restore switch, sound-hunt, owner 2026-10-31 "a sound heard over and over"): plays Seize Ground's score tick (a second apart while the side scores) again, and the capture tick in any match; default off. The objective-complete sound and the end tally stay.</summary>
     bool SeizeTicks => _seizeTicks ??= CmdFlag("sound-seize-ticks");
+    /// <summary><c>--no-capture-tick</c> (rollback switch, capture-feedback-1220): no capture tick, as before 2026-12-20 (the tick is on by default in Classic since then, owner card "Yes, contested too").</summary>
+    bool NoCaptureTick => _noCaptureTick ??= CmdFlag("no-capture-tick");
+    /// <summary>capture-feedback-1220: the capture tick plays in this match (<see cref="SeizeSounds.CaptureTickOn"/>: on in Classic unless <c>--no-capture-tick</c>; <c>--sound-seize-ticks</c> forces it).</summary>
+    bool CaptureTickOn => SeizeSounds.CaptureTickOn(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras), NoCaptureTick, SeizeTicks);
+
+    /// <summary>
+    /// The index of the Seize Ground point the local living player stands in (-1: none, dead, or no Seize layout): the cylinder test of <c>SmSim.ControlPoint.Contains</c>, without a record per frame.
+    /// The capture tick and the capture bar (capture-feedback-1220, <see cref="Hud.CapturePoint"/>) both read it.
+    /// </summary>
+    int OnPointIndex(PlayerState me)
+    {
+        if (!me.Alive || _client?.Scoreboard?.Seize is not { } layout) return -1;
+        for (int i = 0; i < layout.Points.Length; i++)
+        {
+            ref readonly var p = ref layout.Points[i];
+            float dx = me.Position.X - p.Center.X, dy = me.Position.Y - p.Center.Y;
+            if (dx * dx + dy * dy <= p.Radius * p.Radius && MathF.Abs(me.Position.Z - p.Center.Z) <= p.HalfHeight) return i;
+        }
+        return -1;
+    }
 
     bool? _captureStingers, _seizeObjectiveNoise;
     /// <summary><c>--no-capture-stingers</c> (restore switch, survey-extras 2026-12-08): no capture stingers, and <c>Play_Objective_Complete</c> plays again when a point passes to the own side, as before.</summary>
@@ -73,22 +93,15 @@ public partial class NetworkView
             return;
         }
         var points = client.Points;
-        int inside = -1;
-        if (me.Alive)
-            for (int i = 0; i < layout.Points.Length; i++)
-            {
-                ref readonly var p = ref layout.Points[i];   // the cylinder test of SmSim.ControlPoint.Contains, without a record per frame
-                float dx = me.Position.X - p.Center.X, dy = me.Position.Y - p.Center.Y;
-                if (dx * dx + dy * dy <= p.Radius * p.Radius && MathF.Abs(me.Position.Z - p.Center.Z) <= p.HalfHeight) { inside = i; break; }
-            }
         var match = client.Match;
+        int inside = SeizeSounds.OnPointWhilePlaying(OnPointIndex(me), match.State);   // review-1 F1: no tick over the end screens (the sim's Contested flag stays latched after the end)
         int score = me.Team == Team.Chaos ? match.ChaosScore : me.Team == Team.SpaceMarines ? match.MarineScore : 0;
         if (LogSound("match") && _connectedFor >= _voiceLogAt)
         {
             _voiceLogAt = _connectedFor + 5.0;
             GD.Print($"MATCH VOICES t {_connectedFor:F1} {_sound.Summary(6)}");   // test aid: the live voice count must stay flat while nothing is posted
         }
-        var events = _seizeSounds.Step(points, inside, me.Team, score, _connectedFor);   // a buffer reused by the next step
+        var events = _seizeSounds.Step(points, inside, me.Team, score, _connectedFor, SeizeSounds.MovingHoldFor(layout.CaptureTime, layout.NeutraliseTime));   // a buffer reused by the next step; review-1 F3: the hold follows the layout's times
         bool friendlySounded = false;   // review 2026-12-08: the objective noise gives way only to a friendly stinger that actually played (event and media present)
         // survey-extras (2026-12-08): the capture stingers play_mp_point_captured_friendly / _enemy when a point changes hands (MusicCues; --no-capture-stingers restores the sounds before).
         if (CaptureStingers)
@@ -106,7 +119,7 @@ public partial class NetworkView
         for (int i = 0; i < events.Count; i++)
         {
             var ev = events[i];
-            if (!SeizeTicks && ev.Kind is SeizeSoundKind.CaptureTick or SeizeSoundKind.ScoreTick) continue;   // sound-hunt (owner 2026-10-31): the per-second ticks are off unless --sound-seize-ticks
+            if (!SeizeSounds.Plays(ev.Kind, CaptureTickOn, SeizeTicks)) continue;   // capture-feedback-1220 (owner 2026-12-20): the capture tick on in Classic (--no-capture-tick: off); the score tick still off unless --sound-seize-ticks (sound hunt, 2026-10-31)
             if (ev.Kind == SeizeSoundKind.ObjectiveComplete && MusicCues.SuppressObjectiveNoise(CaptureStingers, SeizeObjectiveNoise, friendlySounded)) continue;   // survey-extras: the friendly capture stinger stands for the point passing to the own side (never silent: only when it played)
             PostUiEvent(SeizeSounds.EventOf(ev.Kind), ev.Kind switch
             {
