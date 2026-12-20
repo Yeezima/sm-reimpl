@@ -92,8 +92,8 @@ internal sealed partial class Batch
             foreach (var (o, key, t) in hiddenPlan.Take(nHidden)) hiddenObjs.Add(Placement(o, key, t, hiddenGroup, true));
             Doc.Objects.AddRange(hiddenObjs);
         }
-        // the original lighting, sky and fog in play (slice S4 draws it); a map that already has its own sky picture keeps it and gets no Classic look (the two never coexist; mapmaker-custom-sky-1221 review)
-        if (MapLook.IsMapName(map) && Doc.Sky is null) Doc.Look = new MapLook(map);
+        // the original lighting, sky and fog in play (slice S4 draws it); a map that already has its own sky picture or lighting keeps them and gets no Classic look (they never coexist; mapmaker-custom-sky-1221 review)
+        if (MapLook.IsMapName(map) && Doc.Sky is null && Doc.Lighting is null) Doc.Look = new MapLook(map);
         // The spawns go in before the size trim, so the 8 MB limit counts them too (the loop below only ever drops placements).
         Vector3 low = new(float.MaxValue), high = new(float.MinValue);
         foreach (var x in shownObjs.Concat(hiddenObjs)) { low = Vector3.Min(low, x.Transform.Position); high = Vector3.Max(high, x.Transform.Position); }
