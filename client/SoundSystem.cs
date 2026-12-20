@@ -126,6 +126,13 @@ public partial class SoundSystem : Node
     public float ClassicGainDb { get; set; }
 
     /// <summary>
+    /// audio-1220 W2 g3: the own player's flat, unfiltered voices take <see cref="SoundLoudness.OwnBusName"/> (its own reverb and hard limiter, into Master) so their peaks no longer limit every
+    /// other sound (<see cref="SoundLoudness.OnOwnBus"/>). Set per frame by the view with <see cref="ClassicBusShaping"/>: a Classic match without <c>--old-classic-loudness</c>. A voice keeps the
+    /// bus it was given until its low-pass level changes.
+    /// </summary>
+    public bool OwnBusOn { get; set; }
+
+    /// <summary>
     /// <c>--sound-limits none|footsteps|all</c> (<see cref="InstanceLimits"/>): which posts get the instance limits and the 2D volume threshold. The footsteps' layers hold limits of 1 to
     /// 4 (a footstep cuts the tail of the last one); 2,945 nodes in all set them (the footsteps' among them; bolter shots 1 and 2, blasts, melee hits). Default since the polish pass P1:
     /// every post (<c>all</c>; the owner, 2026-11-10, after the A/B clips: "yes lets apply the cap to all for sound A/B"); <c>--sound-limits footsteps</c> restores the footstep posts only (the
@@ -237,7 +244,7 @@ public partial class SoundSystem : Node
     {
         if (bypass == _limitersBypassed) return;
         _limitersBypassed = bypass;
-        foreach (int bus in new[] { AudioServer.GetBusIndex(BusName), 0 })
+        foreach (int bus in new[] { AudioServer.GetBusIndex(BusName), AudioServer.GetBusIndex(SoundLoudness.OwnBusName), 0 })   // audio-1220 g3: the own bus's limiter too
             if (bus >= 0)
                 for (int i = 0; i < AudioServer.GetBusEffectCount(bus); i++)
                     if (AudioServer.GetBusEffect(bus, i) is AudioEffectHardLimiter) AudioServer.SetBusEffectEnabled(bus, i, !bypass);
@@ -284,6 +291,7 @@ public partial class SoundSystem : Node
             _softLimiter = null;
         }
         SetLimitersBypassed(false);
+        if (_setClassicLoudness) SetClassicLoudness(false);   // audio-1220 g3: the menus and the next match start from the old ceilings
         RemoveMeters();
         if (SoundUpdateVerify) GD.Print(SoundUpdateVerifyLine() + " (end)");   // perf-fx-sound S1
         if (StealCount) GD.Print(StealLine() + " (end)");   // perf-fx-sound S2
@@ -309,7 +317,7 @@ public partial class SoundSystem : Node
     public void AddMeters()
     {
         if (_meters.Count > 0) return;
-        foreach (var (name, fallback) in new[] { (BusName, -0.5f), ("Master", SoundMixPass.MasterCeilingDb) })
+        foreach (var (name, fallback) in new[] { (BusName, -0.5f), (SoundLoudness.OwnBusName, -0.5f), ("Master", SoundMixPass.MasterCeilingDb) })   // audio-1220 g3: the own bus's meter
         {
             float ceiling = fallback;
             AudioEffectHardLimiter? hard = null;
@@ -448,8 +456,42 @@ public partial class SoundSystem : Node
     public static readonly bool OldMasterCeiling = OS.GetCmdlineUserArgs().Contains("--old-master-ceiling");
 
     /// <summary>Master's hard limiter ceiling for the bus's current volume, or the clip guard's while <paramref name="clipGuardOn"/> (<see cref="SoundMixPass.MasterLimiterCeilingFor"/>).</summary>
-    static float MasterLimiterCeiling(bool clipGuardOn) =>
-        SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling, s_classicMatch);
+    static float MasterLimiterCeiling(bool clipGuardOn) => SoundLoudness.MasterCeilingDb(
+        SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling, s_classicMatch),
+        AudioServer.GetBusVolumeDb(0), s_classicLoudness && !clipGuardOn);   // audio-1220 g3: Classic's -1.5 dB ceiling
+
+    /// <summary>audio-1220 W2 g3: Classic PvP's loudness pass is on (the hard limiters at <see cref="SoundLoudness.ClassicCeilingDb"/>); the buses are shared, so it is a static like <see cref="s_classicMatch"/>.</summary>
+    static bool s_classicLoudness;
+
+    /// <summary>Whether this sound system turned <see cref="s_classicLoudness"/> on (it turns it off when it leaves the tree).</summary>
+    bool _setClassicLoudness;
+
+    /// <summary>
+    /// audio-1220 W2 g3: turns Classic's limiter ceilings on or off (the sound bus's and the own bus's <see cref="SoundLoudness.SfxCeilingDb"/>, Master's <see cref="SoundLoudness.MasterCeilingDb"/>)
+    /// and updates the limiters at once. No change: nothing done. Called per frame by the view through <see cref="ApplyClassicLoudness"/>.
+    /// </summary>
+    public static void SetClassicLoudness(bool on)
+    {
+        if (on == s_classicLoudness) return;
+        s_classicLoudness = on;
+        foreach (string name in new[] { BusName, SoundLoudness.OwnBusName })
+        {
+            int bus = AudioServer.GetBusIndex(name);
+            if (bus < 0) continue;
+            for (int i = 0; i < AudioServer.GetBusEffectCount(bus); i++)
+                if (AudioServer.GetBusEffect(bus, i) is AudioEffectHardLimiter limiter) limiter.CeilingDb = SoundLoudness.SfxCeilingDb(on);
+        }
+        for (int i = 0; i < AudioServer.GetBusEffectCount(0); i++)
+            if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter limiter) { limiter.CeilingDb = MasterLimiterCeiling(s_clipGuardOn); break; }
+    }
+
+    /// <summary>The view's per-frame call (audio-1220 g3): the own bus routing and Classic's ceilings, both on in a Classic match without <c>--old-classic-loudness</c>.</summary>
+    public void ApplyClassicLoudness(bool on)
+    {
+        OwnBusOn = on;
+        if (on) _setClassicLoudness = true;
+        SetClassicLoudness(on);
+    }
 
     /// <summary>Musou Mode's clip guard is on (it owns Master's ceiling meanwhile; the buses are shared by every sound system).</summary>
     static bool s_clipGuardOn;
@@ -497,6 +539,8 @@ public partial class SoundSystem : Node
     int _created3D, _created2D;
     double _now;
     AudioEffectReverb? _reverb;
+    /// <summary>audio-1220 g3: the own bus's reverb (<see cref="SoundLoudness.OwnBusName"/>), set to the sound bus's every frame.</summary>
+    AudioEffectReverb? _ownReverb;
     float _reverbTarget;
 
     // Statistics for the log.
@@ -788,7 +832,7 @@ public partial class SoundSystem : Node
             AudioServer.SetBusSend(bus, "Master");
             _reverb = new AudioEffectReverb { RoomSize = 0.6f, Damping = 0.5f, Spread = 1f, Dry = 1f, Wet = 0f, PredelayMsec = 20f };
             AudioServer.AddBusEffect(bus, _reverb);
-            AudioServer.AddBusEffect(bus, new AudioEffectHardLimiter { CeilingDb = -0.5f, PreGainDb = 0f });
+            AudioServer.AddBusEffect(bus, new AudioEffectHardLimiter { CeilingDb = SoundLoudness.SfxCeilingDb(s_classicLoudness), PreGainDb = 0f });
         }
         else
         {
@@ -819,6 +863,19 @@ public partial class SoundSystem : Node
             if (level > 0) AudioServer.AddBusEffect(index, new AudioEffectLowPassFilter { CutoffHz = CutoffHz(level * LpfStep), Resonance = 0.5f, Db = AudioEffectFilter.FilterDB.Filter12Db });
             AudioServer.AddBusEffect(index, new AudioEffectHighPassFilter { CutoffHz = SoundMixPass.HitHighPassHz, Resonance = 0.5f, Db = AudioEffectFilter.FilterDB.Filter24Db });
         }
+        // audio-1220 g3: the own player's flat voices' bus (unused unless OwnBusOn): a reverb that follows the sound bus's and its own hard limiter, into Master.
+        int own = AudioServer.GetBusIndex(SoundLoudness.OwnBusName);
+        if (own < 0)
+        {
+            AudioServer.AddBus();
+            own = AudioServer.BusCount - 1;
+            AudioServer.SetBusName(own, SoundLoudness.OwnBusName);
+            AudioServer.SetBusSend(own, "Master");
+            AudioServer.AddBusEffect(own, new AudioEffectReverb { RoomSize = 0.6f, Damping = 0.5f, Spread = 1f, Dry = 1f, Wet = 0f, PredelayMsec = 20f });
+            AudioServer.AddBusEffect(own, new AudioEffectHardLimiter { CeilingDb = SoundLoudness.SfxCeilingDb(s_classicLoudness), PreGainDb = 0f });
+        }
+        for (int i = 0; i < AudioServer.GetBusEffectCount(own) && _ownReverb is null; i++)
+            if (AudioServer.GetBusEffect(own, i) is AudioEffectReverb existingOwn) _ownReverb = existingOwn;
         // musou/audio-pass: the protected voices' buses (unused unless a Musou emitter asks for them).
         if (AudioServer.GetBusIndex(VoiceBusName) < 0)
         {
@@ -1792,7 +1849,7 @@ public partial class SoundSystem : Node
             else FilterChanges++;
             a.LpfLevel = level;
         }
-        StringName? bus = busChanged ? new StringName(BusOf(a, level, NoHitFilter)) : null;
+        StringName? bus = busChanged ? new StringName(BusOf(a, level, NoHitFilter, OwnBusOn)) : null;
         // perf-fx-sound S1: the volume is given again only when it changed (bit for bit).
         bool volumeChanged = OldSoundUpdate || !a.VolumeSet || !SameBits(a.AppliedVolume, clamped);
         if (volumeChanged) { a.AppliedVolume = clamped; a.VolumeSet = true; }
@@ -1824,10 +1881,11 @@ public partial class SoundSystem : Node
     static bool FullVoice(Active a) => a.Emitter.ProtectSpeech && IsSpeech(a.Event);
 
     /// <summary>The bus of a voice at a low-pass level: the protected voices' own (only when asked for), else as before.</summary>
-    static string BusOf(Active a, int level, bool noHitFilter)
+    static string BusOf(Active a, int level, bool noHitFilter, bool ownBus)
     {
         if (level == RawLevel) return RawBusName;   // sound/mix-expand
         if (FullVoice(a) && level == 0) return VoiceBusName;
+        if (SoundLoudness.OnOwnBus(ownBus, a.Emitter.Own, a.Voice.Is3D, level, a.Offset.HighPass && !noHitFilter)) return SoundLoudness.OwnBusName;   // audio-1220 g3
         return a.Offset.HighPass && !noHitFilter ? HitBusOf(level) : level == 0 ? BusName : LpfBusName(level);   // musou/sound-ab: hitfilter off
     }
 
@@ -1838,6 +1896,7 @@ public partial class SoundSystem : Node
         AuditFrame();   // sound-reliability-1209: --sound-hit-audit
         if (StealCount && _now >= _stealPrintAt) { _stealPrintAt = _now + 10.0; GD.Print(StealLine()); }
         if (_reverb is not null) _reverb.Wet = Mathf.MoveToward(_reverb.Wet, Math.Clamp(_reverbTarget * SoundTuning.Live.ReverbScale, 0f, 1f), delta * 2f);
+        if (_reverb is not null && _ownReverb is not null) { _ownReverb.Wet = _reverb.Wet; _ownReverb.RoomSize = _reverb.RoomSize; _ownReverb.Damping = _reverb.Damping; }   // audio-1220 g3: the own bus hears the same room
         for (int i = _active.Count - 1; i >= 0; i--)
         {
             var a = _active[i];

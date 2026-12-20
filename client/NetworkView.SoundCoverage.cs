@@ -42,6 +42,7 @@ public partial class NetworkView
         bool loud = classic && !SoundSystem.OldClassicLoudness;   // audio-1220 W2: the measured loudness pass, Classic PvP only (--old-classic-loudness: as before)
         _sound.ClassicGainDb = loud ? SoundLoudness.ClassicMakeUpDb : 0f;
         _sound.ClassicBusShaping = loud;
+        _sound.ApplyClassicLoudness(loud);   // audio-1220 g3: the own player's flat voices on their own limiter, Classic's -1.5 dB ceilings
         var mode = !OldSoundDirection && PlayerHitFxRules.Classic(MatchExtras) && ClassicScape == ScapeMode.Clear ? DirectionMode.Precise : DirectionMode.Old;
         if (!_directionSet || _sound.Direction != mode)
         {

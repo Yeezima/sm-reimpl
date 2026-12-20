@@ -79,4 +79,31 @@ public class Audio1220MixTests
         Assert.InRange(softHidden.Db, SoundDirection.OcclusionDb + 0.5f, -0.5f);
         Assert.Equal((softHidden.Lpf / 2f, softHidden.Db / 2f), SoundDirection.Occlusion(0.5f, soft: true));
     }
+
+    // ---- g3 (lead 64 decision 2026-12-20): the own player's flat voices on a sibling bus with its own limiter; Classic's -1.5 dB ceilings ----
+
+    [Fact]
+    public void Own_flat_unfiltered_voices_take_the_own_bus_only_in_the_Classic_loudness_pass()
+    {
+        Assert.True(SoundLoudness.OnOwnBus(classicLoudness: true, own: true, positioned: false, lpfLevel: 0, hitFilter: false));
+        Assert.False(SoundLoudness.OnOwnBus(classicLoudness: false, own: true, positioned: false, lpfLevel: 0, hitFilter: false));   // --old-classic-loudness, Musou, Warfront, menus
+        Assert.False(SoundLoudness.OnOwnBus(true, own: false, positioned: false, lpfLevel: 0, hitFilter: false));   // others' sounds (an enemy's killing fire) stay on SmSfx
+        Assert.False(SoundLoudness.OnOwnBus(true, own: true, positioned: true, lpfLevel: 0, hitFilter: false));    // own positioned voices stay
+        Assert.False(SoundLoudness.OnOwnBus(true, own: true, positioned: false, lpfLevel: 1, hitFilter: false));   // a low-passed own voice keeps its filter bus
+        Assert.False(SoundLoudness.OnOwnBus(true, own: true, positioned: false, lpfLevel: 0, hitFilter: true));    // the hit confirm keeps the hit high-pass bus
+    }
+
+    [Fact]
+    public void Classic_ceilings_leave_a_true_peak_margin_and_the_rollback_keeps_the_old_ones()
+    {
+        Assert.Equal(-1.5f, SoundLoudness.ClassicCeilingDb);
+        Assert.Equal(-1.5f, SoundLoudness.SfxCeilingDb(classicLoudness: true));
+        Assert.Equal(-0.5f, SoundLoudness.SfxCeilingDb(classicLoudness: false));
+        // Master: the Classic ceiling in place of the pass's -0.3, still lowered by a positive bus volume (Godot applies the volume after the effects)
+        Assert.Equal(-1.5f, SoundLoudness.MasterCeilingDb(-0.3f, busDb: 0f, classicLoudness: true), 3);
+        Assert.Equal(-1.5f - 0.83f, SoundLoudness.MasterCeilingDb(-0.3f - 0.83f, busDb: 0.83f, classicLoudness: true), 3);
+        Assert.Equal(-1.5f, SoundLoudness.MasterCeilingDb(-0.3f, busDb: -6f, classicLoudness: true), 3);
+        Assert.Equal(-0.3f, SoundLoudness.MasterCeilingDb(-0.3f, busDb: 0f, classicLoudness: false), 3);
+        Assert.Equal(-2.0f, SoundLoudness.MasterCeilingDb(-2.0f, busDb: 0f, classicLoudness: true), 3);   // a lower ceiling already in force (the clip guard's) is kept
+    }
 }
