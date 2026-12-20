@@ -78,4 +78,17 @@ public class CaptureBarRulesTests
         Assert.Null(CaptureBarRules.Demo("bogus,0.4", M));
         Assert.Null(CaptureBarRules.Demo("capturing", N));
     }
+    [Fact]
+    public void The_contested_pulse_keeps_every_share_of_the_group_at_or_above_the_floor()
+    {
+        // capture-feedback-1220 review-1 F4: at the pulse's low no piece falls under 35 % (the point markers' ShareFloored rule); steady states keep their shares.
+        float floor = SmClient.Customizer.Model.PointHudRules.ContestPulseFloor;
+        foreach (var share in new[] { CaptureBarRules.PlateFillShare, CaptureBarRules.PlateRimShare, CaptureBarRules.TrackShare, CaptureBarRules.RimShare })
+        {
+            Assert.True(share * floor < floor);   // the old product fell under the floor
+            Assert.True(SmClient.Customizer.Model.PointHudRules.ShareFloored(share, floor) >= floor - 1e-6f, $"share {share}");
+            Assert.Equal(share, SmClient.Customizer.Model.PointHudRules.ShareFloored(share, 1f), 5);
+            for (float pulse = floor; pulse <= 1f; pulse += 0.05f) Assert.InRange(SmClient.Customizer.Model.PointHudRules.ShareFloored(share, pulse), floor - 1e-6f, 1f);
+        }
+    }
 }
