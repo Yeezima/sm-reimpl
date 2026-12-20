@@ -117,6 +117,22 @@ public partial class SoundSystem : Node
     public float GlobalGainDb { get; set; } = 0f;
 
     /// <summary>
+    /// audio-1220 W2: the data's bus Set/Reset actions are shaped for Classic PvP (<see cref="SoundLoudness.ClassicBusActions"/>: half as deep, reset after at most 1.5 s) while no other shaping
+    /// (<see cref="ShapeBusActions"/>, Musou Mode's) is set. Set per frame by the view: a Classic match without <c>--old-classic-loudness</c>.
+    /// </summary>
+    public bool ClassicBusShaping { get; set; }
+
+    /// <summary>audio-1220 W2: Classic PvP's make-up gain on every voice but the raw ones (dB; <see cref="SoundLoudness.ClassicMakeUpDb"/> in a Classic match, 0 elsewhere and with <c>--old-classic-loudness</c>). Set per frame by the view.</summary>
+    public float ClassicGainDb { get; set; }
+
+    /// <summary>
+    /// audio-1220 W2 g3: the own player's flat, unfiltered voices take <see cref="SoundLoudness.OwnBusName"/> (its own reverb and hard limiter, into Master) so their peaks no longer limit every
+    /// other sound (<see cref="SoundLoudness.OnOwnBus"/>). Set per frame by the view with <see cref="ClassicBusShaping"/>: a Classic match without <c>--old-classic-loudness</c>. A voice keeps the
+    /// bus it was given until its low-pass level changes.
+    /// </summary>
+    public bool OwnBusOn { get; set; }
+
+    /// <summary>
     /// <c>--sound-limits none|footsteps|all</c> (<see cref="InstanceLimits"/>): which posts get the instance limits and the 2D volume threshold. The footsteps' layers hold limits of 1 to
     /// 4 (a footstep cuts the tail of the last one); 2,945 nodes in all set them (the footsteps' among them; bolter shots 1 and 2, blasts, melee hits). Default since the polish pass P1:
     /// every post (<c>all</c>; the owner, 2026-11-10, after the A/B clips: "yes lets apply the cap to all for sound A/B"); <c>--sound-limits footsteps</c> restores the footstep posts only (the
@@ -228,7 +244,7 @@ public partial class SoundSystem : Node
     {
         if (bypass == _limitersBypassed) return;
         _limitersBypassed = bypass;
-        foreach (int bus in new[] { AudioServer.GetBusIndex(BusName), 0 })
+        foreach (int bus in new[] { AudioServer.GetBusIndex(BusName), AudioServer.GetBusIndex(SoundLoudness.OwnBusName), 0 })   // audio-1220 g3: the own bus's limiter too
             if (bus >= 0)
                 for (int i = 0; i < AudioServer.GetBusEffectCount(bus); i++)
                     if (AudioServer.GetBusEffect(bus, i) is AudioEffectHardLimiter) AudioServer.SetBusEffectEnabled(bus, i, !bypass);
@@ -275,6 +291,7 @@ public partial class SoundSystem : Node
             _softLimiter = null;
         }
         SetLimitersBypassed(false);
+        if (_setClassicLoudness) SetClassicLoudness(false);   // audio-1220 g3: the menus and the next match start from the old ceilings
         RemoveMeters();
         if (SoundUpdateVerify) GD.Print(SoundUpdateVerifyLine() + " (end)");   // perf-fx-sound S1
         if (StealCount) GD.Print(StealLine() + " (end)");   // perf-fx-sound S2
@@ -300,7 +317,7 @@ public partial class SoundSystem : Node
     public void AddMeters()
     {
         if (_meters.Count > 0) return;
-        foreach (var (name, fallback) in new[] { (BusName, -0.5f), ("Master", SoundMixPass.MasterCeilingDb) })
+        foreach (var (name, fallback) in new[] { (BusName, -0.5f), (SoundLoudness.OwnBusName, -0.5f), ("Master", SoundMixPass.MasterCeilingDb) })   // audio-1220 g3: the own bus's meter
         {
             float ceiling = fallback;
             AudioEffectHardLimiter? hard = null;
@@ -385,7 +402,8 @@ public partial class SoundSystem : Node
         string sources = string.Join(", ", bySource.OrderByDescending(kv => kv.Value.Amp).Take(6).Select(kv => $"{kv.Key} {kv.Value.Voices} ({20 * Math.Log10(Math.Max(1e-9, kv.Value.Amp)):0} dB)"));
         string stolen = $"stolen loud (>= -20 dB) {_stolenLoud} (cut under 0.3 s old {_stolenLoudYoung}), top stolen: {(_stolen.Count == 0 ? "none" : string.Join(", ", _stolen.OrderByDescending(kv => kv.Value).Take(4).Select(kv => $"{kv.Key} {kv.Value}")))}";
         _stolen.Clear(); _stolenLoud = _stolenLoudYoung = 0;
-        return $"voices {p3}/{PoolCap(true)}+{p2}/{PoolCap(false)} virtual {_active.Count - p3 - p2}, low-passed {filtered} (top level {top} = {CutoffHz(top * LpfStep):0} Hz), hit-filtered {hit}; bus changes live: {(live.Any() ? string.Join(", ", live) : "none")}; by source: {sources}; {stolen}";
+        string Cap(bool positioned) => PoolCap(positioned) == int.MaxValue ? "uncapped" : PoolCap(positioned).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return $"voices {p3}/{Cap(true)}+{p2}/{Cap(false)} virtual {_active.Count - p3 - p2}, low-passed {filtered} (top level {top} = {CutoffHz(top * LpfStep):0} Hz), hit-filtered {hit}; bus changes live: {(live.Any() ? string.Join(", ", live) : "none")}; by source: {sources}; {stolen}";
     }
 
     /// <summary>One filter bus per this many LPF units (0 = no filter, the bus <see cref="BusName"/>): 20 buses; ours.</summary>
@@ -438,8 +456,42 @@ public partial class SoundSystem : Node
     public static readonly bool OldMasterCeiling = OS.GetCmdlineUserArgs().Contains("--old-master-ceiling");
 
     /// <summary>Master's hard limiter ceiling for the bus's current volume, or the clip guard's while <paramref name="clipGuardOn"/> (<see cref="SoundMixPass.MasterLimiterCeilingFor"/>).</summary>
-    static float MasterLimiterCeiling(bool clipGuardOn) =>
-        SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling, s_classicMatch);
+    static float MasterLimiterCeiling(bool clipGuardOn) => SoundLoudness.MasterCeilingDb(
+        SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling, s_classicMatch),
+        AudioServer.GetBusVolumeDb(0), s_classicLoudness && !clipGuardOn);   // audio-1220 g3: Classic's -1.5 dB ceiling
+
+    /// <summary>audio-1220 W2 g3: Classic PvP's loudness pass is on (the hard limiters at <see cref="SoundLoudness.ClassicCeilingDb"/>); the buses are shared, so it is a static like <see cref="s_classicMatch"/>.</summary>
+    static bool s_classicLoudness;
+
+    /// <summary>Whether this sound system turned <see cref="s_classicLoudness"/> on (it turns it off when it leaves the tree).</summary>
+    bool _setClassicLoudness;
+
+    /// <summary>
+    /// audio-1220 W2 g3: turns Classic's limiter ceilings on or off (the sound bus's and the own bus's <see cref="SoundLoudness.SfxCeilingDb"/>, Master's <see cref="SoundLoudness.MasterCeilingDb"/>)
+    /// and updates the limiters at once. No change: nothing done. Called per frame by the view through <see cref="ApplyClassicLoudness"/>.
+    /// </summary>
+    public static void SetClassicLoudness(bool on)
+    {
+        if (on == s_classicLoudness) return;
+        s_classicLoudness = on;
+        foreach (string name in new[] { BusName, SoundLoudness.OwnBusName })
+        {
+            int bus = AudioServer.GetBusIndex(name);
+            if (bus < 0) continue;
+            for (int i = 0; i < AudioServer.GetBusEffectCount(bus); i++)
+                if (AudioServer.GetBusEffect(bus, i) is AudioEffectHardLimiter limiter) limiter.CeilingDb = SoundLoudness.SfxCeilingDb(on);
+        }
+        for (int i = 0; i < AudioServer.GetBusEffectCount(0); i++)
+            if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter limiter) { limiter.CeilingDb = MasterLimiterCeiling(s_clipGuardOn); break; }
+    }
+
+    /// <summary>The view's per-frame call (audio-1220 g3): the own bus routing and Classic's ceilings, both on in a Classic match without <c>--old-classic-loudness</c>.</summary>
+    public void ApplyClassicLoudness(bool on)
+    {
+        OwnBusOn = on;
+        if (on) _setClassicLoudness = true;
+        SetClassicLoudness(on);
+    }
 
     /// <summary>Musou Mode's clip guard is on (it owns Master's ceiling meanwhile; the buses are shared by every sound system).</summary>
     static bool s_clipGuardOn;
@@ -487,6 +539,8 @@ public partial class SoundSystem : Node
     int _created3D, _created2D;
     double _now;
     AudioEffectReverb? _reverb;
+    /// <summary>audio-1220 g3: the own bus's reverb (<see cref="SoundLoudness.OwnBusName"/>), set to the sound bus's every frame.</summary>
+    AudioEffectReverb? _ownReverb;
     float _reverbTarget;
 
     // Statistics for the log.
@@ -677,8 +731,8 @@ public partial class SoundSystem : Node
         if (to.LengthSquared() <= 1e-4f) return (0f, 0f);
         float dot = forward.Dot(to.Normalized());
         if (Direction != DirectionMode.Precise) return (ClassicSoundscape.RearLpfFor(Scape, false, dot), 0f);
-        var (rl, rd) = rear ? SoundDirection.Rear(Direction, false, dot) : (0f, 0f);
-        var (ol, od) = SoundDirection.Occlusion(occlusion);
+        var (rl, rd) = rear ? SoundDirection.Rear(Direction, false, dot, soft: !OldClassicLoudness) : (0f, 0f);   // audio-1220 W2: the softened cues (Precise is Classic PvP's)
+        var (ol, od) = SoundDirection.Occlusion(occlusion, soft: !OldClassicLoudness);
         return (rl + ol, rd + od);
     }
 
@@ -778,7 +832,7 @@ public partial class SoundSystem : Node
             AudioServer.SetBusSend(bus, "Master");
             _reverb = new AudioEffectReverb { RoomSize = 0.6f, Damping = 0.5f, Spread = 1f, Dry = 1f, Wet = 0f, PredelayMsec = 20f };
             AudioServer.AddBusEffect(bus, _reverb);
-            AudioServer.AddBusEffect(bus, new AudioEffectHardLimiter { CeilingDb = -0.5f, PreGainDb = 0f });
+            AudioServer.AddBusEffect(bus, new AudioEffectHardLimiter { CeilingDb = SoundLoudness.SfxCeilingDb(s_classicLoudness), PreGainDb = 0f });
         }
         else
         {
@@ -809,6 +863,19 @@ public partial class SoundSystem : Node
             if (level > 0) AudioServer.AddBusEffect(index, new AudioEffectLowPassFilter { CutoffHz = CutoffHz(level * LpfStep), Resonance = 0.5f, Db = AudioEffectFilter.FilterDB.Filter12Db });
             AudioServer.AddBusEffect(index, new AudioEffectHighPassFilter { CutoffHz = SoundMixPass.HitHighPassHz, Resonance = 0.5f, Db = AudioEffectFilter.FilterDB.Filter24Db });
         }
+        // audio-1220 g3: the own player's flat voices' bus (unused unless OwnBusOn): a reverb that follows the sound bus's and its own hard limiter, into Master.
+        int own = AudioServer.GetBusIndex(SoundLoudness.OwnBusName);
+        if (own < 0)
+        {
+            AudioServer.AddBus();
+            own = AudioServer.BusCount - 1;
+            AudioServer.SetBusName(own, SoundLoudness.OwnBusName);
+            AudioServer.SetBusSend(own, "Master");
+            AudioServer.AddBusEffect(own, new AudioEffectReverb { RoomSize = 0.6f, Damping = 0.5f, Spread = 1f, Dry = 1f, Wet = 0f, PredelayMsec = 20f });
+            AudioServer.AddBusEffect(own, new AudioEffectHardLimiter { CeilingDb = SoundLoudness.SfxCeilingDb(s_classicLoudness), PreGainDb = 0f });
+        }
+        for (int i = 0; i < AudioServer.GetBusEffectCount(own) && _ownReverb is null; i++)
+            if (AudioServer.GetBusEffect(own, i) is AudioEffectReverb existingOwn) _ownReverb = existingOwn;
         // musou/audio-pass: the protected voices' buses (unused unless a Musou emitter asks for them).
         if (AudioServer.GetBusIndex(VoiceBusName) < 0)
         {
@@ -987,6 +1054,11 @@ public partial class SoundSystem : Node
             {
                 if (shape(a, Distance(emitter)?.Distance ?? 0f) is not { } shaped) { BusActionsDropped++; MixLog?.Invoke($"DUCK t {_now:F3} too far {evt} '{emitter.Label}': {(a.Reset ? "Reset" : "Set")}{a.Property} bus {a.Target:x8}"); continue; }
                 action = shaped;
+            }
+            else if (ClassicBusShaping && IsBus(a.Target))   // audio-1220 W2: Classic PvP's bus actions half as deep and held at most SoundLoudness.ClassicBusHoldSeconds
+            {
+                foreach (var classic in SoundLoudness.ClassicBusActions(a)) _properties.Add((_now + extraDelay + classic.Delay, classic, emitter.Id, evt));
+                continue;
             }
             _properties.Add((_now + extraDelay + action.Delay, action, emitter.Id, evt));
         }
@@ -1227,6 +1299,8 @@ public partial class SoundSystem : Node
         if (Coverage is not null && a.Call > _lastProbedCall) { _lastProbedCall = a.Call; a.ProbeAt = _now + DamageCoverage.ProbeAfter; a.ProbeStart = a.Effective; }   // sounds-bubble-1213 A0: the call's first voice
         if (IsSpeech(p.Event)) _speechUntil[p.Emitter.Id] = _now + _catalog.Duration(v.WemId) / Math.Max(0.05f, v.PitchScale);   // the line is heard from now
         PeakActive = Math.Max(PeakActive, OldSoundStart ? _active.Count(x => x.Player is not null) : CountPlayers(null));   // perf-fx-sound S2: a loop, no LINQ
+        if (a.Voice.Is3D) _peak3D = Math.Max(_peak3D, CountPlayers(true)); else _peak2D = Math.Max(_peak2D, CountPlayers(false));   // audio-1220 W2: the concurrency by kind
+        NoteRecentStart(a);
     }
 
     // ---- perf-fx-sound S2 (2026-11-30, identical output): voice starts without the wasted engine Play() of a voice stolen in the same frame, and without LINQ ----
@@ -1363,7 +1437,45 @@ public partial class SoundSystem : Node
     int _poolLoopsDemoted, _poolNoVictim;
 
     /// <summary>The voice cap in force: Classic PvP's always-start pool (<see cref="SoundPool"/>), else <see cref="Cap3D"/> / <see cref="Cap2D"/> (the Musou A/B sets those every frame in every mode, so the Classic pool is not stored there).</summary>
-    int PoolCap(bool positioned) => AlwaysStart ? (positioned ? SoundPool.Classic3D : SoundPool.Classic2D) : positioned ? Cap3D : Cap2D;
+    int PoolCap(bool positioned) => AlwaysStart ? SoundPool.Cap(PoolPolicy, positioned) : positioned ? Cap3D : Cap2D;
+
+    /// <summary>
+    /// audio-1220 W2 (owner 2026-12-20, brief classic-pvp-audio-v1): the always-start pool's policy in Classic PvP: <see cref="ClassicPoolPolicy.Uncapped"/> by default (no voice is cut, demoted or
+    /// refused for capacity; players are made as needed and reused only once idle), <see cref="ClassicPoolPolicy.Capped"/> with <c>--classic-sound-cap</c> (128 + 32 with replacement, as before).
+    /// </summary>
+    public static readonly ClassicPoolPolicy PoolPolicy = SoundPool.PolicyFrom(OS.GetCmdlineUserArgs());
+
+    /// <summary>Peak voices holding a player at once, by kind (positioned, flat): the uncapped pool's concurrency evidence in <see cref="PoolLine"/>.</summary>
+    int _peak3D, _peak2D;
+
+    /// <summary>Voices holding a player now, of one kind (the <c>--sound-voice-burst</c> test aid).</summary>
+    public int Holding(bool positioned) => CountPlayers(positioned);
+
+    /// <summary>Capacity losses so far: voices cut or demoted for a newcomer at a full pool (<see cref="Steals"/>) and newcomers refused for capacity (no voice to take, or the steal rules said no).</summary>
+    public int CapacityRefused { get; private set; }
+
+    /// <summary>
+    /// <c>--sound-mix-audit</c> (audio-1220 W2 test aid, off by default; Classic PvP): every 10 s a <c>SOUND-MIX</c> line (pool, mix, meters), each bus Set/Reset action as a <c>DUCK</c> line, and at
+    /// each death of the own player a <c>SOUND-DEATH</c> line (the voices started in the last 1.5 s, the live bus changes, the meters), each with the uptime (ms) the <c>--record-mix</c> capture is lined up by.
+    /// </summary>
+    public static readonly bool MixAuditOn = OS.GetCmdlineUserArgs().Contains("--sound-mix-audit");
+    readonly Queue<(double At, string Event, string Label, float Db, bool Own, bool Flat)> _recentStarts = new();
+
+    void NoteRecentStart(Active a)
+    {
+        if (!MixAuditOn) return;
+        _recentStarts.Enqueue((_now, a.Event, a.Emitter.Label, a.Effective, a.Emitter.Own, !a.Voice.Is3D));
+        while (_recentStarts.Count > 0 && _now - _recentStarts.Peek().At > 5.0) _recentStarts.Dequeue();
+    }
+
+    /// <summary>The voices started in the last <paramref name="seconds"/> (with <see cref="MixAuditOn"/>): how many, the own player's, the loudest five with their level, and the live bus changes.</summary>
+    public string RecentLine(double seconds)
+    {
+        var recent = _recentStarts.Where(r => _now - r.At <= seconds).ToList();
+        string loud = string.Join(", ", recent.OrderByDescending(r => r.Db).Take(5).Select(r => $"{r.Event} '{r.Label}' {r.Db:0} dB{(r.Flat ? " flat" : "")}"));
+        var live = _mods.Live(_now).Where(e => IsBus(e.Target)).Select(e => $"{e.Target:x8} {e.Property} {e.Value:0.#}x{e.Weight:0.00}").ToList();
+        return $"started in the last {seconds:0.#} s {recent.Count} (own {recent.Count(r => r.Own)}), loudest {(recent.Count == 0 ? "none" : loud)}; holding {CountPlayers(true)}+{CountPlayers(false)}; bus changes live: {(live.Count > 0 ? string.Join(", ", live) : "none")}";
+    }
 
     /// <summary>A playing voice's time left (s) at its pitch; infinite for a loop.</summary>
     float TimeLeft(Active x) => x.Voice.LoopCount == 0 ? float.PositiveInfinity
@@ -1386,7 +1498,12 @@ public partial class SoundSystem : Node
     }
 
     /// <summary>The always-start pool line (with <c>--sound-hit-audit</c>).</summary>
-    public string PoolLine() => $"SOUND-POOL t {_now:F1} {(AlwaysStart ? "always start" : $"rules {(MainSoundPool ? "main" : OldSoundPool ? "round 3" : "as the mode")}")}, {PoolCap(true)}+{PoolCap(false)} voices; cuts at a full pool by time left: under 0.1 s {_poolCutLeft[0]}, 0.1-0.5 s {_poolCutLeft[1]}, 0.5-2 s {_poolCutLeft[2]}, 2 s or more {_poolCutLeft[3]}; loops demoted {_poolLoopsDemoted}; nothing to take {_poolNoVictim}; peak voices {PeakActive}";
+    public string PoolLine() => $"SOUND-POOL t {_now:F1} {(AlwaysStart ? $"always start, {SoundPool.Describe(PoolPolicy)}" : $"rules {(MainSoundPool ? "main" : OldSoundPool ? "round 3" : "as the mode")}, {PoolCap(true)}+{PoolCap(false)} voices")}; peak holding {_peak3D} positioned + {_peak2D} flat (players made {_created3D}+{_created2D}); cuts at a full pool by time left: under 0.1 s {_poolCutLeft[0]}, 0.1-0.5 s {_poolCutLeft[1]}, 0.5-2 s {_poolCutLeft[2]}, 2 s or more {_poolCutLeft[3]}; loops demoted {_poolLoopsDemoted}; nothing to take {_poolNoVictim}; peak voices {PeakActive}";
+    /// <summary>
+    /// <c>--old-classic-loudness</c> (restore switch, audio-1220 W2): Classic PvP's mix before the measured loudness pass: the direction cues at their old strength (<see cref="SoundDirection.RearLpf"/>,
+    /// <see cref="SoundDirection.OcclusionLpf"/>), no Classic make-up gain (<see cref="SoundLoudness.ClassicMakeUpDb"/>) and the data's bus actions unshaped (<see cref="SoundLoudness.ShapeClassicBusAction"/>).
+    /// </summary>
+    public static readonly bool OldClassicLoudness = OS.GetCmdlineUserArgs().Contains("--old-classic-loudness");
     /// <summary><c>--old-steal-level</c> (restore switch, sounds-bubble-1213): a quieter newcomer steals as before.</summary>
     public static readonly bool OldStealLevel = OS.GetCmdlineUserArgs().Contains("--old-steal-level");
     /// <summary><c>--old-hit-cues</c> (restore switch, sounds-bubble-1213 review B1): the direction cues' low-pass on hits uncapped.</summary>
@@ -1503,7 +1620,7 @@ public partial class SoundSystem : Node
             {
                 // owner 2026-12-14: every new sound starts; the voice closest to its end gives up its player.
                 var ending = EndingVictim(positioned);
-                if (ending is null) { _poolNoVictim++; return false; }
+                if (ending is null) { _poolNoVictim++; CapacityRefused++; return false; }
                 float left = TimeLeft(ending);
                 if (float.IsPositiveInfinity(left)) _poolLoopsDemoted++; else _poolCutLeft[left < 0.1f ? 0 : left < 0.5f ? 1 : left < 2f ? 2 : 3]++;
                 Steals++;
@@ -1522,9 +1639,9 @@ public partial class SoundSystem : Node
             if (SoundUpdateVerify && !OldSoundStart && !hitRules)   // perf-fx-sound S2 verify (with --sound-update-verify): the loop's pick is the query's
                 VerifyNote(ReferenceEquals(victim, _active.Where(x => x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))
                     .OrderBy(x => x.Voice.Priority).ThenBy(x => x.Effective).ThenBy(x => x.Started).FirstOrDefault()), $"steal victim for {a.Event}");
-            if (victim is null || victim.Voice.Priority > a.Voice.Priority && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.Overrides(HitGuard, a.Hit is not null, heldHits, positioned)) return false;   // musou/audio-pass: a protected voice takes a player whatever the priority; sound-reliability-1209: so does an on-hit voice within its bound
+            if (victim is null || victim.Voice.Priority > a.Voice.Priority && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.Overrides(HitGuard, a.Hit is not null, heldHits, positioned)) { CapacityRefused++; return false; }   // musou/audio-pass: a protected voice takes a player whatever the priority; sound-reliability-1209: so does an on-hit voice within its bound
             // sounds-bubble-1213 (Fable): a newcomer clearly quieter than the voice it would take does not steal it (it fails, as a far voice under a full pool should); protected voices excepted.
-            if (!revive && ClassicSteal && !OldStealLevel && !a.Emitter.Own && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.StealsWhateverLevel(HitGuard, a.Hit is not null) && victim.Player is not null && victim.Effective > NewcomerLevel(a) + InstanceLimiter.TieDb) return false;
+            if (!revive && ClassicSteal && !OldStealLevel && !a.Emitter.Own && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.StealsWhateverLevel(HitGuard, a.Hit is not null) && victim.Player is not null && victim.Effective > NewcomerLevel(a) + InstanceLimiter.TieDb) { CapacityRefused++; return false; }
             // A waiting loop takes over only from a voice at least 6 dB quieter than it would be (no swapping back and forth).
             if (revive && (victim.Voice.Priority == a.Voice.Priority && victim.Effective > EffectiveNow(a) - 6f)) return false;
             Steals++;
@@ -1692,7 +1809,7 @@ public partial class SoundSystem : Node
         return _listenerCam;
     }
 
-    float EffectiveNow(Active a) => MixOf(a).VolumeDb + GlobalGainDb + SoundTuning.Live.GainDb(a.Group) + SoundMixEffect.Gain(FxOf(a));
+    float EffectiveNow(Active a) => MixOf(a).VolumeDb + GlobalGainDb + ClassicGainDb + SoundTuning.Live.GainDb(a.Group) + SoundMixEffect.Gain(FxOf(a));
 
     void Volume(Active a)
     {
@@ -1700,7 +1817,7 @@ public partial class SoundSystem : Node
         bool raw = fx is { Raw: true };   // sound/mix-expand: raw skips our passes, filters and effects (SoundMixEffect remarks)
         var mix = raw ? MixOf(a) : MixOf(a).With(a.Offset);
         // ui/menu-rebuild: the Options menu's music, effects and voice volumes (0 dB at the default).
-        float db = mix.VolumeDb + (raw ? 0f : GlobalGainDb + (a.Footstep ? FootstepGainDb : 0f)) + SmClient.Customizer.Model.LiveOptions.GainDb(SmClient.Customizer.Model.GameOptions.CategoryOf(a.Event)) + SoundTuning.Live.GainDb(a.Group);   // sound/tuning-tool: the owner's group volume
+        float db = mix.VolumeDb + (raw ? 0f : GlobalGainDb + ClassicGainDb + (a.Footstep ? FootstepGainDb : 0f)) + SmClient.Customizer.Model.LiveOptions.GainDb(SmClient.Customizer.Model.GameOptions.CategoryOf(a.Event)) + SoundTuning.Live.GainDb(a.Group);   // sound/tuning-tool: the owner's group volume
         if (!raw) db += SoundMixPass.TailGainDb(a.Offset.TailDb, _now - a.Started, a.Offset.TailHold, a.Offset.TailFade);   // sound/mix-and-reloads: the jump pack launch's tail; hit-signatures: a post's own hold and fade (the Extended armour crunch; review F6: lands with the a2 default)
         if (!raw && (a.Emitter.LiveDb != 0f || a.Emitter.LiveLpf != 0f)) { db += a.Emitter.LiveDb; mix = mix with { Lpf = Math.Clamp(mix.Lpf + a.Emitter.LiveLpf, 0f, 100f) }; }   // weather W5: the Warfront wind bed's sheltered mix
         if (a.Emitter.Background && !raw) db += BackgroundDb;   // musou/soundscape-tuning: the far war ducks under close combat (0 outside Musou Mode)
@@ -1732,7 +1849,7 @@ public partial class SoundSystem : Node
             else FilterChanges++;
             a.LpfLevel = level;
         }
-        StringName? bus = busChanged ? new StringName(BusOf(a, level, NoHitFilter)) : null;
+        StringName? bus = busChanged ? new StringName(BusOf(a, level, NoHitFilter, OwnBusOn)) : null;
         // perf-fx-sound S1: the volume is given again only when it changed (bit for bit).
         bool volumeChanged = OldSoundUpdate || !a.VolumeSet || !SameBits(a.AppliedVolume, clamped);
         if (volumeChanged) { a.AppliedVolume = clamped; a.VolumeSet = true; }
@@ -1764,10 +1881,11 @@ public partial class SoundSystem : Node
     static bool FullVoice(Active a) => a.Emitter.ProtectSpeech && IsSpeech(a.Event);
 
     /// <summary>The bus of a voice at a low-pass level: the protected voices' own (only when asked for), else as before.</summary>
-    static string BusOf(Active a, int level, bool noHitFilter)
+    static string BusOf(Active a, int level, bool noHitFilter, bool ownBus)
     {
         if (level == RawLevel) return RawBusName;   // sound/mix-expand
         if (FullVoice(a) && level == 0) return VoiceBusName;
+        if (SoundLoudness.OnOwnBus(ownBus, a.Emitter.Own, a.Voice.Is3D, level, a.Offset.HighPass && !noHitFilter)) return SoundLoudness.OwnBusName;   // audio-1220 g3
         return a.Offset.HighPass && !noHitFilter ? HitBusOf(level) : level == 0 ? BusName : LpfBusName(level);   // musou/sound-ab: hitfilter off
     }
 
@@ -1778,6 +1896,7 @@ public partial class SoundSystem : Node
         AuditFrame();   // sound-reliability-1209: --sound-hit-audit
         if (StealCount && _now >= _stealPrintAt) { _stealPrintAt = _now + 10.0; GD.Print(StealLine()); }
         if (_reverb is not null) _reverb.Wet = Mathf.MoveToward(_reverb.Wet, Math.Clamp(_reverbTarget * SoundTuning.Live.ReverbScale, 0f, 1f), delta * 2f);
+        if (_reverb is not null && _ownReverb is not null) { _ownReverb.Wet = _reverb.Wet; _ownReverb.RoomSize = _reverb.RoomSize; _ownReverb.Damping = _reverb.Damping; }   // audio-1220 g3: the own bus hears the same room
         for (int i = _active.Count - 1; i >= 0; i--)
         {
             var a = _active[i];
