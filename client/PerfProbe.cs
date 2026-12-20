@@ -143,7 +143,7 @@ sealed partial class PerfProbe
         var sorted = _frames.OrderBy(f => f).ToList();
         double mean = _frames.Average(), p99 = sorted[(int)Math.Min(sorted.Count - 1, Math.Floor(sorted.Count * 0.99))];
         int n = _samples;
-        var (lights, shadowed, decals, particles, meshes) = CountScene(root);
+        var (lights, shadowed, decals, particles, meshes) = CountScene(root, _awake);
         var size = _viewport.GetVisibleRect().Size;
         int placeNow = Tour && place is not null ? place() : 0;
         string line = $"perf: {_total:F0} s{(placeNow > 0 ? $" place {placeNow}" : "")}: {size.X:F0}x{size.Y:F0}, vsync {DisplayServer.WindowGetVsyncMode()}, max fps {Engine.MaxFps}: {n} frames, mean {mean:F1} ms ({1000.0 / mean:F0} fps), p99 {p99:F1}, worst {sorted[^1]:F1}; render cpu {_cpuSum / n:F2} ms gpu {_gpuSum / n:F2} ms; "
@@ -151,7 +151,8 @@ sealed partial class PerfProbe
                       + $"vram {M(Performance.Monitor.RenderVideoMemUsed) / 1048576.0:F0} MB (textures {M(Performance.Monitor.RenderTextureMemUsed) / 1048576.0:F0}, buffers {M(Performance.Monitor.RenderBufferMemUsed) / 1048576.0:F0}); "
                       + $"nodes {M(Performance.Monitor.ObjectNodeCount):F0}; lights {lights} ({shadowed} with shadows), decals {decals}, particle nodes {particles}, mesh instances {meshes}; "
                       + $"managed heap {GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:F0} MB, allocated {(alloc - _allocStart) / (double)n / 1024.0:F1} KB/frame, gc gen0 +{gc0 - _gc0} gen2 +{gc2 - _gc2}; "
-                      + $"working set {System.Environment.WorkingSet / 1048576.0:F0} MB";
+                      + $"working set {System.Environment.WorkingSet / 1048576.0:F0} MB"
+                      + (_awake.Count == 0 ? "" : "; awake rigid bodies by name " + string.Join(", ", _awake.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}")));
         GD.Print(line);
         if (Tour) advance?.Invoke();
         if (_total > WarmupSeconds) { _aAlloc += alloc - _allocStart; _aGc0 += gc0 - _gc0; _aGc2 += gc2 - _gc2; }
@@ -186,9 +187,13 @@ sealed partial class PerfProbe
                  + $"objects {_aObj / _aSamples:F0}; physics step {_aPhys / _aSamples:F2} ms; allocated {_aAlloc / (double)_aSamples / 1024.0:F1} KB/frame, gc gen0 +{_aGc0} gen2 +{_aGc2}");
     }
 
-    static (int Lights, int Shadowed, int Decals, int Particles, int Meshes) CountScene(Node root)
+    /// <summary>perf-1221 P0 test aid: the scene's awake (not sleeping, not frozen) rigid bodies at the line's moment, by node name without its digits.</summary>
+    readonly Dictionary<string, int> _awake = new();
+
+    static (int Lights, int Shadowed, int Decals, int Particles, int Meshes) CountScene(Node root, Dictionary<string, int> awake)
     {
         int lights = 0, shadowed = 0, decals = 0, particles = 0, meshes = 0;
+        awake.Clear();
         var stack = new Stack<Node>();
         stack.Push(root);
         while (stack.Count > 0)
@@ -200,6 +205,10 @@ sealed partial class PerfProbe
                 case Decal d when d.Visible: decals++; break;
                 case GpuParticles3D or CpuParticles3D: particles++; break;
                 case MultiMeshInstance3D or MeshInstance3D: meshes++; break;
+                case RigidBody3D rb when !rb.Sleeping && !rb.Freeze:
+                    string key = (rb.GetParent()?.Name.ToString() is { } parent ? parent + "/" : "") + new string(rb.Name.ToString().Where(ch => !char.IsDigit(ch)).ToArray());
+                    awake[key] = awake.GetValueOrDefault(key) + 1;
+                    break;
             }
             foreach (var child in node.GetChildren()) stack.Push(child);
         }
