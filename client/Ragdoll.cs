@@ -313,6 +313,7 @@ public sealed partial class Ragdoll : Node3D
             AddChild(body);
             foreach (var s in b.Shapes) body.AddChild(new CollisionShape3D { Shape = s.Shape, Transform = s.Local });
             body.GlobalTransform = skeletonToWorld * _deathBody[i];
+            if (PhysicsExperiment.PhysicsSwitches.Interpolate) body.ResetPhysicsInterpolation();   // perf-1221 P6 (--physics-interpolation only): drawn from its start, not slid in from where it was made
             float scale = i == def.FocusBody && !even ? 1.5f : 1f;
             body.LinearVelocity = velocity + kick * scale;
             if (clipLinear is not null && clipAngular is not null)
@@ -456,7 +457,8 @@ public sealed partial class Ragdoll : Node3D
         var toSkeleton = skeleton.GlobalTransform.AffineInverse();
         int n = def.Bodies.Length;
         var now = new Transform3D[n];
-        for (int i = 0; i < n; i++) if (_bodies[i] is { } body) now[i] = toSkeleton * body.GlobalTransform;
+        bool smooth = PhysicsExperiment.PhysicsSwitches.Interpolate;   // perf-1221 P6 (--physics-interpolation only): the bodies as drawn between physics steps
+        for (int i = 0; i < n; i++) if (_bodies[i] is { } body) now[i] = toSkeleton * (smooth ? body.GetGlobalTransformInterpolated() : body.GlobalTransform);
         int bones = skeleton.GetBoneCount();
         for (int b = 0; b < bones; b++)
         {

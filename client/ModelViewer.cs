@@ -415,6 +415,9 @@ public partial class ModelViewer : Node3D
                 Engine.PhysicsTicksPerSecond = physicsTicks;
                 GD.Print($"physics: {physicsTicks} steps a second (--physics-ticks; the default is 60)");
             }
+            // perf-1221 P6 (experiment, defaults unchanged): --physics-engine jolt|godot states the engine a run needs (refused when another runs; Godot picks it from override.cfg),
+            // --physics-interpolation smooths the physics bodies between steps (with --physics-ticks 30). Logs the running engine either way.
+            if (!SmClient.PhysicsExperiment.PhysicsSwitches.Apply(GetTree(), args, bot)) { GetTree().Quit(3); return; }
             int wait = args.GetValueOrDefault("wait-players") is { } w && int.TryParse(w, out var n) ? n : bot ? 2 : 1;
             var side = NetworkView.ParseSide(args.GetValueOrDefault("side"));
             string target = args.GetValueOrDefault("connect") ?? "";
