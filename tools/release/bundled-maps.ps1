@@ -56,3 +56,54 @@ function Get-BundledMapProblems {
     }
     return $problems.ToArray()   # callers wrap the call in @(...): no problem is an empty array, one is an array of one
 }
+
+# The pictures the bundled maps list (stormbreak-1221, review-1 S2): a map's "images" (format 4; the sky picture of format 6 is one of them) travel beside it as
+# images\<id>.<png|jpg> (MapImages.BesideDir), and a client draws a material or the sky only from a picture whose SHA-256 is its id. release.ps1 bundles them into
+# game\maps\images\ and server\maps\images\. Returns one object per distinct picture: FileName (<id>.<format>), Path (the source beside the map), Maps (the map files
+# that list it) and Problem ($null when it may ship; else one line: an entry that is not an image id or format, a picture missing from the images folder beside the map,
+# empty, over 32 MB (MapImage.MaxBytes), not a PNG or JPEG, or whose SHA-256 is not its id). A map that cannot be read as JSON gives one object with only a Problem.
+$BundledMapImageMaxBytes = 32000000
+
+function Get-BundledMapImages {
+    param($Files)
+    $byFile = [ordered]@{}
+    $out = New-Object System.Collections.Generic.List[object]
+    foreach ($f in @($Files | Where-Object { $_ })) {
+        $path = if ($f -is [System.IO.FileInfo]) { $f.FullName } else { [string]$f }
+        $name = Split-Path -Leaf $path
+        try { $doc = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF) | ConvertFrom-Json }
+        catch { $out.Add([pscustomobject]@{ FileName = $null; Path = $null; Maps = @($name); Problem = "The map $name cannot be read as JSON to find its pictures: $($_.Exception.Message)" }); continue }
+        if ($null -eq $doc.images) { continue }
+        $imagesDir = Join-Path (Split-Path -Parent $path) 'images'
+        foreach ($img in @($doc.images)) {
+            $id = [string]$img.id; $format = [string]$img.format
+            if ($id -cnotmatch '^[0-9a-f]{64}$' -or $format -cnotmatch '^(png|jpg)$') {
+                $out.Add([pscustomobject]@{ FileName = $null; Path = $null; Maps = @($name); Problem = "The map $name lists a picture '$id' of format '$format', which is not an image id (64 lowercase hex) with png or jpg." })
+                continue
+            }
+            $file = "$id.$format"
+            if ($byFile.Contains($file)) { if ($byFile[$file].Maps -notcontains $name) { $byFile[$file].Maps += $name }; continue }
+            $src = Join-Path $imagesDir $file
+            $problem = $null
+            if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { $problem = "The map $name lists the picture images\$file, which is not in the images folder beside it." }
+            else {
+                $len = (Get-Item -LiteralPath $src).Length
+                if ($len -eq 0) { $problem = "The picture images\$file of $name is empty." }
+                elseif ($len -gt $BundledMapImageMaxBytes) { $problem = "The picture images\$file of $name is larger than 32 MB; the game would refuse it." }
+                else {
+                    $head = New-Object byte[] 4
+                    $fs = [System.IO.File]::OpenRead($src)
+                    try { [void]$fs.Read($head, 0, 4) } finally { $fs.Dispose() }
+                    $isPng = $head[0] -eq 0x89 -and $head[1] -eq 0x50 -and $head[2] -eq 0x4E -and $head[3] -eq 0x47
+                    $isJpg = $head[0] -eq 0xFF -and $head[1] -eq 0xD8
+                    if (($format -eq 'png' -and -not $isPng) -or ($format -eq 'jpg' -and -not $isJpg)) { $problem = "The picture images\$file of $name is not a $format file." }
+                    elseif ((Get-FileHash -Algorithm SHA256 -LiteralPath $src).Hash.ToLowerInvariant() -cne $id) { $problem = "The picture images\$file of $name does not have the SHA-256 its name says (changed or damaged)." }
+                }
+            }
+            $entry = [pscustomobject]@{ FileName = $file; Path = $src; Maps = @($name); Problem = $problem }
+            $byFile[$file] = $entry
+            $out.Add($entry)
+        }
+    }
+    return $out.ToArray()   # callers wrap the call in @(...)
+}

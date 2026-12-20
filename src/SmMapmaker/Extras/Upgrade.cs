@@ -16,7 +16,7 @@ public static class MapUpgrade
         [1] = o => o,
         [3] = o => o,   // 3 -> 4: the optional piece "mesh" and "material" and the map's "materials" and "images" (docs/mapmaker.md "Edit mode contract"); absent in an older file, nothing to rewrite
         [4] = o => o,   // 4 -> 5: the optional object "shootThrough" (mapmaker-cover-mark-1210, docs/mapmaker.md "Shoot-through objects"); absent in an older file, nothing to rewrite
-        [5] = o => o,   // 5 -> 6: the optional map "sky" (mapmaker-custom-sky-1221, docs/mapmaker.md "Sky picture"); absent in an older file, nothing to rewrite
+        [5] = o => o,   // 5 -> 6: the optional map "sky" and "lighting" (mapmaker-custom-sky-1221, docs/mapmaker.md "Sky picture", "Map lighting"); absent in an older file, nothing to rewrite
         [2] = o => o,   // 2 -> 3: the optional object "src" (editor-only Classic link) and map "look"; both are absent in an older file, so there is nothing to rewrite
     };
 

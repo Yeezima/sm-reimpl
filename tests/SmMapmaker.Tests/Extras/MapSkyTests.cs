@@ -192,4 +192,40 @@ public sealed class MapSkyTests
         Assert.True(s.Undo().Ok);
         Assert.Equal(text, s.Document.ToJson());
     }
+    [Fact]
+    public void Remove_unused_images_keeps_the_sky_picture_and_removes_only_the_unused_ones()
+    {
+        // review-1 S3: the Materials tab's button sends image-remove for every picture not in UsedImageIds; the sky's picture must count as used, or the one-transaction
+        // batch is refused (image-in-use) and no unused picture is removed while the map has a sky.
+        using var lab = new Lab();
+        var (s, sky) = WithImage(lab);
+        var spare = Run(s, """{"op":"image-add","path":@P@,"name":"Spare"}""".Replace("@P@", JsonValue.Create(Png(lab, "spare.png", 9)).ToJsonString())).CreatedImages[0];
+        Run(s, SetSky(sky));
+        var used = s.Document.UsedImageIds();
+        Assert.Contains(sky, used);
+        Assert.DoesNotContain(spare, used);
+        var ops = s.Document.Images.Where(i => !used.Contains(i.Id)).Select(i => new JsonObject { ["op"] = "image-remove", ["id"] = i.Id }).ToArray();
+        var r = s.Apply(ops);
+        Assert.True(r.Ok, string.Join("; ", r.Errors.Select(e => e.Code + ": " + e.Message)));
+        Assert.Equal([sky], s.Document.Images.Select(i => i.Id));
+        Assert.Equal(sky, s.Document.Sky!.Image);
+    }
+
+    [Fact]
+    public void Set_sky_built_in_memory_accepts_float_int_and_double_numbers()
+    {
+        // review-1 N1: an op made by an editor control holds the CLR number it was made from (a float or an int), not parsed text; MapSky reads it as Json.Num does.
+        using var lab = new Lab();
+        var (s, id) = WithImage(lab);
+        var r = s.Apply(new JsonObject { ["op"] = "set-sky", ["image"] = id, ["rotation"] = 30f, ["sunAzimuth"] = 200, ["sunElevation"] = 12.5, ["energy"] = 2 });
+        Assert.True(r.Ok, string.Join("; ", r.Errors.Select(e => e.Code + ": " + e.Message)));
+        var sky = s.Document.Sky!;
+        Assert.Equal(30f, sky.Rotation, 3);
+        Assert.Equal(200f, sky.SunAzimuth, 3);
+        Assert.Equal(12.5f, sky.SunElevation, 3);
+        Assert.Equal(2f, sky.Energy, 3);
+        Assert.Equal(sky, MapSky.FromNode(sky.ToNode()));   // the node the sky writes reads back (floats in memory)
+        Assert.False(s.Apply(new JsonObject { ["op"] = "set-sky", ["image"] = id, ["rotation"] = 200_000f }).Ok);   // the bound still holds
+        Assert.False(s.Apply(new JsonObject { ["op"] = "set-sky", ["image"] = id, ["energy"] = float.NaN }).Ok);
+    }
 }
