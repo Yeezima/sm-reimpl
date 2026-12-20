@@ -24,10 +24,18 @@ metadata:
 ## Do
 Follow `operations/sop/implementation.md` (the version your packet cites), in order: ack with the launch key -> isolate (HEAD equals the
 packet's base; if not, switch to the packet's branch at that base inside your own worktree)
--> fail first (record the failing command and output) -> implement only in scope -> both builds, filtered tests, PublicTextGuard,
-RefineRegister, `smtool refine-register --check` (no full suite, nothing heavy) -> commit and push your branch -> handoff from
+-> fail first (record the failing command and output) -> implement only in scope -> both builds, filtered tests, then `guards.cmd --log <file>`
+(no full suite, nothing heavy) -> commit and push your branch -> handoff from
 `operations/templates/handoff.md` -> `dispatch.py handoff-check` -> `dispatch.py complete` (the first word of the handoff's `## Outcome` must equal `--outcome`; `--candidate` is the commit you
 hand off) -> one short message to the lease holder.
+
+## Hand-back gate: guards.cmd
+`guards.cmd` (repository root) runs the fast guard set in a few minutes: every test marked `[Trait("Category", "Guard")]` (public text,
+refine register, test-aid flag classification, HUD redraw, extras and Warfront boundaries, Musou isolation, config-hash pins, project
+agents and skills, workflow entry, loopback binds, the Godot cap), `smtool refine-register --check` and the agent guard's self-test.
+Run it on the commit you hand off, after both builds. It must end with `guards: PASS`; put that line and its log path (`--log <file>`, or the
+default it prints) in the handoff's evidence. A `guards: FAIL` is fixed before hand-back, never handed back as a known failure; never
+weaken or untag a guard to pass. A new test that enforces a rule over the whole repository gets the Guard trait too.
 
 ## Stop instead of widening scope
 Brief and code disagree; a fix needs files outside scope; the same blocker survived two fixes; context near 200k. Each: handoff with
