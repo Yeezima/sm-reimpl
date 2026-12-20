@@ -748,7 +748,7 @@ public static partial class Loadouts
 
     /// <summary>The perk file of Weapon Versatility (protocol 44).</summary>
     public const string SecondWeaponPerk = "mp_perk_secondary_weapon";
-    /// <summary>The perk file of Rapid Deployment (a respawn of <see cref="RapidDeploymentSeconds"/>).</summary>
+    /// <summary>The perk file of Rapid Deployment (a respawn of <see cref="TuneScoringConstants.RapidDeploymentSeconds"/>).</summary>
     public const string RapidDeploymentPerk = "mp_perk_respawn_timer";
     /// <summary>The perk file of Teleport Homer (allies respawn next to the living carrier).</summary>
     public const string TeleportHomerPerk = "mp_perk_friendly_spawn_target";
@@ -756,8 +756,8 @@ public static partial class Loadouts
     public const string TacticalReadoutPerk = "mp_perk_enemy_info";
     /// <summary>The perk file of Signum Link (the same as Tactical Readout for now).</summary>
     public const string SignumLinkPerk = "mp_perk_snap_to_increase";
-    /// <summary>Respawn time of a player with Rapid Deployment (owner's recollection, 2026-10-30).</summary>
-    public const float RapidDeploymentSeconds = 3f;
+    /// <summary>The default respawn time of a player with Rapid Deployment under the old rule (owner's recollection, 2026-10-30); readers use <see cref="TuneScoringConstants.RapidDeploymentSeconds"/> (tuning-panel M3d).</summary>
+    public const float DefaultRapidDeploymentSeconds = 3f;
 
     /// <summary>Whether the class may carry the second primary: a Tactical (the data's role; owner's decision 2026-10-30).</summary>
     public static bool CanCarrySecond(SimConfig c, int playerClass) => ClassOf(c, playerClass) is { Role: "tactical" };
@@ -774,13 +774,13 @@ public static partial class Loadouts
 
     /// <summary>
     /// The respawn wait of a player dying with its perks: <see cref="SimConfig.RespawnTime"/>; with Rapid Deployment, in Classic PvP (death screen M3b, owner 2026-12-01) the base times
-    /// <see cref="SpawnTimes.RapidHomeFactor"/> (<see cref="SpawnTimes.HomeTime"/>: 5 s to 3 s), elsewhere and with <c>--old-spawn-times</c> <see cref="RapidDeploymentSeconds"/> (never longer than the base).
+    /// <see cref="TuneScoringConstants.RapidHomeFactor"/> (<see cref="SpawnTimes.HomeTime"/>: 5 s to 3 s), elsewhere and with <c>--old-spawn-times</c> <see cref="TuneScoringConstants.RapidDeploymentSeconds"/> (never longer than the base; both config, tuning-panel M3d).
     /// </summary>
     public static float RespawnTime(SimConfig c, PlayerState s)
     {
         bool rapid = HasPerk(c, s, RapidDeploymentPerk);
-        if (SpawnTimes.Active(c)) return SpawnTimes.HomeTime(c.RespawnTime, rapid);
-        return rapid ? MathF.Min(c.RespawnTime, RapidDeploymentSeconds) : c.RespawnTime;
+        if (SpawnTimes.Active(c)) return SpawnTimes.HomeTime(c, c.RespawnTime, rapid);
+        return rapid ? MathF.Min(c.RespawnTime, c.Tunables.Scoring.RapidDeploymentSeconds) : c.RespawnTime;
     }
 
     /// <summary>The class's default melee combo (empty without a class or melee weapon).</summary>
