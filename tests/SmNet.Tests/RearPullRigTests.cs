@@ -19,10 +19,25 @@ public class RearPullRigTests(ITestOutputHelper output)
 
     interface IShape { float Distance(Vector3 p); }
 
+    /// <summary>A shape moved by <c>By</c>.</summary>
+    readonly record struct Shifted(IShape Shape, Vector3 By) : IShape { public float Distance(Vector3 p) => Shape.Distance(p - By); }
+
     /// <summary>A slab: the points within <c>Half</c> of the plane through <c>Point</c> with unit normal <c>Normal</c> (an endless wall at any angle).</summary>
     readonly record struct Slab(Vector3 Point, Vector3 Normal, float Half) : IShape
     {
         public float Distance(Vector3 p) => MathF.Max(0f, MathF.Abs(Vector3.Dot(p - Point, Normal)) - Half);
+    }
+
+    /// <summary>A box turned <c>Degrees</c> about the vertical through <c>Centre</c> (review-3 R3-N3: cover not square to the view).</summary>
+    readonly record struct TurnedBox(Vector3 Centre, Vector3 Half, float Degrees) : IShape
+    {
+        public float Distance(Vector3 p)
+        {
+            float a = -Degrees * MathF.PI / 180f;
+            var d = p - Centre;
+            var local = new Vector3(d.X * MathF.Cos(a) - d.Y * MathF.Sin(a), d.X * MathF.Sin(a) + d.Y * MathF.Cos(a), d.Z);
+            return new Box(-Half, Half).Distance(local);
+        }
     }
 
     readonly record struct Box(Vector3 Min, Vector3 Max) : IShape
@@ -43,8 +58,13 @@ public class RearPullRigTests(ITestOutputHelper output)
         if (start < radius) radius = start * 0.99f;
         var dir = (to - from) / length;
         const float step = 0.001f;
+        // review-3 R3-N3: a start inside a shape stops where the cast leaves it (the game's faces are two-sided: the cast meets the far face from inside)
+        var inside = boxes.Where(b => b.Distance(from) <= 0f).ToArray();
         for (float t = step; t <= length; t += step)
-            if (boxes.Any(b => b.Distance(from + dir * t) < radius)) return MathF.Max(t - step, 0f);
+        {
+            var at = from + dir * t;
+            if (boxes.Any(b => b.Distance(at) < radius) || inside.Any(b => b.Distance(at) > 0f)) return MathF.Max(t - step, 0f);
+        }
         return length;
     };
 
@@ -115,7 +135,7 @@ public class RearPullRigTests(ITestOutputHelper output)
         var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
         for (int i = 0; i < 180; i++)
         {
-            float x = 0.35f + 0.4f * MathF.Sin(i * 0.05f);   // strafing: the pillar from touching the shoulder to 0.75 m away
+            float x = 0.85f + 0.4f * MathF.Sin(i * 0.05f);   // strafing: the pillar from touching the capsule (0.45 m from the head's line) to 1.25 m away
             var pillar = new Box(new Vector3(x, -0.3f, 0f), new Vector3(x + 0.5f, 0.3f, 3f));
             Assert.Equal(Wanted, rig.Place(Head, Rear, Wanted, default, default, World(pillar), Soft, Hard, Dt, i > 0, out _));
         }
@@ -342,13 +362,16 @@ public class RearPullRigTests(ITestOutputHelper output)
         ["a 2.2 m crate 1.5 m behind the head", new Box(new Vector3(-1f, -2.5f, 0f), new Vector3(1f, -1.5f, 2.2f))],
         ["a 1.9 m barricade 1 m behind the head", new Box(new Vector3(-3f, -1.4f, 0f), new Vector3(3f, -1f, 1.9f))],
         ["a lintel from 2 m up, 2 m behind the head", new Box(new Vector3(-5f, -2.3f, 2f), new Vector3(5f, -2f, 5f))],
+        ["a 2 cm sheet 1.9 m tall at the player's back (review-3 R3-S2)", new Box(new Vector3(-3f, -0.47f, 0f), new Vector3(3f, -0.45f, 1.9f))],
+        ["a 2.2 m wall 1 m behind, turned 10 degrees nearer on the camera side (review-3 R3-S1)", new TurnedBox(new Vector3(0f, -1.25f, 1.1f), new Vector3(3f, 0.25f, 1.1f), 10f)],
+        ["a 2.2 m wall 1 m behind, turned 10 degrees the other way", new TurnedBox(new Vector3(0f, -1.25f, 1.1f), new Vector3(3f, 0.25f, 1.1f), -10f)],
     ];
 
     [Theory]
     [MemberData(nameof(LiveCover))]
     public void Cover_or_a_lintel_behind_never_hides_the_head_with_the_live_rig(string what, object shape)
     {
-        var box = (Box)shape;
+        var box = (IShape)shape;
         var cast = World(box);
         var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
         var cam = SettleLive(rig, cast);
@@ -363,22 +386,25 @@ public class RearPullRigTests(ITestOutputHelper output)
     public void Backing_toward_cover_or_a_lintel_keeps_the_head_in_sight_every_frame(string what, object shape)
     {
         // the player backs up at 4 m/s from 4 m further away until the geometry stands where the settle test has it (the same relative motion: the geometry moves in)
-        var box = (Box)shape;
+        var box = (IShape)shape;
         var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
         Vector3 last = default; float worst = 0f; int hidden = 0;
         for (int i = 0; i < 180; i++)
         {
             float off = MathF.Max(4f - 4f * Dt * i, 0f);
-            var moved = new Box(box.Min - new Vector3(0f, off, 0f), box.Max - new Vector3(0f, off, 0f));
+            IShape moved = new Shifted(box, new Vector3(0f, -off, 0f));
             var cast = World(moved);
-            var cam = rig.Place(Head, LiveRear, LiveWanted, default, default, cast, Soft, Hard, Dt, i > 0, out _);
+            var (from, to) = off > 0f ? LiveAhead(cast, new Vector3(0f, -4f, 0f)) : (Array.Empty<Vector3>(), Array.Empty<Vector3>());   // backing at 4 m/s, with the client's lookahead
+            var cam = rig.Place(Head, LiveRear, LiveWanted, from, to, cast, Soft, Hard, Dt, i > 0, out _);
             if (!SeesHead(cast, cam)) hidden++;
             if (i > 0) worst = MathF.Max(worst, Vector3.Distance(cam, last));
-            Assert.True(moved.Distance(cam) >= Hard - 2e-3f, $"{what}, frame {i}: inside the geometry");
+            // a capped guard place may lie within the hard radius, never within the near-plane sphere (Depenetrate follows in the client)
+            Assert.True(moved.Distance(cam) >= RearPullRig.NearRadius - 2e-3f, $"{what}, frame {i}: inside the geometry ({moved.Distance(cam):F3} m)");
             last = cam;
         }
         output.WriteLine($"{what}: frames with the head hidden {hidden}, largest step {worst:F3} m a frame");
         Assert.Equal(0, hidden);
+        Assert.True(worst <= RearPullRig.GuardCutMaxSpeed * Dt + 1e-3f, $"{what}: a frame moved {worst:F3} m");
     }
 
     [Fact]
@@ -439,5 +465,162 @@ public class RearPullRigTests(ITestOutputHelper output)
         Assert.True(worst <= RearPullRig.GuardCutMaxSpeed * Dt + 1e-3f, $"a frame moved {worst:F3} m");
         Assert.True(lowest >= wanted.Z - 0.15f, $"the camera dipped to {lowest:F2} m (wanted {wanted.Z:F2})");
         Assert.Equal(0, hidden);
+    }
+
+    // ---- review-3 (pf-int g4): R3-B1 the line-of-sight check reacts only to what hides the head; objects beside the line move nothing ----
+
+    [Fact]
+    public void A_crate_at_the_shoulder_reaching_back_never_moves_the_camera()
+    {
+        // review-3 R3-B1 (a): the shoulder crate reaching 1 m back; a thin line from the head to the wanted camera clears it by 0.22 m
+        var crate = new Box(new Vector3(0.45f, -1.0f, 0f), new Vector3(1.2f, 0.6f, 2.2f));
+        var cast = World(crate);
+        Assert.True(SeesHead(cast, Wanted), "premise: the crate does not hide the head from the wanted place");
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        var cam = Settle(rig, cast);
+        output.WriteLine($"shoulder crate reaching back: camera {cam.X:F2} right, {cam.Y:F2} back, {cam.Z:F2} up (wanted 0.70, -3.00, 1.90)");
+        Assert.Equal(Wanted, cam);
+    }
+
+    [Fact]
+    public void A_crate_just_behind_the_shoulder_that_hides_nothing_leaves_the_live_camera_where_it_was()
+    {
+        // review-3 R3-B1 (b): a 2.2 m crate, its front face 1 m behind the head and its inner face 0.45 m right (brushing the capsule); bbdc2796 left the camera at the wanted place
+        var crate = new Box(new Vector3(0.45f, -2.0f, 0f), new Vector3(1.2f, -1.0f, 2.2f));
+        var cast = World(crate);
+        Assert.True(SeesHead(cast, LiveWanted), "premise: the crate does not hide the head from the wanted place");
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        var cam = SettleLive(rig, cast);
+        output.WriteLine($"crate behind the shoulder: camera {Vector3.Distance(cam, Head):F2} m from the head (wanted {Vector3.Distance(LiveWanted, Head):F2} m)");
+        Assert.Equal(LiveWanted, cam);
+    }
+
+    [Fact]
+    public void Walking_past_a_tall_crate_half_a_metre_to_the_right_moves_nothing_until_it_reaches_the_camera()
+    {
+        // review-3 R3-B1 (3): a 2.2 m crate, its inner face 0.5 m right of the head's line, from 2 m ahead to 6 m behind at 4 m/s (live rig). Until it comes within the soft radius
+        // of the camera's own place, or hides the head from it, the camera stays exactly where it was.
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        int checkedFrames = 0;
+        for (int i = 0; i < 150; i++)
+        {
+            float y = 2f - 4f * Dt * i;   // the crate's front face (its far face 1 m further back)
+            var crate = new Box(new Vector3(0.5f, y - 1f, 0f), new Vector3(1.3f, y, 2.2f));
+            var cast = World(crate);
+            var cam = rig.Place(Head, LiveRear, LiveWanted, default, default, cast, Soft, Hard, Dt, i > 0, out _);
+            // hides the head: within the near-plane sphere of the line from the head (the rig's sight radius)
+            if (crate.Distance(LiveWanted) < Soft + 0.05f || cast(Head, LiveWanted, RearPullRig.NearRadius) < Vector3.Distance(Head, LiveWanted) - 2e-3f) break;
+            Assert.True(cam == LiveWanted, $"frame {i}, crate face {y:F2}: the camera moved {Vector3.Distance(cam, LiveWanted):F3} m");
+            checkedFrames++;
+        }
+        output.WriteLine($"walk past: {checkedFrames} frames with the camera unmoved before the crate reached its place");
+        Assert.True(checkedFrames > 60, "the scenario ended too early");
+    }
+
+    [Theory]
+    [InlineData(true)]   // a falling player always has velocity, so the client always casts the lookahead lines here
+    public void Walking_off_a_ledge_brings_the_camera_down_without_a_snap(bool lookahead)
+    {
+        // QA g3 (live, mp_tdm_09 spawn area): the bot walks off a 4 m ledge; the ledge's face rises behind the head at up to 9 m/s and the camera had instant guard moves of up to 4 m.
+        // Relative frame (head fixed): the ledge's edge 0.45 m behind the head and going back at 3 m/s, its top rising with the fall (g 9.8 m/s², 4 m), the floor below rising to the feet.
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        var flat = World(new Box(new Vector3(-20f, -20f, -1f), new Vector3(20f, 20f, 0f)));
+        Vector3 last = SettleLive(rig, flat, 30);
+        float worst = 0f, nearest = float.MaxValue; int hidden = 0, instant = 0, capped = 0;
+        for (int i = 0; i < 120; i++)
+        {
+            float t = i * Dt, drop = MathF.Min(0.5f * 9.8f * t * t, 4f), fall = drop < 4f ? 9.8f * t : 0f, edge = -0.45f - 3f * t;
+            var ledge = new Box(new Vector3(-20f, -20f, drop - 10f), new Vector3(20f, edge, drop));
+            var floor = new Box(new Vector3(-20f, -20f, drop - 5f), new Vector3(20f, 20f, drop - 4f));
+            var cast = World(ledge, floor);
+            Vector3[] from = [], to = [];
+            if (lookahead)
+            {
+                var v = new Vector3(0f, 3f, -fall);
+                from = new Vector3[2]; to = new Vector3[2];
+                for (int k = 0; k < 2; k++)
+                {
+                    var step = v * (k == 0 ? 0.12f : 0.25f);
+                    float l = step.Length();
+                    if (l > 0.05f) step *= MathF.Max(0f, cast(Head, Head + step, Soft) - 0.1f) / l;
+                    from[k] = Head + step; to[k] = LiveRear + step;
+                }
+            }
+            var cam = rig.Place(Head, LiveRear, LiveWanted, from, to, cast, Soft, Hard, Dt, true, out _);
+            worst = MathF.Max(worst, Vector3.Distance(cam, last));
+            nearest = MathF.Min(nearest, Vector3.Distance(cam, Head));
+            if (!SeesHead(cast, cam)) hidden++;
+            if (rig.GuardMove > 0f) { if (rig.GuardInstant) instant++; else capped++; }
+            Assert.True(MathF.Min(ledge.Distance(cam), floor.Distance(cam)) >= RearPullRig.NearRadius - 2e-3f, $"frame {i}: inside the ledge");
+            if (rig.GuardMove > 0f || Vector3.Distance(cam, last) > 0.2f)
+                output.WriteLine($"  frame {i}: drop {drop:F2}, edge {edge:F2}, camera {cam.X:F2} {cam.Y:F2} {cam.Z:F2}, step {Vector3.Distance(cam, last):F3}, guard {rig.GuardMove:F3}{(rig.GuardInstant ? " instant" : "")}, route {(rig.ShoulderFirst ? "shoulder" : "rear")}, back {rig.Back.Fraction:F2} of {rig.Back.LastSoft:F2}, lateral {rig.Side.Fraction:F2} of {rig.Side.LastSoft:F2}");
+            last = cam;
+        }
+        output.WriteLine($"ledge drop (lookahead {lookahead}): largest step {worst:F3} m a frame, guard moves {capped} capped and {instant} instant, frames with the head hidden {hidden}, nearest the head {nearest:F2} m");
+        Assert.Equal(0, instant);
+        Assert.True(worst <= RearPullRig.GuardCutMaxSpeed * Dt + 1e-3f, $"a frame moved {worst:F3} m");
+    }
+
+    /// <summary>The client's lookahead lines for a player moving at <paramref name="velocity"/> (0.12 and 0.25 s ahead, stopped 0.1 m short of a soft contact), live rig.</summary>
+    static (Vector3[] From, Vector3[] To) LiveAhead(RearPullRig.Cast cast, Vector3 velocity)
+    {
+        var from = new Vector3[2]; var to = new Vector3[2];
+        for (int k = 0; k < 2; k++)
+        {
+            var step = velocity * (k == 0 ? 0.12f : 0.25f);
+            float l = step.Length();
+            if (l > 0.05f) step *= MathF.Max(0f, cast(Head, Head + step, Soft) - 0.1f) / l;
+            from[k] = Head + step; to[k] = LiveRear + step;
+        }
+        return (from, to);
+    }
+
+    [Theory]
+    [InlineData(0.6f)]
+    [InlineData(1.2f)]
+    [InlineData(2.0f)]
+    public void Strafing_into_a_pillar_at_the_shoulder_moves_nothing(float depth)
+    {
+        // QA g3's `side` run (live: the new path pulled in at the obstacle): strafing right at 4 m/s into a 0.8 m wide pillar that reaches `depth` m back behind the head, until the
+        // capsule stops at it (0.45 m), then pushing on; the client's lookahead included. Unless it comes within the soft radius of the camera's own place or hides the head, nothing moves.
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        int frames = 0;
+        for (int i = 0; i < 150; i++)
+        {
+            float x = MathF.Max(2.45f - 4f * Dt * i, 0.45f);
+            var pillar = new Box(new Vector3(x, -depth, 0f), new Vector3(x + 0.8f, 0.4f, 4f));
+            var cast = World(pillar);
+            if (pillar.Distance(LiveWanted) < Soft + 0.05f || cast(Head, LiveWanted, RearPullRig.NearRadius) < Vector3.Distance(Head, LiveWanted) - 2e-3f) break;
+            var (from, to) = LiveAhead(cast, new Vector3(4f, 0f, 0f));
+            var cam = rig.Place(Head, LiveRear, LiveWanted, from, to, cast, Soft, Hard, Dt, i > 0, out _);
+            Assert.True(cam == LiveWanted, $"depth {depth}, frame {i}, pillar at {x:F2}: the camera moved {Vector3.Distance(cam, LiveWanted):F3} m");
+            frames++;
+        }
+        output.WriteLine($"strafe into a pillar reaching {depth} m back: {frames} frames, camera unmoved");
+        Assert.True(frames > 100, "the scenario ended too early");
+    }
+
+    [Theory]
+    [InlineData(0.9f)]
+    [InlineData(0.5f)]
+    public void Walking_past_a_pillar_with_the_lookahead_moves_nothing_until_it_reaches_the_camera(float gap)
+    {
+        // QA g3's `pass` run: walking forward at 4 m/s past a tall pillar `gap` m right of the head's line, from 3 m ahead, the client's lookahead included.
+        var rig = new RearPullRig(new CameraBoom(), new CameraBoom());
+        int frames = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            float y = 3f - 4f * Dt * i;
+            var pillar = new Box(new Vector3(gap, y - 0.6f, 0f), new Vector3(gap + 0.6f, y, 4f));
+            var cast = World(pillar);
+            var soon = new Box(pillar.Min - new Vector3(0f, 1f, 0f), pillar.Max - new Vector3(0f, 1f, 0f));   // where it is 0.25 s on: the lookahead's reach
+            if (soon.Distance(LiveWanted) < Soft + 0.05f || pillar.Distance(LiveWanted) < Soft + 0.05f || cast(Head, LiveWanted, RearPullRig.NearRadius) < Vector3.Distance(Head, LiveWanted) - 2e-3f) break;
+            var (from, to) = LiveAhead(cast, new Vector3(0f, 4f, 0f));
+            var cam = rig.Place(Head, LiveRear, LiveWanted, from, to, cast, Soft, Hard, Dt, i > 0, out _);
+            Assert.True(cam == LiveWanted, $"gap {gap}, frame {i}, pillar face {y:F2}: the camera moved {Vector3.Distance(cam, LiveWanted):F3} m");
+            frames++;
+        }
+        output.WriteLine($"walk past a pillar {gap} m right: {frames} frames, camera unmoved");
+        Assert.True(frames > 50, "the scenario ended too early");
     }
 }
