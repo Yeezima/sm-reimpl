@@ -46,7 +46,11 @@ public sealed record MapSky(string Image, float Rotation = 0f, float SunAzimuth 
     static float Num(JsonObject o, string key, float fallback, string code)
     {
         if (o[key] is null) return fallback;
-        if (o[key] is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) && Math.Abs(d) <= 100_000) return (float)d;
+        // any number type (review-1 N1): parsed text, or a node built in memory from a float or an int, read as Json.Num reads it (finite only)
+        float f;
+        try { f = Json.Num(o[key], $"sky.{key}", code); }
+        catch (MapException) { throw new MapException(code, $"sky.{key} must be a number."); }
+        if (Math.Abs(f) <= 100_000) return f;
         throw new MapException(code, $"sky.{key} must be a number.");
     }
 

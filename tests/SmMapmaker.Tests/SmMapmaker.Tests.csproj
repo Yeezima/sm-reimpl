@@ -22,6 +22,8 @@
   <!-- The material builder's engine-free half (client/Extras/Mapmaker/MaterialPlan.cs): channels, green flip, wiring pictures by name. -->
   <ItemGroup Condition="'$(SmExtras)' == 'true'">
     <Compile Include="..\..\client\Extras\Mapmaker\MaterialPlan.cs" Link="ClientMapmaker\MaterialPlan.cs" />
+    <!-- The custom-map lighting gate table (client/Extras/Mapmaker/CustomMapLightingGates.cs): which costly effects a map's lighting keeps per preset (review-1 S1). -->
+    <Compile Include="..\..\client\Extras\Mapmaker\CustomMapLightingGates.cs" Link="ClientMapmaker\CustomMapLightingGates.cs" />
   </ItemGroup>
 
   <ItemGroup>

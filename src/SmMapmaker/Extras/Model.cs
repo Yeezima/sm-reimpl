@@ -340,6 +340,14 @@ public sealed class MapDocument
 
     public MaterialGraph? FindMaterial(string id) => Materials.FirstOrDefault(m => m.Id == id);
 
+    /// <summary>The ids of the images the map uses: every material's pictures and the sky picture (review-1 S3: the Materials tab's "Remove unused images" keeps these).</summary>
+    public HashSet<string> UsedImageIds()
+    {
+        var used = Materials.SelectMany(m => m.ImageIds()).ToHashSet(StringComparer.Ordinal);
+        if (Sky is not null) used.Add(Sky.Image);
+        return used;
+    }
+
     public string NewMaterialId() => "m" + (Materials.Select(m => int.TryParse(m.Id.AsSpan(1), out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1);
 
     public MapGroup? FindGroup(string id) => Groups.FirstOrDefault(g => g.Id == id);

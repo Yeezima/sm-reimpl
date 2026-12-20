@@ -7,8 +7,9 @@ namespace SmClient;
 /// <summary>
 /// A Mapmaker map's own lighting in play (mapmaker-custom-sky-1221; added content, docs/mapmaker.md "Map lighting"): the environment settings, the sun and a shadowless fill light that
 /// the map took from its editor scene, applied over the daylight look and the sky picture. Client only (presentation; the server never reads it). The player's own lighting quality
-/// still decides the costly effects: on the Compatibility renderer none of SSAO, SSIL, SSR, SDFGI or volumetric fog; at Low, SSAO and glow only; at Medium also SSIL, SSR and
-/// volumetric fog; SDFGI at High only (as the Classic maps' overhaul, <see cref="MapLightingView"/>); the Classic look (preset Off) keeps none of them.
+/// still decides the costly effects (<see cref="CustomMapLightingGates"/>): on the Compatibility renderer none of SSAO, SSIL, SSR, SDFGI or volumetric fog; at Low, SSAO and glow
+/// only; at Medium and High also SSIL, SSR and volumetric fog; SDFGI at no preset (held as on the Classic maps, <see cref="MapLightingView"/>: MultiMesh walls vanish with it on
+/// Godot 4.7.2); the Classic look (preset Off) keeps none of them.
 /// </summary>
 public static class CustomMapLighting
 {
@@ -54,15 +55,7 @@ public static class CustomMapLighting
     {
         var q = MapLightingView.Preset;
         bool compat = SafeMode.Compatibility;
-        var allowed = new Dictionary<string, bool>
-        {
-            ["ssao_enabled"] = !compat && q >= MapLightingView.LightingPreset.Low,
-            ["glow_enabled"] = q >= MapLightingView.LightingPreset.Low,
-            ["ssil_enabled"] = !compat && q >= MapLightingView.LightingPreset.Medium,
-            ["ssr_enabled"] = MapLightingView.SsrOn(q, 1f),
-            ["volumetric_fog_enabled"] = !compat && q >= MapLightingView.LightingPreset.Medium,
-            ["sdfgi_enabled"] = !compat && q == MapLightingView.LightingPreset.High,
-        };
+        var allowed = CustomMapLightingGates.Allowed((CustomMapLightingGates.Quality)(int)q, compat);   // engine-free and tested per preset (review-1 S1)
         var unknown = new List<string>();
         var notTaken = new List<string>();
         Put(env, lighting.Environment, MapLighting.EnvironmentSetting, "");

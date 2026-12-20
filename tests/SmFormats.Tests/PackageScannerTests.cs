@@ -625,6 +625,23 @@ public sealed class PackageScannerTests : IDisposable
     }
 
     [Fact]
+    public void MapPicturesAreAllowedOnlyInTheMapsImagesFoldersAndStillScanned()
+    {
+        // stormbreak-1221 review-1 S2: release.ps1 -MapsDir bundles the pictures the maps list as maps/images/<sha256>.<png|jpg> beside the game and the server.
+        byte[] png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.Concat(Filler(200)).ToArray();
+        string id = new('a', 64);
+        Assert.Empty(Scan(Zip(($"game/maps/images/{id}.png", png), ($"server/maps/images/{id}.png", png)), PackageScanCommand.ApplyBinaryProfile));
+        // .png anywhere else (beside the maps, beside the game, a lookalike folder, a climb out) is still an unexpected type.
+        string[] outside = ["game/maps/a.png", "server/maps/a.png", "game/a.png", "game/mapsimages/a.png", "game/maps/imagesx/a.png", "mapmaker/maps/images/a.png", "game/maps/images/../a.png"];
+        var found = Scan(Zip(outside.Select(e => (e, png)).ToArray()), PackageScanCommand.ApplyBinaryProfile);
+        foreach (var entry in outside) Assert.Contains(found, f => f.Rule == "unexpected-type" && f.Entry == entry);
+        // Only pictures are added there, and every content rule still applies to one.
+        Assert.Contains(Scan(Zip(("game/maps/images/a.tscn", Text("[gd_scene]"))), PackageScanCommand.ApplyBinaryProfile), f => f.Rule == "unexpected-type");
+        Assert.Contains(Scan(Zip(("server/maps/images/a.png", Text("OBPK").Concat(Filler(100)).ToArray())), PackageScanCommand.ApplyBinaryProfile), f => f.Rule == "game-format-magic");
+        Assert.DoesNotContain(PackageScanCommand.BinaryProfileExtensions, e => e == ".png");
+    }
+
+    [Fact]
     public void MapFolderScopeRefusesLookalikePathsHiddenArchivesAndSecrets()
     {
         // The release-maps review's guard gaps (finding 7, 2026-12-09): each of these was refused by reading; now pinned.

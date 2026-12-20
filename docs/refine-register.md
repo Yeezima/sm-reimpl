@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1024 rows of the changes document.
+Scanned 5440 spec table rows: **4151 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1024 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -48,12 +48,12 @@ Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data wi
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
 | Customizer and paint | 95 | 87 | 54 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
-| Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
+| Lighting and rendering | 30 | 23 | 11 | 20 | 0 |
 | Networking and render smoothing | 202 | 190 | 34 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4150** | 3812 | 2719 | 1221 | 37 |
+| **All areas** | **4151** | 3813 | 2719 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
@@ -70,7 +70,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: provisional | 121 |
 | confidence: none (low) | 120 |
 | kind: user's knowledge | 58 |
-| kind: choice | 47 |
+| kind: choice | 48 |
 | kind: approximation | 41 |
 | section: provisional | 37 |
 | notes: interpretation | 36 |
@@ -3648,7 +3648,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-8957DFB4` | Jump-pack clips entry blend | take-off, flight, landings 0.1; ground-pound dive, impact, get-up (`SM_JMP_GP_*`) 0.167 (s) | kind: interpretation; confidence: medium | `MP_SM_NAV_JP_Sim`: "Blend Launch to Jump", "Back To Jump", "Default Jump to Action" 0.1 s; "Fast Blend" / "Fast Blend BranchIn" 0.167 s for the pound's… | Jump-pack clips entry blend: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: take-off, flight, landings 0.1; ground-pound dive, impact, get-up… | ☐ |
 | `R-5A18C634` | **Shortest entry blend** | 0.125 (s) | kind: ours; kind: choice; confidence: low | our choice: a linear fade turns a bone that differs by up to 180 degrees by at most 180 / (0.125 x 60) = 24 degrees per frame at 60 fps (the audit's limit is… | Shortest entry blend: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 0.125. | ☐ |
 
-### Lighting and rendering (29)
+### Lighting and rendering (30)
 
 *Spec section: Anti-aliasing and the lighting look (M40-T7; client only, not simulated)*
 
@@ -3679,6 +3679,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-B15E63AC` | SSIL (screen-space indirect light, medium+) | radius 6 m, intensity 2, sharpness 0.98, normal rejection 1; quality high at full resolution (high) / medium at half (various) | kind: choice; notes: ours; notes: provisional | ours | SSIL (screen-space indirect light, medium+): compare with SM1 with side-by-side screenshots in the same spot. Ours: radius 6 m, intensity 2, sharpness 0.98, normal rejection 1; quality… | ☐ |
 | `R-3F2228ED` | Bounce fill | the sky radiance (ambient and reflections) gains the sun's linear colour x its Godot energy (power 3 x 0.55) x 0.05 from below, a quarter of that from above: warm fill in the shade, standing in for bounce light (factor) | kind: choice; notes: ours; notes: provisional | sun colour and power from data; amount ours | Bounce fill: compare with SM1 with side-by-side screenshots in the same spot. Ours: the sky radiance (ambient and reflections) gains the sun's linear… | ☐ |
 | `R-676BD603` | SDFGI (signed-distance-field GI) | **off**: tried for bounce light; on Manufactorum (Godot 4.7.2, MultiMesh map geometry) it made whole wall sections vanish behind the hall's god rays (shutter wall, cables, braces; with any cascade / cell size, with SSR or fog off) and darkened the hall to p50… | kind: choice; notes: open question | measured | SDFGI (signed-distance-field GI): compare with SM1 by measuring on a flat spot of the same map. Ours: off: tried for bounce light; on Manufactorum (Godot 4.7.2, MultiMesh… | ☐ |
+| `R-879B11B0` | SDFGI on a Mapmaker map with its own lighting (stormbreak-1221, review-1 S1; added content) | **off at every preset** and on both renderers, even when the map's `lighting` asks for `sdfgi_enabled`: held as on the Classic maps (row above), because a custom map's SM1 placements are drawn as MultiMesh too. The other costly effects the map asks for: SSAO… (switch) | kind: choice | lead 65 ruling 2026-12-21 on the SDFGI row's measured defect | SDFGI on a Mapmaker map with its own lighting…: compare with SM1 with side-by-side screenshots in the same spot. Ours: off at every preset and on both renderers, even when the map's… | ☐ |
 | `R-420344B0` | SSR (high) | 56 steps, fade in 0.15, out 2, depth tolerance 0.25; on the materials' own roughness (M8 reading of `SpecularPower` and specular maps) (various) | kind: choice; notes: ours; notes: provisional | ours | SSR (high): compare with SM1 with side-by-side screenshots in the same spot. Ours: 56 steps, fade in 0.15, out 2, depth tolerance 0.25; on the… | ☐ |
 | `R-CCD29329` | Volumetric smog (medium+) | an even haze of 0.002 /m everywhere plus a `GroundSmog` fog volume over the global region's box (700 x 700 m) of 0.007 /m from `GroundHeight` (0 m) + 2 m up, halving every `GroundRange` (18 m: height falloff 1/18), 120 m deep in front of the camera (the… (1/m, m) | kind: interpretation; confidence: low; notes: ours | colour, ground height and range from data (reading them as the smog's start and halving height is an interpretation); densities and the rest ours; strength… | Volumetric smog (medium+): compare with SM1 with side-by-side screenshots in the same spot. Ours: an even haze of 0.002 /m everywhere plus a GroundSmog fog volume over… | ☐ |
 | `R-65D10017` | Sky | the M40-T7 haze gradient plus the sun's glow through the smog: the sun's linear colour (data) x 0.35 x max(0, dir.sun)^5 (halo) and x 1.2 x (dir.sun)^48 (soft core, no disc) (colour) | kind: choice; notes: ours; notes: provisional | sun colour data; shape ours | Sky: compare with SM1 with side-by-side screenshots in the same spot. Ours: the M40-T7 haze gradient plus the sun's glow through the smog: the… | ☐ |
