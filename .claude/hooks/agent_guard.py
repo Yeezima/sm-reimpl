@@ -20,6 +20,12 @@ Modes (first argument):
             the user's Claude settings folder: the reviewer and the architect write only to their notes folder, which
             must lie under an allowed root (a folder with a side-session-notes segment, %LOCALAPPDATA%/sm-reimpl/tmp,
             or the temp folder); a lock file, pc-line state or a Startup folder elsewhere is refused.
+  clerk     base, and the records clerk (swarm-clerk): Write/Edit only to state/status/<name>.json, state/lead.md and
+            state/drafts/... of a work tree that is not an sm-reimpl tree (the coordination repository; never the
+            dispatch ledger under state/status/dispatch/, protocol, policy or decision files), or to its notes folder (the
+            read-only roles' roots); Bash runs the readonly mode's commands plus
+            python -I <...>/operations/state_trim.py table [--root DIR] [--today D] [--dry-run|--check|--print]; no
+            PowerShell. The clerk never commits, signs, merges, ships or starts agents: the lead commits its files.
   every mode: Write/Edit never land on a path with a steamapps segment (the game install is read-only).
 
 python -I agent_guard.py --self-test   runs the built-in cases and prints "agent_guard self-test: ok (N cases)".
@@ -316,6 +322,69 @@ def _strings(value):
             yield from _strings(v)
 
 
+CLERK_FILES = (re.compile(r"state/status/[^/]+\.json"), re.compile(r"state/lead\.md"), re.compile(r"state/drafts/.+"))
+TRIM_FLAGS = {"--dry-run", "--check", "--print"}
+TRIM_VALUE_FLAGS = {"--root", "--today"}
+
+
+def clerk_write_reason(path, home, write_roots=None):
+    """None when the clerk may write path, else why not."""
+    if home and under(path, os.path.join(home, ".claude")):
+        return "clerk: the Claude settings folder is not a record"
+    root = work_tree_root(path)
+    if root is None:
+        roots = default_write_roots() if write_roots is None else write_roots
+        if has_segment(path, "side-session-notes") or any(under(path, r) for r in roots):
+            return None
+        return ("clerk: write only records in the coordination repository or your notes folder (under a "
+                "side-session-notes folder, %LOCALAPPDATA%\\sm-reimpl\\tmp or the temp folder)")
+    if os.path.isfile(os.path.join(root, "SmReimpl.slnx")):
+        return "clerk: never edit the game repository; the lead assigns code to a developer"
+    rel = os.path.relpath(path, root).replace("\\", "/")
+    if any(p.fullmatch(rel) for p in CLERK_FILES):
+        return None
+    return ("clerk: write only state/status/<name>.json, state/lead.md (the lines the lead dictates) and decision "
+            "drafts under state/drafts/; never the dispatch ledger, protocol, policy or decision files")
+
+
+def _is_state_trim_table(words, cwd):
+    """python -I <...>/operations/state_trim.py table [listed flags], outside an sm-reimpl tree."""
+    if len(words) < 4 or words[1] != "-I" or words[3] != "table":
+        return False
+    path = os.path.abspath(words[2] if os.path.isabs(words[2]) else os.path.join(cwd or os.getcwd(), words[2]))
+    if os.path.basename(path) != "state_trim.py" or os.path.basename(os.path.dirname(path)) != "operations":
+        return False
+    if is_sm_reimpl_tree(path):
+        return False
+    rest, i = words[4:], 0
+    while i < len(rest):
+        name = rest[i].split("=", 1)[0]
+        if name in TRIM_VALUE_FLAGS:
+            i += 1 if "=" in rest[i] else 2
+        elif rest[i] in TRIM_FLAGS:
+            i += 1
+        else:
+            return False
+    return i == len(rest)
+
+
+def clerk_command_reason(command, cwd=None):
+    """None for a read-only git command, the guard's self-test or state_trim.py table, else why it is refused."""
+    if not shell_hazard(command):
+        try:
+            words = shlex.split(command, posix=True)
+        except ValueError:
+            words = []
+        if words and os.path.basename(words[0]).lower() in ("python", "python3", "python.exe", "python3.exe") \
+                and _is_state_trim_table(words, cwd):
+            return None
+    reason = readonly_command_reason(command, cwd)
+    if reason and reason.startswith("python runs here only as"):
+        return ("clerk: python runs here only as python -I <coordination>/operations/state_trim.py table [--root DIR] "
+                "[--today D] [--dry-run|--check|--print] (or the guard's self-test)")
+    return reason
+
+
 def decide(mode, tool, tool_input, cwd, home, write_roots=None):
     """None to allow, else the reason for refusing. write_roots: the read-only roles' allowed roots (default:
     default_write_roots())."""
@@ -333,6 +402,15 @@ def decide(mode, tool, tool_input, cwd, home, write_roots=None):
         if has_segment(path, "steamapps"):
             return "the game install (a steamapps folder) is read-only: never write inside it (CLAUDE.md hard rules)"
     if mode == "base":
+        return None
+
+    if mode == "clerk":
+        if tool in WRITE_TOOLS:
+            return clerk_write_reason(path, home, write_roots) if path is not None else None
+        if tool == "Bash":
+            return clerk_command_reason(str(tool_input.get("command") or ""), cwd)
+        if tool == "PowerShell":
+            return "clerk: use the Bash tool (read-only git and state_trim.py table)"
         return None
 
     if path is not None:
@@ -385,7 +463,7 @@ def self_test():
             if (got is None) != allowed:
                 raise AssertionError("case %d: %s %s %r -> %r" % (cases, mode, tool, inp, got))
 
-        for mode in ("base", "tester", "readonly"):
+        for mode in ("base", "tester", "readonly", "clerk"):
             expect(False, mode, "Read", {"file_path": os.path.join(repo, "config", "local.json")})
             expect(False, mode, "Bash", {"command": "type config\\local.json"})
             expect(False, mode, "Grep", {"pattern": "token", "path": "config/local.json"})
@@ -413,7 +491,7 @@ def self_test():
                           os.path.join(tmp, "appdata", "Start Menu", "Programs", "Startup", "x.cmd"),
                           os.path.join(tmp, "localappdata", "sm-reimpl", "tmp-not", "x.md")):
             expect(False, "readonly", "Write", {"file_path": elsewhere})
-        for mode in ("base", "tester", "readonly"):
+        for mode in ("base", "tester", "readonly", "clerk"):
             expect(False, mode, "Write", {"file_path": os.path.join(scratch, "SteamApps", "common", "x", "a.txt")})
             expect(False, mode, "Edit", {"file_path": os.path.join(tmp, "steamapps", "common", "x", "a.ini")})
         expect(True, "base", "Read", {"file_path": os.path.join(tmp, "steamapps", "common", "x", "a.ini")})
@@ -456,6 +534,38 @@ def self_test():
                     "python -I " + shlex.quote(repo_guard), "python -c 'print(1)'",
                     "python -I .claude/hooks/agent_guard.py --self-test"):
             expect(False, "readonly", "Bash", {"command": bad})
+        # clerk: records only (state/status/<x>.json, state/lead.md, state/drafts/) in a coordination tree, its notes
+        # folder, read-only git and state_trim.py table; never the game repo, protocol, policy, decisions or the ledger.
+        trim = os.path.join(coord, "operations", "state_trim.py")
+        for ok_file in (status_file, os.path.join(coord, "state", "lead.md"),
+                        os.path.join(coord, "state", "drafts", "2026-12-20-x.md"),
+                        os.path.join(coord, "state", "drafts", "b", "card.md"), note_file):
+            expect(True, "clerk", "Write", {"file_path": ok_file})
+            expect(True, "clerk", "Edit", {"file_path": ok_file})
+        for bad_file in (game_file, os.path.join(repo, "state", "status", "x.json"),
+                         os.path.join(coord, "state", "status", "dispatch", "attempts.json"),
+                         os.path.join(coord, "state", "status", "x.md"),
+                         os.path.join(coord, "state", "active-batches.md"),
+                         os.path.join(coord, "operations", "lead-protocol.md"),
+                         os.path.join(coord, "operations", "policy-register.md"),
+                         os.path.join(coord, "operations", "dispatch", "verify_approval.py"),
+                         os.path.join(coord, "decisions", "2026-12-20-x.md"),
+                         os.path.join(coord, "state", "drafts", "..", "lead-protocol.md"),
+                         os.path.join(home, ".claude", "settings.json"),
+                         os.path.join(tmp, "localappdata", "sm-reimpl", "full-test.lock")):
+            expect(False, "clerk", "Write", {"file_path": bad_file})
+        expect(False, "clerk", "Read", {"file_path": os.path.join(repo, "config", "local.json")})
+        expect(False, "clerk", "PowerShell", {"command": "git status"})
+        expect(True, "clerk", "Bash", {"command": "git -C ../coord log --oneline -5"})
+        expect(True, "clerk", "Bash", {"command": "python -I operations/state_trim.py table"}, cwd=coord)
+        expect(True, "clerk", "Bash", {"command": "python -I " + shlex.quote(trim) + " table --check"})
+        expect(True, "clerk", "Bash", {"command": "python -I " + shlex.quote(trim) + " table --root " + shlex.quote(coord)})
+        for bad in ("git commit -S -m x", "git push", "git merge origin/x", "python -I operations/state_trim.py all",
+                    "python -I operations/state_trim.py lead", "python operations/state_trim.py table",
+                    "python -I operations/dispatch/dispatch.py claim --batch b", "python -I operations/state_trim.py",
+                    "python -I operations/state_trim.py table --bogus", "python -I x/state_trim.py table",
+                    "python -I operations/state_trim.py table; git push", "claude --agent swarm-developer", "gh pr merge 1"):
+            expect(False, "clerk", "Bash", {"command": bad}, cwd=coord)
     print("agent_guard self-test: ok (%d cases)" % cases)
     return 0
 
@@ -464,7 +574,7 @@ def main(argv):
     if "--self-test" in argv:
         return self_test()
     mode = argv[1] if len(argv) > 1 else "base"
-    if mode not in ("base", "tester", "readonly"):
+    if mode not in ("base", "tester", "readonly", "clerk"):
         print("agent_guard: unknown mode " + mode, file=sys.stderr)
         return 1
     try:

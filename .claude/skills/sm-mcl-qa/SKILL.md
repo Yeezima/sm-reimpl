@@ -2,7 +2,7 @@
 name: sm-mcl-qa
 description: Use when a context packet assigns you the mcl-qa stage of an SM-Reimpl batch (QA matrix, live runs, captures or timings on MCL, the shared PC, through the PC line). Covers preparing off the line, one bounded matrix job, recording cases with testplan.py, exit 75, interrupted timing and the evidence receipt.
 metadata:
-  version: "1"
+  version: "2"
   sop: operations/sop/mcl-qa.md
 ---
 # MCL QA stage
@@ -28,7 +28,18 @@ case with `testplan.py record`; keep first failures beside reruns. Exit 75 -> `b
 timing -> rerun in full. Stop your PIDs and check the slot is free before reporting. Write `operations/templates/evidence-receipt.md`
 and the handoff; `dispatch.py complete --plan <plan>` (a pass needs every required case passed on the candidate, or recorded
 `pending` for the owner's playtest: pending cases are carried as deferred and must appear on the owner's merge card; the first word of
-the handoff's `## Outcome` must equal `--outcome`).
+the handoff's `## Outcome` must equal `--outcome`), then the hand-back below.
+
+## Hand-back (your last step: at most 5 lines)
+Send the lease holder (or reply, as an in-process agent) these lines and nothing else; case results, timings and evidence paths go in the handoff file and the evidence receipt:
+```
+Outcome: pass|fail|blocked
+Candidate: <full SHA tested>
+Handoff: <handoff path>
+Decisions needed: <one line each, at most two> | none
+Blocking: <one line> | none
+```
+No summary, diff, test log or reasoning in the message: the lead reads the handoff file, not the message.
 
 ## You never
 Edit product or test code (report defects instead), call a fixture or offline result a live pass, or reclaim a slot before the old

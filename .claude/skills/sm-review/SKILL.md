@@ -2,7 +2,7 @@
 name: sm-review
 description: Use when a context packet assigns you the independent review stage of an SM-Reimpl candidate (Fable High reviewer). Covers pinning the exact candidate, reading spec then diff then evidence, reproducing every finding, and writing the review file. Not for authors of the candidate.
 metadata:
-  version: "1"
+  version: "2"
   sop: operations/sop/independent-review.md
 ---
 # Independent review stage
@@ -26,7 +26,16 @@ Follow `operations/sop/independent-review.md`. Your inputs are the brief at its 
 evidence for that candidate. Do not read the implementer's verdict or any chat. Pin the candidate read-only; evidence that names another
 SHA counts only as earlier. Every finding has file:line, a failure scenario and a reproduction; what you could not reproduce goes under
 "Not verified". Write `operations/templates/review.md` to the packet's handoff path, run `dispatch.py handoff-check`, then
-`dispatch.py complete`.
+`dispatch.py complete`, then the final reply below.
+
+## Final reply (at most 4 lines)
+Your last reply to the lead is these lines and nothing else; findings, reproductions and "Not verified" stay in the review file:
+```
+Verdict: approve | approve with notes | hold | blocked
+Candidate: <full SHA reviewed>
+Review: <review file path>
+Blockers: <count>
+```
 
 ## Your guard
 As `swarm-reviewer` your guard refuses `dispatch.py` and hashing commands. Skip steps 3-4 of "Find your packet" and the final

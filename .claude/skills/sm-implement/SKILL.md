@@ -2,7 +2,7 @@
 name: sm-implement
 description: Use when a launch prompt or context packet assigns you the implement stage of an SM-Reimpl task (an attempt id plus a packet path). Covers acknowledging the attempt, working in the packet's worktree, fail-first tests, off-MCL verification and the handoff.
 metadata:
-  version: "1"
+  version: "2"
   sop: operations/sop/implementation.md
 ---
 # Implement stage
@@ -27,7 +27,18 @@ packet's base; if not, switch to the packet's branch at that base inside your ow
 -> fail first (record the failing command and output) -> implement only in scope -> both builds, filtered tests, PublicTextGuard,
 RefineRegister, `smtool refine-register --check` (no full suite, nothing heavy) -> commit and push your branch -> handoff from
 `operations/templates/handoff.md` -> `dispatch.py handoff-check` -> `dispatch.py complete` (the first word of the handoff's `## Outcome` must equal `--outcome`; `--candidate` is the commit you
-hand off) -> one short message to the lease holder.
+hand off) -> the hand-back below.
+
+## Hand-back (your last step: at most 5 lines)
+Send the lease holder (or reply, as an in-process agent) these lines and nothing else; everything else goes in the handoff file:
+```
+Outcome: pass|fail|blocked
+Candidate: <full SHA>
+Handoff: <handoff path>
+Decisions needed: <one line each, at most two> | none
+Blocking: <one line> | none
+```
+No summary, diff, test log or reasoning in the message: the lead reads the handoff file, not the message.
 
 ## Stop instead of widening scope
 Brief and code disagree; a fix needs files outside scope; the same blocker survived two fixes; context near 200k. Each: handoff with
