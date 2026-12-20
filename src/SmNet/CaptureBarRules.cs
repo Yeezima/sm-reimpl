@@ -40,6 +40,12 @@ public static class CaptureBarRules
     const float Epsilon = 1e-4f;
 
     /// <summary>
+    /// The group's opacity shares (approved mockup): the letter plate's fill and rim, the bar's dark track and its rim. The contested pulse floors each at 35 % (the point markers'
+    /// <c>PointHudRules.ShareFloored</c>; capture-feedback-1220 review-1 F4), so no piece falls under the floor at the pulse's low.
+    /// </summary>
+    public const float PlateFillShare = 0.8f, PlateRimShare = 0.7f, TrackShare = 0.85f, RimShare = 0.9f;
+
+    /// <summary>
     /// The bar for <paramref name="point"/> (the point the local player stands on). <paramref name="own"/>: the local side; <paramref name="onPoint"/>: the local player is alive and inside the
     /// point; <paramref name="moving"/>: the point's progress, side or owner changed within the caller's hold (a frozen point between rounds is idle).
     /// </summary>

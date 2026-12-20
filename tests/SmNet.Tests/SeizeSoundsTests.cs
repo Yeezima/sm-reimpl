@@ -218,4 +218,29 @@ public class SeizeSoundsTests
         Assert.InRange(ticks, 19, 21);
         Assert.InRange(scores, 0, 1);
     }
+    [Fact]
+    public void A_120_s_capture_ticks_once_a_second_without_stopping_between_progress_steps()
+    {
+        // capture-feedback-1220 review-1 F3: the wire carries progress in 1/255 steps; at the catalog's longest capture or neutralise time (120 s) a step comes every 0.47 s,
+        // longer than the 0.4 s default hold. The hold the client uses is derived from the layout's times.
+        double hold = SeizeSounds.MovingHoldFor(120f, 10f);
+        Assert.True(hold > 120.0 / 255, $"hold {hold}");
+        Assert.Equal(hold, SeizeSounds.MovingHoldFor(10f, 120f));
+        Assert.Equal(SeizeSounds.MovingHold, SeizeSounds.MovingHoldFor(20f, 10f));   // the default layout keeps the 0.4 s hold
+        Assert.Equal(SeizeSounds.MovingHold, SeizeSounds.MovingHoldFor(float.NaN, -1f));
+        var s = new SeizeSounds();
+        s.Step(Points(Neutral()), 0, Team.SpaceMarines, 0, 0.0, hold);
+        int ticks = 0;
+        for (int i = 1; i <= 20 * 60; i++)   // 20 s at 60 fps of a 120 s capture, progress quantised to 1/255 as the wire carries it
+        {
+            double t = i / 60.0;
+            float progress = MathF.Floor((float)(t / 120.0) * 255f) / 255f;
+            foreach (var e in s.Step(Points(Capturing(Team.SpaceMarines, progress)), 0, Team.SpaceMarines, 0, t, hold))
+            {
+                Assert.NotEqual(SeizeSoundKind.CaptureStop, e.Kind);
+                if (e.Kind == SeizeSoundKind.CaptureTick) ticks++;
+            }
+        }
+        Assert.InRange(ticks, 19, 21);
+    }
 }

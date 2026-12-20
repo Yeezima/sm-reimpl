@@ -112,19 +112,21 @@ public sealed partial class Hud
         LogCaptureBarLine(state, i, letter, box);
 
         // Mockup Q5: only CONTESTED pulses, the whole group (the point markers' 1 s pulse at the editor's speed, never under 35 %); capturing and neutralising are steady.
+        // review-1 F4: each piece's share floored at 35 % (PointHudRules.ShareFloored, as the point markers' bar), not share x pulse.
         float a = state.Phase == CaptureBarPhase.Contested ? PointHudRules.PulseShown(ContestPulseNow, 1f) : 1f;
+        float S(float share) => state.Phase == CaptureBarPhase.Contested ? PointHudRules.ShareFloored(share, a) : share;
         int size = PointHudRules.PinWordSize;
 
         // The letter plate: the neutral plate of the ORIGINAL marker (dark fill, chamfer 5, light rim), the letter in bone white.
         var plate = new Vector2(groupLeft + CapturePlate / 2f, cy);
-        Poly(Chamfered(groupLeft, cy - CapturePlate / 2f, CapturePlate, CapturePlate, 5f), new Color(0.03f, 0.03f, 0.03f, 0.8f * a), new Color(0.75f, 0.75f, 0.75f, 0.7f * a), 1.5f);
+        Poly(Chamfered(groupLeft, cy - CapturePlate / 2f, CapturePlate, CapturePlate, 5f), new Color(0.03f, 0.03f, 0.03f, S(CaptureBarRules.PlateFillShare)), new Color(0.75f, 0.75f, 0.75f, S(CaptureBarRules.PlateRimShare)), 1.5f);
         Txt(letter, plate.X, plate.Y + 0.36f * size, size, new Color(CaptureBone, a), 0, 3, 2);
 
         // The word: centred over the bar, bone white in every state (mockup Q2).
         Txt(state.Word, box.Position.X + CaptureBarWidth / 2f, box.Position.Y - CaptureWordGap, size, new Color(CaptureBone, a), 0, 3, 2);
 
         // The bar: Hud.Bar's look (dark track grown 1.5, rim 2), a flat fill from the left and a 2 px tick at its moving end, the fill lifted 60 % toward white.
-        DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, 0.85f * a));
+        DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, S(CaptureBarRules.TrackShare)));
         if (state.Fill > 0f && state.FillSide != Team.None)
         {
             var fill = PC(SlotOf(state.FillSide, state.FillHeld, d.OwnTeam));
@@ -132,7 +134,7 @@ public sealed partial class Hud
             DrawRect(new Rect2(box.Position, new Vector2(w, CaptureBarHeight)), new Color(fill, a));
             if (w >= 2f) DrawRect(new Rect2(box.Position.X + w - 2f, box.Position.Y, 2f, CaptureBarHeight), new Color(fill.Lerp(Colors.White, 0.6f), a));
         }
-        DrawRect(box, new Color(0.73f, 0.70f, 0.63f, 0.9f * a), false, CaptureBarRim);
+        DrawRect(box, new Color(0.73f, 0.70f, 0.63f, S(CaptureBarRules.RimShare)), false, CaptureBarRim);
         EndPart();
     }
 

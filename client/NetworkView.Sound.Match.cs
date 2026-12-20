@@ -93,15 +93,15 @@ public partial class NetworkView
             return;
         }
         var points = client.Points;
-        int inside = OnPointIndex(me);
         var match = client.Match;
+        int inside = SeizeSounds.OnPointWhilePlaying(OnPointIndex(me), match.State);   // review-1 F1: no tick over the end screens (the sim's Contested flag stays latched after the end)
         int score = me.Team == Team.Chaos ? match.ChaosScore : me.Team == Team.SpaceMarines ? match.MarineScore : 0;
         if (LogSound("match") && _connectedFor >= _voiceLogAt)
         {
             _voiceLogAt = _connectedFor + 5.0;
             GD.Print($"MATCH VOICES t {_connectedFor:F1} {_sound.Summary(6)}");   // test aid: the live voice count must stay flat while nothing is posted
         }
-        var events = _seizeSounds.Step(points, inside, me.Team, score, _connectedFor);   // a buffer reused by the next step
+        var events = _seizeSounds.Step(points, inside, me.Team, score, _connectedFor, SeizeSounds.MovingHoldFor(layout.CaptureTime, layout.NeutraliseTime));   // a buffer reused by the next step; review-1 F3: the hold follows the layout's times
         bool friendlySounded = false;   // review 2026-12-08: the objective noise gives way only to a friendly stinger that actually played (event and media present)
         // survey-extras (2026-12-08): the capture stingers play_mp_point_captured_friendly / _enemy when a point changes hands (MusicCues; --no-capture-stingers restores the sounds before).
         if (CaptureStingers)
