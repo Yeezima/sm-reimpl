@@ -179,6 +179,7 @@ public partial class ModelViewer : Node3D
             string gameDir = found.Dir;
             _foundNote = FoundNote(found);
             _forbiddenScreenshotDirs.Add(gameDir);
+            if ((args.ContainsKey("hit-reaction-test") || args.ContainsKey("reload-test")) && !SmClient.PhysicsExperiment.PhysicsSwitches.ApplyToTestView(GetTree(), args)) { GetTree().Quit(3); return; }   // perf-1221 P6: the same physics switches in the death and drop test views (side-by-side clips)
             if (args.ContainsKey("fx") || args.ContainsKey("pound-test") || args.ContainsKey("stomp-test"))
             {
                 // M25b test aid: original effects in a plain room (FxTestView).
@@ -410,14 +411,14 @@ public partial class ModelViewer : Node3D
             }
             // polish pass P1 (2026-11-10, measurement aid): --physics-ticks <n> sets the engine's physics steps a second for a human client (Godot's default 60; a lean bot's 30 is
             // BotLean's). The baseline measured a 1.65 ms physics step a frame on Manufactorum with no active body; this aid measures what a lower rate saves before any default changes.
-            if (!bot && args.GetValueOrDefault("physics-ticks") is { } pt && int.TryParse(pt, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int physicsTicks) && physicsTicks is >= 10 and <= 240)
+            if (!lean && args.GetValueOrDefault("physics-ticks") is { } pt && int.TryParse(pt, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int physicsTicks) && physicsTicks is >= 10 and <= 240)
             {
                 Engine.PhysicsTicksPerSecond = physicsTicks;
                 GD.Print($"physics: {physicsTicks} steps a second (--physics-ticks; the default is 60)");
             }
             // perf-1221 P6 (experiment, defaults unchanged): --physics-engine jolt|godot states the engine a run needs (refused when another runs; Godot picks it from override.cfg),
             // --physics-interpolation smooths the physics bodies between steps (with --physics-ticks 30). Logs the running engine either way.
-            if (!SmClient.PhysicsExperiment.PhysicsSwitches.Apply(GetTree(), args, bot)) { GetTree().Quit(3); return; }
+            if (!SmClient.PhysicsExperiment.PhysicsSwitches.Apply(GetTree(), args, lean)) { GetTree().Quit(3); return; }
             int wait = args.GetValueOrDefault("wait-players") is { } w && int.TryParse(w, out var n) ? n : bot ? 2 : 1;
             var side = NetworkView.ParseSide(args.GetValueOrDefault("side"));
             string target = args.GetValueOrDefault("connect") ?? "";
