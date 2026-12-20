@@ -624,6 +624,8 @@ public partial class NetworkView
     static readonly bool OldCameraPullin = CmdFlag("old-camera-pullin");
     /// <summary>playtest-fixes-1221: the rig camera pulls in only for what is behind the player (<see cref="RearPullPlace"/>).</summary>
     static bool RearPull => NewBoomPull && !OldCameraPullin;
+    /// <summary>playtest-fixes-1221 (ours): metres the foreseen head of the rear lookahead stops short of where a soft sphere meets geometry.</summary>
+    const float RearLookAheadMargin = 0.1f;
     RearPullRig? _rearRig;
     RearPullRig.Cast? _rearCast;
     readonly System.Numerics.Vector3[] _rearAheadFrom = new System.Numerics.Vector3[2], _rearAheadTo = new System.Numerics.Vector3[2];
@@ -633,7 +635,7 @@ public partial class NetworkView
     /// the rig camera's place from <see cref="RearPullRig"/>: a rear line from the head straight back to the point behind the drawn head at the camera's distance (head height), then the
     /// camera's side and height offset from there. Its booms are the pivot leg's (<c>_rigFractionA</c>, the rear line) and the outer leg's (<c>_rigFraction</c>, the lateral line), so every
     /// reset of the rig (respawn, death, execution) resets them too; the height and side legs and the wall guard rest at their wanted place. The rear line's soft target also takes the
-    /// same line for the player 0.12 s and 0.25 s ahead (the backward part of its velocity, cut short by a soft sphere; the view turned by its turn rate): a wall the player backs toward starts the pull early;
+    /// same line for the player 0.12 s and 0.25 s ahead (its velocity, stopped 0.1 m short of where a soft sphere meets geometry; the view turned by its turn rate): a wall the player backs toward starts the pull early;
     /// a crate the player walks into crosses no rear line. Returns the camera (Godot space); <paramref name="rearAt"/> is where it sits on the rear line (the body push's "away from").
     /// </summary>
     Vector3 RearPullPlace(PlayerState me, System.Numerics.Vector3 cam, Vector3 head, Vector3 wanted, float sin, float cos, float delta, out Vector3 rearAt)
@@ -654,17 +656,15 @@ public partial class NetworkView
         int ahead = 0;
         if (_client?.Collision is not null && me.Alive)
         {
-            // Only the move backward along the rear line counts (live probe: a sideways move carried the foreseen head against a pillar at the shoulder and its rear line grazed the
-            // pillar, which pulled the camera in for a side object). Walking forward or strafing moves nothing ahead; the view's turn still turns the foreseen line.
-            var back = rear - head;
-            float backLength = back.Length();
+            // The foreseen head stops RearLookAheadMargin short of where a soft sphere meets geometry, so its rear line does not start against a face it runs along (a pillar at the
+            // shoulder); an obstacle that reaches back behind the shoulder still crosses the foreseen line, and the pull starts early (live probe, strafing into one: without the sideways
+            // move the soft target fell faster than the braked pull and the hard clamp cut up to 2.7 m a frame at 60 fps).
             var velocity = _gameSpace!.Basis * new Vector3(me.Velocity.X, me.Velocity.Y, me.Velocity.Z);
-            var backward = backLength > 1e-3f ? back / backLength * MathF.Max(0f, velocity.Dot(back / backLength)) : Vector3.Zero;
             foreach (float t in RigLookAheadSeconds)
             {
-                var step = backward * t;
+                var step = velocity * t;
                 float stepLength = step.Length();
-                if (stepLength > 0.05f) step *= CastClear(head, head + step, CameraSoftRadius) / stepLength;
+                if (stepLength > 0.05f) step *= MathF.Max(0f, CastClear(head, head + step, CameraSoftRadius) - RearLookAheadMargin) / stepLength;
                 float turned = _yaw + _rigYawRate * t;
                 _rearAheadFrom[ahead] = N(head + step);
                 _rearAheadTo[ahead] = N(At(rearLocal, MathF.Sin(turned), MathF.Cos(turned)) + step);
