@@ -12,11 +12,14 @@ Modes (first argument):
   tester    base, and Write/Edit never land in an sm-reimpl checkout or worktree (testers report defects; product and
             test code go back to the developer, lead protocol section 9.1). Notes, evidence and agent-coordination
             status files stay writable.
-  readonly  base, and Bash runs only one read-only command at a time (no unquoted shell operators or globs): read-only
+  readonly  base, and Bash runs only one plain command at a time: letters, digits, spaces and - _ . / : = , @ % + ^ ~
+            only (no quotes, $, braces, globs, backslashes or shell operators, review-2 B1), git and python by their
+            bare names resolving outside the writable roots, git only in a real checkout whose git directory lies under
+            no writable root (review-2 R2), every option matched exactly against an allow-list: read-only
             git (listing forms of branch and tag, with an allow-list of their options; no --no-index, no grep
             --untracked, no diff of paths outside the tree; fetch of a named remote without refspec destinations;
             check-ignore; ls-remote of a named remote or a github.com repository), or the guard's own self-test from an sm-reimpl tree
-            (python -I <tree>/.claude/hooks/agent_guard.py --self-test, the tree's own script under no writable root). Write/Edit never land in any git work tree or
+            (python -I <tree>/.claude/hooks/agent_guard.py --self-test, the tree's own script under no writable root). Write/Edit never land in any git work tree, a .git path or
             the user's Claude settings folder: the reviewer and the architect write only to their notes folder, which
             must lie under an allowed root (a folder with a side-session-notes segment, %LOCALAPPDATA%/sm-reimpl/tmp,
             or the temp folder); a lock file, pc-line state or a Startup folder elsewhere is refused.
@@ -37,7 +40,6 @@ python -I agent_guard.py --self-test   runs the built-in cases and prints "agent
 import json
 import os
 import re
-import shlex
 import sys
 
 LOCAL_JSON = re.compile(r"(?<![\w.-])local\.json(?![\w.-])", re.IGNORECASE)
@@ -176,35 +178,128 @@ READONLY_GIT = {
     "remote": lambda a: all(x in ("-v", "--verbose") for x in a),
 }
 READONLY_GIT["ls-remote"] = _ls_remote_ok
+OWN_OPTION_CHECK = {"fetch", "branch", "tag", "ls-remote", "remote"}   # these match their options exactly already
+
+
+# Review-2 B1: an allow-list of characters, not a list of shell features. Bash expands quotes ($'...'), parameters
+# (${X:-...}), braces ({a,b}), globs, history and comments before git sees the words, so a filtered command may hold
+# none of them: only letters, digits, single spaces and the characters below (paths with forward slashes). A ~ is
+# allowed only inside a word (HEAD~3), never where bash expands it to a home folder.
+SAFE_COMMAND_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_./:=,@%+^~")
 
 
 def shell_hazard(command):
-    """The first shell feature outside a single-command, no-expansion form, or None.
+    """None when the command holds only SAFE_COMMAND_CHARS (and no expandable ~), else what is refused."""
+    for c in command:
+        if c not in SAFE_COMMAND_CHARS:
+            shown = {"\n": "a line break", "\r": "a line break", "\t": "a tab", " ": "a space"}.get(c, repr(c))
+            return ("the character " + shown + ": filtered commands take only letters, digits, spaces and - _ . / : = , @ % + ^ ~ "
+                    "(no quotes, $, braces, globs, backslashes or shell operators; write paths with forward slashes)")
+    for w in command.split(" "):
+        if w.startswith("~") or "=~" in w or ":~" in w:
+            return "a ~ where bash expands it to a home folder"
+    return None
 
-    Operators (; & | < >) and globs (* ? [) are fine inside quotes; command substitution ($( and `) is refused unless
-    single-quoted (bash expands it inside double quotes); a line break is refused anywhere."""
-    quote, i = None, 0
-    while i < len(command):
-        c = command[i]
-        if c in "\r\n":
-            return "a line break"
-        if quote == "'":
-            if c == "'":
-                quote = None
-        elif c == "\\":
-            i += 1   # the next character is literal (outside single quotes)
-        elif c == "`" or command.startswith("$(", i):
-            return "command substitution ($( or `)"
-        elif quote == '"':
-            if c == '"':
-                quote = None
-        elif c in "'\"":
-            quote = c
-        elif c in ";&|<>":
-            return "the shell operator " + c + " (quote it inside a pattern)"
-        elif c in "*?[":
-            return "the unquoted glob " + c + " (quote the pattern, for example '*.cs')"
-        i += 1
+
+def command_words(command):
+    return [w for w in command.split(" ") if w]
+
+
+# Review-2 B1 (d): git accepts any unique prefix of a long option, so options are matched exactly against these lists
+# (an abbreviation or an unknown option is refused). One union for the read-only subcommands without their own check;
+# none of these writes a file, runs a program or reads outside git in any of them.
+GIT_LONG_OK = frozenset("""
+--oneline --format --pretty --stat --shortstat --numstat --name-only --name-status --summary --dirstat --graph --decorate
+--no-decorate --all --branches --remotes --tags --no-merges --merges --first-parent --since --until --after --before
+--author --committer --grep --invert-grep --all-match --regexp-ignore-case --patch --no-patch --follow --reverse
+--abbrev-commit --abbrev --no-abbrev --date --max-count --skip --relative --cached --staged --word-diff --color --no-color
+--unified --ignore-all-space --ignore-space-change --ignore-blank-lines --ignore-cr-at-eol --find-renames --find-copies
+--no-renames --diff-filter --left-right --cherry-pick --cherry-mark --boundary --topo-order --date-order --count --parents
+--children --minimal --histogram --patience --full-index --src-prefix --dst-prefix --no-prefix --check --no-ext-diff
+--no-textconv --merge-base --full-diff --simplify-by-decoration --ancestry-path --source --max-parents --min-parents
+--no-walk --root --raw --compact-summary --exit-code --quiet --text --function-context --diff-merges --no-commit-id
+--short --long --porcelain --branch --show-stash --untracked-files --ignore-submodules --verbose
+--show-toplevel --abbrev-ref --verify --git-common-dir --absolute-git-dir --is-inside-work-tree --symbolic-full-name
+--show-prefix --symbolic
+--line-number --ignore-case --word-regexp --extended-regexp --fixed-strings --perl-regexp --basic-regexp
+--files-with-matches --files-without-match --heading --break --show-function --column --only-matching --invert-match
+--and --or --not --full-name --max-depth
+--line-porcelain --incremental --show-email --show-name --show-number
+--deleted --modified --others --stage --exclude-standard --error-unmatch --deduplicate --full-tree --object-only
+--numbered --email --heads --hash --dereference --exists --is-ancestor --fork-point --octopus --independent
+--creation-factor --no-dual-color --current --more --sha1-name --list --sort --contains --no-contains --merged
+--no-merged --points-at --exact-match --always --name-rev --non-matching
+""".split())
+SUB_LONG_OK = {"check-ignore": frozenset({"--no-index"})}   # check-ignore --no-index only ignores the index
+# Short options: these letters (and digits) may be clustered; one of GIT_SHORT_VALUE takes the rest of its word as
+# its value (-Sfoo, -L10,20). Left out on purpose: O (grep: open files in a pager), f (grep: patterns from any
+# file), X (exclude-from any file), c at top level (config).
+GIT_SHORT_OK = frozenset("abcdhilmnopqrstuvwzABCEFHIMPRUW0123456789%")
+GIT_SHORT_VALUE = frozenset("SGLe")
+
+
+def _options_ok(sub, args):
+    """Every option of a read-only git subcommand on the allow-list, matched exactly; words after -- are paths."""
+    extra = SUB_LONG_OK.get(sub, frozenset())
+    for a in args:
+        if a == "--":
+            return True
+        if a.startswith("--"):
+            name = a.split("=", 1)[0]
+            if name not in GIT_LONG_OK and name not in extra:
+                return False
+        elif a.startswith("-") and len(a) > 1:
+            for k, c in enumerate(a[1:]):
+                if c in GIT_SHORT_VALUE:
+                    break
+                if c not in GIT_SHORT_OK:
+                    return False
+    return True
+
+
+def _exe_reason(exe, write_roots=None):
+    """None when exe is a bare program name that resolves to a file under no writable root (review-2 R2)."""
+    if "/" in exe or "\\" in exe:
+        return "run git and python by their bare names, never by a path"
+    try:
+        import shutil
+        found = shutil.which(exe)
+    except Exception:
+        found = None
+    if found and _writable_by_clerk_or_readonly(os.path.realpath(found), write_roots):
+        return exe + " resolves to a program under a writable folder"
+    return None
+
+
+def _git_dir_of(root):
+    """The git directory of the work tree at root (.git folder, or the target of a .git file), or None."""
+    dotgit = os.path.join(root, ".git")
+    if os.path.isdir(dotgit):
+        return os.path.realpath(dotgit)
+    try:
+        with open(dotgit, encoding="utf-8") as fh:
+            line = fh.readline().strip()
+    except (OSError, ValueError):
+        return None
+    if not line.startswith("gitdir:"):
+        return None
+    target = line[len("gitdir:"):].strip()
+    return os.path.realpath(target if os.path.isabs(target) else os.path.join(root, target))
+
+
+def _git_target_reason(target, write_roots=None):
+    """None when git run in target cannot pick up a repository the role could have planted (review-2 R2): outside a
+    work tree the folder lies under no writable root (a bare layout there would be used); inside one, its git
+    directory lies under no writable root (a real linked worktree under such a root names a git dir outside)."""
+    target = os.path.realpath(target)
+    root = work_tree_root(target)
+    if root is None:
+        if _writable_by_clerk_or_readonly(target, write_roots):
+            return "git does not run in a folder under a writable root that is not a real checkout"
+        return None
+    gitdir = _git_dir_of(root)
+    if gitdir is None or _writable_by_clerk_or_readonly(gitdir, write_roots):
+        return "git does not run in a repository whose git directory lies under a writable root"
     return None
 
 
@@ -229,23 +324,30 @@ def readonly_command_reason(command, cwd=None, write_roots=None):
     """None when the command is a single read-only git command (or the guard's self-test), else why it is refused."""
     hazard = shell_hazard(command)
     if hazard:
-        return "only a single command without shell features; found " + hazard
-    try:
-        words = shlex.split(command, posix=True)
-    except ValueError:
-        return "the command could not be parsed"
+        return "only a single plain command; found " + hazard
+    words = command_words(command)
     if not words:
         return "empty command"
-    exe = os.path.basename(words[0]).lower()
-    if exe in ("python", "python3", "python.exe", "python3.exe"):
+    exe = words[0]
+    if exe in ("python", "python3"):
+        reason = _exe_reason(exe, write_roots)
+        if reason:
+            return reason
         if _is_guard_self_test(words, cwd, write_roots):
             return None
         return "python runs here only as: python -I <sm-reimpl tree>/.claude/hooks/agent_guard.py --self-test"
-    if exe not in ("git", "git.exe"):
+    if exe != "git":
+        if os.path.basename(exe.replace("\\", "/")).lower() in ("git", "git.exe", "python", "python3", "python.exe"):
+            return "run git and python by their bare names, never by a path"
         return "only read-only git commands are allowed here (git status, diff, log, show, grep, fetch, ...)"
+    reason = _exe_reason(exe, write_roots)
+    if reason:
+        return reason
+    target = cwd or os.getcwd()
     i = 1
     while i < len(words) and words[i].startswith("-"):
         if words[i] == "-C" and i + 1 < len(words):
+            target = words[i + 1] if os.path.isabs(words[i + 1]) else os.path.join(target, words[i + 1])
             i += 2
         elif words[i] in ("--no-pager", "-P", "--no-optional-locks"):
             i += 1
@@ -253,6 +355,9 @@ def readonly_command_reason(command, cwd=None, write_roots=None):
             return "git option " + words[i] + " is not allowed here (only -C <dir> and --no-pager)"
     if i >= len(words):
         return "no git subcommand"
+    reason = _git_target_reason(target, write_roots)
+    if reason:
+        return reason
     sub, args = words[i], words[i + 1:]
     if sub not in READONLY_GIT:
         return "git " + sub + " is not read-only (allowed: " + ", ".join(sorted(READONLY_GIT)) + ")"
@@ -271,6 +376,11 @@ def readonly_command_reason(command, cwd=None, write_roots=None):
         if sub == "ls-remote":
             return "git ls-remote only of a named remote or a github.com repository, with listed flags only"
         return "git " + sub + " is allowed only in its listing form, with listed options"
+    if sub not in OWN_OPTION_CHECK:
+        rest = args[1:] if sub in ("worktree", "stash") else args
+        if not _options_ok(sub, rest):
+            return ("git " + sub + ": an option is not on the allow-list (options are matched exactly; an abbreviated "
+                    "or unknown option is refused)")
     return None
 
 
@@ -386,12 +496,12 @@ def clerk_command_reason(command, cwd=None, write_roots=None):
     """None for a read-only git command or the coordination repository's own state_trim.py table, else why not."""
     hazard = shell_hazard(command)
     if hazard:
-        return "only a single command without shell features; found " + hazard
-    try:
-        words = shlex.split(command, posix=True)
-    except ValueError:
-        return "the command could not be parsed"
-    if words and os.path.basename(words[0]).lower() in ("python", "python3", "python.exe", "python3.exe"):
+        return "only a single plain command; found " + hazard
+    words = command_words(command)
+    if words and words[0] in ("python", "python3"):
+        reason = _exe_reason(words[0], write_roots)
+        if reason:
+            return reason
         if _is_state_trim_table(words, cwd, write_roots):
             return None
         return ("clerk: python runs here only as python -I <coordination checkout>/operations/state_trim.py table "
@@ -432,6 +542,8 @@ def decide(mode, tool, tool_input, cwd, home, write_roots=None):
             return ("testers do not edit an sm-reimpl checkout: report the defect, the developer changes product and "
                     "test code (lead protocol section 9.1); write notes and evidence outside the repository")
         if mode == "readonly":
+            if has_segment(path, ".git"):
+                return "read-only role: never write a .git file or folder"
             if work_tree_root(path) is not None:
                 return "read-only role: write only to your notes folder, never inside a git work tree"
             if home and under(path, os.path.join(home, ".claude")):
@@ -450,6 +562,9 @@ def decide(mode, tool, tool_input, cwd, home, write_roots=None):
 def self_test():
     import tempfile
     cases = 0
+
+    def fw(path):
+        return path.replace("\\", "/")   # commands carry forward-slash paths: a backslash is refused (review-2 B1)
     with tempfile.TemporaryDirectory() as tmp:
         repo = os.path.join(tmp, "game")
         coord = os.path.join(tmp, "coord")
@@ -511,18 +626,22 @@ def self_test():
         expect(True, "base", "Read", {"file_path": os.path.join(tmp, "steamapps", "common", "x", "a.ini")})
         expect(False, "readonly", "PowerShell", {"command": "git status"})
         for ok in ("git status", "git -C ../x log --oneline -20", "git diff a36134e99..HEAD -- src",
-                   "git diff origin/main...HEAD --stat", "git show HEAD:docs/commands.md", "git grep -n Foo -- '*.cs'",
-                   "git grep -E \"a|b\" -- src", "git grep -E 'x;y' -- docs", "git grep a\\|b", "git branch -a",
-                   "git branch -vv", "git branch -av", "git branch --contains HEAD", "git branch --list 'claude/*'",
-                   "git branch --format='%(refname:short)' --sort=-committerdate", "git branch -r --merged origin/main",
-                   "git worktree list", "git --no-pager log -1 --format='%H %s'", "git merge-base origin/main HEAD",
-                   "git tag --list", "git tag -n5 --list 'v*'", "git tag --points-at HEAD", "git remote -v",
+                   "git diff origin/main...HEAD --stat", "git show HEAD:docs/commands.md", "git grep -n Foo -- src",
+                   "git grep -E a.b -- src", "git grep -n -i -e token -- docs", "git branch -a",
+                   "git branch -vv", "git branch -av", "git branch --contains HEAD", "git branch --list claude/x-1220",
+                   "git branch --sort=-committerdate", "git branch -r --merged origin/main",
+                   "git worktree list", "git worktree list --porcelain", "git --no-pager log -1 --format=%H%x20%s",
+                   "git merge-base origin/main HEAD", "git log --oneline -20 -- .claude/hooks", "git log -n5 --stat",
+                   "git diff --name-only HEAD~3 HEAD", "git show --stat HEAD^", "git blame -L 10,20 -- README.md",
+                   "git ls-files -- docs", "git ls-tree -r --name-only HEAD", "git rev-parse --show-toplevel",
+                   "git status --short", "git log --since=2026-12-01 --author=x --grep=fix", "git stash list",
+                   "git tag --list", "git tag -n5 --list v1", "git tag --points-at HEAD", "git remote -v",
                    "git fetch", "git fetch origin", "git fetch --prune origin", "git fetch origin main claude/x-1211",
                    "git check-ignore -v --no-index .claude/settings.local.json", "git ls-remote --tags origin",
                    "git ls-remote --tags https://github.com/actions/checkout",
-                   "git ls-remote --heads origin 'claude/*'", "git ls-remote https://github.com/actions/setup-dotnet.git"):
+                   "git ls-remote --heads origin claude/x", "git ls-remote https://github.com/actions/setup-dotnet.git"):
             expect(True, "readonly", "Bash", {"command": ok})
-        expect(True, "readonly", "Bash", {"command": "python -I " + shlex.quote(repo_guard) + " --self-test"})
+        expect(True, "readonly", "Bash", {"command": "python -I " + fw(repo_guard) + " --self-test"})
         expect(True, "readonly", "Bash", {"command": "python3 -I .claude/hooks/agent_guard.py --self-test"}, cwd=repo)
         # g2 addendum: a read-only role can write under its notes and scratch roots, so a fake game tree planted there
         # (.git, SmReimpl.slnx, .claude/hooks/agent_guard.py holding any Python) is never run as "the self-test".
@@ -533,9 +652,9 @@ def self_test():
             open(os.path.join(fake, "SmReimpl.slnx"), "w").close()
             fake_guard = os.path.join(fake, ".claude", "hooks", "agent_guard.py")
             open(fake_guard, "w").close()
-            expect(False, "readonly", "Bash", {"command": "python -I " + shlex.quote(fake_guard) + " --self-test"})
+            expect(False, "readonly", "Bash", {"command": "python -I " + fw(fake_guard) + " --self-test"})
             expect(False, "readonly", "Bash", {"command": "python -I .claude/hooks/agent_guard.py --self-test"}, cwd=fake)
-            expect(False, "clerk", "Bash", {"command": "python -I " + shlex.quote(fake_guard) + " --self-test"})
+            expect(False, "clerk", "Bash", {"command": "python -I " + fw(fake_guard) + " --self-test"})
         for bad in ("git commit -m x", "git checkout main", "git reset --hard", "git push", "git stash",
                     "git branch -D x", "git branch newbranch", "git branch --delete-merged=main",
                     "git branch --delete-merged main", "git branch -m a b", "git branch --set-upstream-to=origin/x",
@@ -556,10 +675,57 @@ def self_test():
                     "git ls-remote --upload-pack=evil origin", "git ls-remote https://example.invalid/x",
                     "git ls-remote ../other", "git ls-remote ext::sh", "git ls-remote http://github.com/a/b",
                     "git ls-remote --get-url origin",
-                    "python x.py", "python -I " + shlex.quote(notes_guard) + " --self-test",
-                    "python -I " + shlex.quote(repo_guard), "python -c 'print(1)'",
+                    "python x.py", "python -I " + fw(notes_guard) + " --self-test",
+                    "python -I " + fw(repo_guard), "python -c 'print(1)'",
                     "python -I .claude/hooks/agent_guard.py --self-test"):
             expect(False, "readonly", "Bash", {"command": bad})
+        # review-2 B1: bash expands what the guard reads, and git takes a unique prefix of a long option. Each spelling
+        # is refused in every mode that filters commands; so is any quote, $, brace, backslash or unknown option.
+        cwds = {"readonly": repo, "clerk": coord}
+        for mode in ("readonly", "clerk"):
+            for bad in ("git log $'\\'' ; echo BYPASS #'", "git log -1 ${X:---output=o.txt}", "git log {-1,--output=o.txt}",
+                        "git grep --untr x", "git log -1 --outpu=o.txt", "git log -1 --output=o.txt", "git log --out=o.txt",
+                        "git stash list --outpu=x", "git stash show --output=x", "git worktree list --outpu=x",
+                        "git grep -n Foo -- '*.cs'", "git grep -E \"a|b\" -- src", "git grep a\\|b",
+                        "git log --format='%H %s'", "git log $X", "git log ~/x", "git log #x", "git log -1\tx",
+                        "git log (x)", "git branch --format=%(refname:short)", "git grep -O x", "git grep -Ovim x", "git grep -f notes.txt", "git log --ext-diff",
+                        "git log --textconv", "git cat-file --filters HEAD:x", "git blame --contents=x README.md",
+                        "git log --show-signature", "git grep --no-exclude-standard x", "git diff --no-ind a b",
+                        "git -C" + " " + fw(repo) + " log --outp=x", "git log -1 --pretty=format:%H --outpu=x",
+                        "C:/x/git status", "./git status", fw(os.path.join(notes, "git")) + " status",
+                        "/usr/bin/git status", "PATH=. git status", "env git status", "git.exe status"):
+                expect(False, mode, "Bash", {"command": bad}, cwd=cwds[mode])
+        # review-2 R2: no git against a repository the role could have planted (a bare layout or a .git entry under a
+        # writable root); a real linked worktree under such a root (its .git file names a git dir outside) still works.
+        bare = os.path.join(notes, "bare")
+        for d in ("objects", "refs"):
+            os.makedirs(os.path.join(bare, d))
+        for f in ("HEAD", "config"):
+            open(os.path.join(bare, f), "w").close()
+        planted_wt = os.path.join(scratch, "planted-wt")
+        os.makedirs(planted_wt)
+        with open(os.path.join(planted_wt, ".git"), "w") as fh:
+            fh.write("gitdir: " + bare + "\n")
+        planted_dir = os.path.join(scratch, "planted-dir")
+        os.makedirs(os.path.join(planted_dir, ".git"))
+        real_gitdir = os.path.join(coord, ".git", "worktrees", "rev")
+        os.makedirs(real_gitdir)
+        rev_wt = os.path.join(scratch, "rev-o2")
+        os.makedirs(rev_wt)
+        with open(os.path.join(rev_wt, ".git"), "w") as fh:
+            fh.write("gitdir: " + real_gitdir + "\n")
+        for mode in ("readonly", "clerk"):
+            for target in (bare, planted_wt, planted_dir, os.path.join(planted_dir, "sub")):
+                expect(False, mode, "Bash", {"command": "git -C " + fw(target) + " fetch origin"})
+                expect(False, mode, "Bash", {"command": "git log -1"}, cwd=target)
+            expect(False, mode, "Bash", {"command": "git status"}, cwd=notes)
+            expect(True, mode, "Bash", {"command": "git -C " + fw(rev_wt) + " log --oneline -5"})
+            expect(True, mode, "Bash", {"command": "git diff --stat HEAD~1"}, cwd=rev_wt)
+            expect(True, mode, "Bash", {"command": "git -C " + fw(repo) + " status"})
+        for f in (os.path.join(notes, "w", ".git"), os.path.join(notes, "w", ".git", "config"),
+                  os.path.join(scratch, "x", ".git")):
+            expect(False, "readonly", "Write", {"file_path": f})
+
         # clerk: records only (state/status/<x>.json, state/lead.md, state/drafts/) in a coordination tree, its notes
         # folder, read-only git and state_trim.py table; never the game repo, protocol, policy, decisions or the ledger.
         trim = os.path.join(coord, "operations", "state_trim.py")
@@ -587,8 +753,8 @@ def self_test():
         expect(False, "clerk", "PowerShell", {"command": "git status"})
         expect(True, "clerk", "Bash", {"command": "git -C ../coord log --oneline -5"})
         expect(True, "clerk", "Bash", {"command": "python -I operations/state_trim.py table"}, cwd=coord)
-        expect(True, "clerk", "Bash", {"command": "python -I " + shlex.quote(trim) + " table --check"})
-        expect(False, "clerk", "Bash", {"command": "python -I " + shlex.quote(trim) + " table --root " + shlex.quote(coord)})
+        expect(True, "clerk", "Bash", {"command": "python -I " + fw(trim) + " table --check"})
+        expect(False, "clerk", "Bash", {"command": "python -I " + fw(trim) + " table --root " + fw(coord)})
         # review-1 F1: the clerk never runs anything it can write. Data files only (.md/.json, no .git segment), and
         # state_trim.py only as the coordination work tree's own operations/state_trim.py, outside every writable root.
         for script in (os.path.join(coord, "state", "drafts", "operations", "state_trim.py"),
@@ -609,9 +775,9 @@ def self_test():
             open(f, "w").close()   # even when the planted script exists, it is not run
         expect(False, "clerk", "Bash", {"command": "python -I state/drafts/operations/state_trim.py table"}, cwd=coord)
         for f in planted + [os.path.join(coord, "state", "operations", "state_trim.py")]:
-            expect(False, "clerk", "Bash", {"command": "python -I " + shlex.quote(f) + " table"})
+            expect(False, "clerk", "Bash", {"command": "python -I " + fw(f) + " table"})
         expect(False, "clerk", "Bash", {"command": "python -I operations/state_trim.py table"}, cwd=fake_coord)
-        expect(False, "clerk", "Bash", {"command": "python -I " + shlex.quote(repo_guard) + " --self-test"})
+        expect(False, "clerk", "Bash", {"command": "python -I " + fw(repo_guard) + " --self-test"})
         expect(False, "clerk", "Bash", {"command": "python -I operations/state_trim.py table --today 2026-12-20"}, cwd=coord)
         expect(False, "clerk", "Bash", {"command": "python -I operations/state_trim.py table --check --print"}, cwd=coord)
         expect(True, "clerk", "Bash", {"command": "python -I operations/state_trim.py table --print"}, cwd=coord)
