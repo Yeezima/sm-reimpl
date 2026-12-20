@@ -246,8 +246,11 @@ public sealed partial class Ragdoll : Node3D
     /// <param name="kick">The push on top of it (Godot world space, m/s), given to every body; the chest gets half as much again.</param>
     /// <param name="motionFrom">Hit reactions (2026-11-11): every bone's skeleton-space pose <paramref name="motionSeconds"/> before the source's current pose (the death clip's frame before
     /// the hand-over); each body then also takes the motion its bone had over that time (<see cref="DeathHandover.Velocity"/>, capped) instead of a random spin. Null: the earlier start.</param>
-    public void Start(RagdollDef def, CharacterViewer source, int slot, Vector3 velocity, Vector3 kick, Transform3D[]? motionFrom = null, float motionSeconds = 0f)
+    /// <param name="even">melee-1221 M2 (the death fling, added content): every body takes the same push (the chest no more) and the random spin stays the still body's, so the throw adds
+    /// no spin; the corpse logs how far it flew when it settles. False: the original start.</param>
+    public void Start(RagdollDef def, CharacterViewer source, int slot, Vector3 velocity, Vector3 kick, Transform3D[]? motionFrom = null, float motionSeconds = 0f, bool even = false)
     {
+        Flung = even;
         _def = def;
         Slot = slot;
         var split = System.Diagnostics.Stopwatch.StartNew();
@@ -310,7 +313,7 @@ public sealed partial class Ragdoll : Node3D
             AddChild(body);
             foreach (var s in b.Shapes) body.AddChild(new CollisionShape3D { Shape = s.Shape, Transform = s.Local });
             body.GlobalTransform = skeletonToWorld * _deathBody[i];
-            float scale = i == def.FocusBody ? 1.5f : 1f;
+            float scale = i == def.FocusBody && !even ? 1.5f : 1f;
             body.LinearVelocity = velocity + kick * scale;
             if (clipLinear is not null && clipAngular is not null)
             {
@@ -319,7 +322,7 @@ public sealed partial class Ragdoll : Node3D
                 body.AngularVelocity = clipAngular[i];
                 ClipMotionBodies++;
             }
-            else body.AngularVelocity = new Vector3(rng.RandfRange(-1f, 1f), rng.RandfRange(-1f, 1f), rng.RandfRange(-1f, 1f)) * (kick.Length() > 0.1f ? 1.5f : 0.3f);
+            else body.AngularVelocity = new Vector3(rng.RandfRange(-1f, 1f), rng.RandfRange(-1f, 1f), rng.RandfRange(-1f, 1f)) * (kick.Length() > 0.1f && !even ? 1.5f : 0.3f);
             _bodies[i] = body;
         }
         for (int i = 0; i < n; i++)
@@ -365,8 +368,16 @@ public sealed partial class Ragdoll : Node3D
         LastSplits = $"corpse character {tCharacter:F1} ms, pose copy {tPose:F1}, weapons and hidden pieces {tWeapons:F1}, bodies {tBodies:F1}, joints {split.Elapsed.TotalMilliseconds:F1}";
         Simulating = true;
         _deathFocus = (skeletonToWorld * _deathGlobal[def.Bodies[def.FocusBody].Bone]).Origin;
+        _flightPeak = _deathFocus.Y;
         Sync();
     }
+
+    /// <summary>melee-1221 M2: started by the death fling (<see cref="Start"/>'s even push).</summary>
+    public bool Flung { get; private set; }
+    float _flightPeak;
+
+    /// <summary>melee-1221 M2 (measurement): how far a flung corpse's chest came to rest from where it died, horizontally, and its highest point above that (m; set when it settles).</summary>
+    public (float Distance, float Peak)? Flight { get; private set; }
 
     /// <summary>Test aid: bodies started with the death clip's motion (hit reactions).</summary>
     public static int ClipMotionBodies;
@@ -418,6 +429,7 @@ public sealed partial class Ragdoll : Node3D
         // Still for RestSeconds, or too long: bake. Also bake when the body has fallen out of the world.
         _stillFor = linear < RestLinear && angular < RestAngular ? _stillFor + delta : 0.0;
         if (DebugLog && (int)(Age * 2) != (int)((Age - delta) * 2)) GD.Print($"  ragdoll P{PlayerId} age {Age:F1} s: max linear {linear:F2} m/s, max angular {angular:F2} rad/s, still for {_stillFor:F1} s");
+        if (Flung && _bodies[_def.FocusBody] is { } flying) _flightPeak = MathF.Max(_flightPeak, flying.GlobalPosition.Y);
         bool lost = _bodies[_def.FocusBody] is { } chest && chest.GlobalPosition.Y < LostBelowY;
         if (lost) { Lost = true; if (Character is not null) Character.Visible = false; }   // fell out of the world: hide the body, the camera stays at the death place
         if (_stillFor >= RestSeconds || Age >= MaxSeconds || lost) Bake();
@@ -460,6 +472,13 @@ public sealed partial class Ragdoll : Node3D
         if (!Simulating) return;
         Sync();
         SettledAfter = Age;
+        if (Flung && !Lost && _skeleton is not null && _def is not null)
+        {
+            var rest = FocusPoint;
+            var flight = (Distance: new Vector2(rest.X - _deathFocus.X, rest.Z - _deathFocus.Z).Length(), Peak: _flightPeak - _deathFocus.Y);
+            Flight = flight;
+            GD.Print($"death fling: P{PlayerId}'s corpse came to rest {flight.Distance:F1} m from where it died, {flight.Peak:F1} m at its highest, after {Age:F1} s");
+        }
         Simulating = false;
         foreach (var j in _joints) j?.QueueFree();
         foreach (var b in _bodies) b?.QueueFree();

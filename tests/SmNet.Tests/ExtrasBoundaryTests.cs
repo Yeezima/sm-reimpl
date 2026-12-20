@@ -173,6 +173,8 @@ public class ExtrasBoundaryTests
         ("src/SmServer/GameServer.cs", "ExtrasPlayerCap"),         // GameServer.ExtrasPlayerCap(ref int), in PlayerCap when Extras is not None (Musou: at most 4 players)
         ("client/NetworkView.cs", "ExtrasBotInput"),               // NetworkView.ExtrasBotInput(PlayerState, uint, ref PlayerInput?), called in NetworkView.BotBrain.cs BotHooks.AddedContentInput, which the brain (src/SmBots ClassicBotBrain.BotInput) asks after the countdown (Musou Mode: the co-op bot fights the Orks)
         ("client/NetworkView.Death.cs", "ExtrasCorpseHold"),      // NetworkView.ExtrasCorpseHold(Ragdoll, Vector3?, ref bool), before a Marine ragdoll is dropped (Musou Mode: the corpse floor holds it 10 s)
+        ("client/NetworkView.Death.cs", "ExtrasDeathCause"),      // NetworkView.ExtrasDeathCause(KillView), in NoteDeathCause: melee-1221 M2 notes the killer's strike (heavy, stomp, charge) for the death fling
+        ("client/NetworkView.Death.cs", "ExtrasDeathFling"),      // NetworkView.ExtrasDeathFling(PlayerState, KillView?, ref Vector3, ref string, ref bool), in ProcessDeaths after DeathKick: melee-1221 M2's throw replaces the push (client/Extras/MeleeOverhaul)
         ("client/FrontEnd/HostPanel.cs", "ExtrasHostMap"),         // HostPanel.ExtrasHostMap(ref string?), before HostOptions (Musou Mode: --ashfall-layout field picks draft 11, tfw_war_field)
         ("client/FrontEnd/HostPanel.cs", "ExtrasHostRowShown"),    // HostPanel.ExtrasHostRowShown(Control, ref bool), in Refresh: Warfront hides the Classic mode, map and bot rows
         ("client/FrontEnd/HostPanel.cs", "ExtrasHostNote"),        // HostPanel.ExtrasHostNote(ref string), in RefreshNote: Warfront's own explainer

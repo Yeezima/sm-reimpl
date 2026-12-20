@@ -142,7 +142,17 @@ public partial class NetworkView
     {
         _deathCauses[kill.Victim] = (kill, _connectedFor);
         NoteVengeanceKill(kill);   // F-D1: Final Vengeance's explosion seen from the kill it made
+        ExtrasDeathCause(kill);   // EXTRAS-HOOK: melee-1221 M2, the death fling notes the killer's strike (heavy, stomp, charge) as the kill arrives
     }
+
+    /// <summary>Hook for added content (melee-1221 M2): a kill-feed death noted, before its ragdoll (the killer's state is this moment's).</summary>
+    partial void ExtrasDeathCause(KillView kill);
+
+    /// <summary>
+    /// Hook for added content (melee-1221 M2, the death fling): may replace the killing blow's push <paramref name="kick"/> (game space, m/s) and its log text; <paramref name="even"/>
+    /// set: every body takes the same push (no chest bonus, no added spin; <see cref="Ragdoll.Start"/>).
+    /// </summary>
+    partial void ExtrasDeathFling(PlayerState victim, KillView? kill, ref Vector3 kick, ref string why, ref bool even);
 
     /// <summary>
     /// Per player and frame, before the character is placed: tracks the motion, spots the living-to-dead edge (queued, handled in
@@ -233,7 +243,9 @@ public partial class NetworkView
                 tRemove = System.Diagnostics.Stopwatch.GetTimestamp();
                 KillView? kill = _deathCauses.TryGetValue(id, out var c) && _connectedFor - c.At < 3.0 ? c.Kill : null;
                 var kick = DeathKick(state, kill, out string why);   // Ork O7a: the push keeps the marine mass (parity) until the Ork blueprint's own push is read: spec "The networked Ork"
-                if (JumpDeathHeld(id)) { kick = Vector3.Zero; why = "jump death: no push at its hand-over (ours)"; }   // the blow came seconds ago; the body has fallen since (NetworkView.JumpDeath.cs)
+                bool evenKick = false;
+                ExtrasDeathFling(state, kill, ref kick, ref why, ref evenKick);   // EXTRAS-HOOK: melee-1221 M2, Extended and Warfront throw melee, pound, stomp and (Classic) blast kills
+                if (JumpDeathHeld(id)) { kick = Vector3.Zero; why = "jump death: no push at its hand-over (ours)"; evenKick = false; }   // the blow came seconds ago; the body has fallen since (NetworkView.JumpDeath.cs)
                 // The body's own velocity is capped like the remote players' (a teleport or a dive must not fire the ragdoll through the map).
                 var rawVelocity = velocity;
                 velocity = HeldVelocity(id, velocity);   // pass 2: the held body has slid on and slowed meanwhile
@@ -254,7 +266,7 @@ public partial class NetworkView
                 tAdd = System.Diagnostics.Stopwatch.GetTimestamp();
                 var spawnWatch = System.Diagnostics.Stopwatch.StartNew();
                 var motion = IsOrkCharacter(character) ? null : DeathClipMotion(id);   // hit reactions: the death clip's motion carries on into the ragdoll
-                rd.Start(def, character, slot, _gameSpace.Basis * start, _gameSpace.Basis * kick, motion?.From, motion?.Seconds ?? 0f);
+                rd.Start(def, character, slot, _gameSpace.Basis * start, _gameSpace.Basis * kick, motion?.From, motion?.Seconds ?? 0f, evenKick);
                 spawnWatch.Stop();
                 tStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (spawnWatch.Elapsed.TotalMilliseconds > 30) GD.Print($"t {_connectedFor:F1} s: slow ragdoll start for P{id}: {spawnWatch.Elapsed.TotalMilliseconds:F0} ms ({Ragdoll.LastSplits})");
