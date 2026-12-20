@@ -145,7 +145,20 @@ public partial class NetworkView
         {
             var view = CustomMapView.Build(_customMap, _customMapPath ?? CustomMaps.Locate(name));
             _gameSpace.AddChild(view);
-            if (_lookScene is null && _sun is not null && _environment is not null) CustomMapView.ApplyLook(_sun, _environment);
+            if (_lookScene is null && _sun is not null && _environment is not null)
+            {
+                CustomMapView.ApplyLook(_sun, _environment);
+                // The map's own sky picture (mapmaker-custom-sky-1221, docs/mapmaker.md "Sky picture"): over the daylight look, which stays if the picture is missing here.
+                if (_customMap.Document.Sky is { } sky)
+                {
+                    try { GD.Print($"custom map {name}: {CustomMapSky.Apply(_customMap.Document, sky, _customMapPath ?? CustomMaps.Locate(name), _sun, _environment)}"); }
+                    catch (System.Exception e) when (e is not (System.StackOverflowException or System.AccessViolationException or System.OutOfMemoryException))
+                    {
+                        GD.PrintErr($"custom map {name}: the sky picture is not drawn ({e.Message}); the plain daylight look stays");
+                        CustomMapView.ApplyLook(_sun, _environment);
+                    }
+                }
+            }
             drawn = true;
         }
         catch (System.Exception e) when (e is not (System.StackOverflowException or System.AccessViolationException))

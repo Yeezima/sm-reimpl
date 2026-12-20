@@ -210,7 +210,7 @@ public sealed class ClassicLinkTests
         using var lab = new Lab();
         var s = Map(lab, Wall);
         var node = JsonNode.Parse(s.Document.ToJson())!.AsObject();
-        Assert.Equal(5, MapDocument.FormatVersion);
+        Assert.Equal(6, MapDocument.FormatVersion);
         Assert.Equal(3, (int)node["formatVersion"]!);   // the lowest format that holds it (no mesh, material or image)
         node["formatVersion"] = 2;
         var up = MapDocument.Parse(node.ToJsonString());
