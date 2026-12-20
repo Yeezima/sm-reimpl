@@ -1459,6 +1459,16 @@ public partial class SoundSystem : Node
     /// each death of the own player a <c>SOUND-DEATH</c> line (the voices started in the last 1.5 s, the live bus changes, the meters), each with the uptime (ms) the <c>--record-mix</c> capture is lined up by.
     /// </summary>
     public static readonly bool MixAuditOn = OS.GetCmdlineUserArgs().Contains("--sound-mix-audit");
+
+    /// <summary>
+    /// <c>--sound-mix-audit</c>'s start (called once by the view): the limiter meters (<see cref="AddMeters"/>) and, unless a log is already set, each bus action as a <c>DUCK</c> line with the
+    /// uptime (ms). Kept here so only this file and musou's set the sound system's test-aid switches.
+    /// </summary>
+    public void StartMixAudit()
+    {
+        AddMeters();
+        MixLog ??= line => { if (line.StartsWith("DUCK", StringComparison.Ordinal)) GD.Print($"{line} ms {Time.GetTicksMsec()}"); };
+    }
     readonly Queue<(double At, string Event, string Label, float Db, bool Own, bool Flat)> _recentStarts = new();
 
     void NoteRecentStart(Active a)

@@ -117,8 +117,7 @@ public partial class NetworkView
         if (!SoundSystem.MixAuditOn || _sound is null) return;
         if (_mixAuditAt == 0)
         {
-            _sound.AddMeters();
-            _sound.MixLog ??= line => { if (line.StartsWith("DUCK", StringComparison.Ordinal)) GD.Print($"{line} ms {Time.GetTicksMsec()}"); };
+            _sound.StartMixAudit();   // audio-1220 g2: the meters and the DUCK log are set up by the sound system (MusouSoundAbTests: only musou's files and SoundSystem.cs set those switches)
             _mixAuditAt = _connectedFor + 10;
         }
         if (_connectedFor < _mixAuditAt) return;
