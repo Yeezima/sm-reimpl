@@ -82,10 +82,10 @@ public static class DeathFlingRules
 
     /// <summary>
     /// Whether the match flings: Classic PvP Extended and Warfront, never Faithful or Musou Mode alone, never with <paramref name="off"/>.
-    /// Stand-in for M1's <c>ContentExtras.MeleeOverhaul</c> (not on main when M2 was written): the executions flag is set in exactly the same two profiles (the
-    /// extended list and the Warfront profile). Integration replaces this one test with the M1 flag.
+    /// Keyed on the melee overhaul's own flag (<see cref="ContentExtras.MeleeOverhaul"/>, melee M1; set in the extended list and the Warfront profile); the
+    /// executions flag alone does not fling (melee-1221 integration, 2026-12-21).
     /// </summary>
-    public static bool Applies(ContentExtras extras, bool off) => !off && extras.HasFlag(ContentExtras.Executions);
+    public static bool Applies(ContentExtras extras, bool off) => !off && extras.HasFlag(ContentExtras.MeleeOverhaul);
 
     /// <summary>The fling a kill gets: its cause, whether the weapon's shot explodes (<paramref name="blastWeapon"/>) and the killer's strike when the kill was noted.</summary>
     public static FlingKind Classify(ContentExtras extras, bool off, KillCause cause, bool blastWeapon, KillerStrike strike)

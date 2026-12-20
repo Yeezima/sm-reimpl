@@ -172,6 +172,17 @@ public class ClothWhipTests(ITestOutputHelper output)
         Assert.True(MaxDeviation(solver, targets) < 0.2f);
     }
 
+    /// <summary>melee-1221 integration: the gate is M1's MeleeOverhaul flag, not the executions flag (rigid with Executions alone or with everything but MeleeOverhaul).</summary>
+    [Fact]
+    public void The_whip_gate_is_the_melee_overhaul_flag_not_executions()
+    {
+        Assert.False(ClothTuning.On(ContentExtras.Executions, false));
+        Assert.False(ClothTuning.On(ContentExtras.All & ~ContentExtras.MeleeOverhaul, false));
+        Assert.False(ClothTuning.On(ContentProfiles.WarfrontProfile & ~ContentExtras.MeleeOverhaul, false));
+        Assert.True(ClothTuning.On(ContentExtras.MeleeOverhaul, false));
+        Assert.True(ContentExtras.All.HasFlag(ContentExtras.MeleeOverhaul) && ContentProfiles.WarfrontProfile.HasFlag(ContentExtras.MeleeOverhaul));
+    }
+
     [Fact]
     public void The_whip_is_on_in_Extended_and_Warfront_only_and_the_rollback_switch_turns_it_off()
     {

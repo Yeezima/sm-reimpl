@@ -53,10 +53,10 @@ public static class ClothTuning
 
     /// <summary>
     /// Whether the cloth whips in a match with <paramref name="extras"/>: Extended and Warfront (the brief), never the faithful game, never Musou Mode alone.
-    /// Until the melee overhaul's own flag (<c>ContentExtras.MeleeOverhaul</c>, melee M1) exists, it is keyed on <see cref="ContentExtras.Executions"/>, which is set
-    /// in exactly those two profiles; the integration swaps the one test below. <paramref name="rollback"/>: <c>--no-cloth-whip</c>.
+    /// Keyed on the melee overhaul's own flag (<see cref="ContentExtras.MeleeOverhaul"/>, melee M1; set in exactly those two profiles); the executions flag alone
+    /// does not whip (melee-1221 integration, 2026-12-21). <paramref name="rollback"/>: <c>--no-cloth-whip</c>.
     /// </summary>
-    public static bool On(ContentExtras extras, bool rollback) => !rollback && (extras & ContentExtras.Executions) != 0;
+    public static bool On(ContentExtras extras, bool rollback) => !rollback && (extras & ContentExtras.MeleeOverhaul) != 0;
 
     /// <summary>Whether a character <paramref name="distance"/> metres from the camera is simulated this frame.</summary>
     public static bool Simulates(float distance) => distance <= SimulateDistance;

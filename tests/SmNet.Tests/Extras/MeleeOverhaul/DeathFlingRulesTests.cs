@@ -21,6 +21,18 @@ public class DeathFlingRulesTests
         Assert.Equal(FlingKind.None, DeathFlingRules.Classify(ContentExtras.None, off: false, KillCause.Thrown, blastWeapon: false, Light));
     }
 
+    /// <summary>melee-1221 integration: the gate is M1's MeleeOverhaul flag, not the executions flag (off with Executions alone or with everything but MeleeOverhaul).</summary>
+    [Fact]
+    public void The_gate_is_the_melee_overhaul_flag_not_executions()
+    {
+        Assert.False(DeathFlingRules.Applies(ContentExtras.Executions, off: false));
+        Assert.False(DeathFlingRules.Applies(Extended & ~ContentExtras.MeleeOverhaul, off: false));
+        Assert.False(DeathFlingRules.Applies(Warfront & ~ContentExtras.MeleeOverhaul, off: false));
+        Assert.True(DeathFlingRules.Applies(ContentExtras.MeleeOverhaul, off: false));
+        Assert.True(Extended.HasFlag(ContentExtras.MeleeOverhaul) && Warfront.HasFlag(ContentExtras.MeleeOverhaul));
+        Assert.Equal(FlingKind.None, DeathFlingRules.Classify(Extended & ~ContentExtras.MeleeOverhaul, off: false, KillCause.Melee, blastWeapon: false, Light));
+    }
+
     [Fact]
     public void Extended_and_Warfront_fling_and_the_rollback_switch_turns_it_off()
     {
