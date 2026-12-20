@@ -20,7 +20,7 @@ public class TuningM3InterfaceTests
         Assert.Equal(HopTuning.LockFloor, m.HopLockFloor);
         Assert.Equal(LedgeHop.EaseSeconds, m.LedgeHopEase);
         Assert.Equal(MeleeCancel.HopCarry, m.HopCancelCarry);
-        Assert.Equal(LedgeChargeAir.Gravity, TuneMovementConstants.Default.LedgeChargeAirGravity);
+        Assert.Equal(LedgeChargeAir.DefaultGravity, TuneMovementConstants.Default.LedgeChargeAirGravity);
         var s = TuneScoringConstants.Default;
         Assert.Equal(SpawnTimes.PointExtraSeconds, s.PointExtraSeconds);
         Assert.Equal(SpawnTimes.RapidHomeFactor, s.RapidHomeFactor);
@@ -121,7 +121,7 @@ public class TuningM3InterfaceTests
         foreach (var (rows, first, end) in families)
             foreach (var r in rows) Assert.InRange(r.Id, first, end - 1);
         // every family's row is in the default catalog
-        foreach (var (rows, _, _) in families) foreach (var r in rows) Assert.Same(r.Key, TuneCatalog.Default.Find(r.Key)!.Key);
+        foreach (var (rows, _, _) in families) foreach (var r in rows) Assert.Equal(r.Key, TuneCatalog.Default.Find(r.Key)!.Key);
     }
 
     [Fact]

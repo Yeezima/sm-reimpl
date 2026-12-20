@@ -7,7 +7,7 @@ namespace SmNet.Tests;
 
 /// <summary>
 /// sim/ledge-charge-air (protocol 90; the owner 2026-11-23, brief <c>2026-11-23-series-36-ledge-charge</c>; 2 x gravity since protocol 92, the owner 2026-11-24 "2x (halve the gravity)"): in Classic PvP a bull rush
-/// that runs off a ledge falls under <see cref="LedgeChargeAir.Gravity"/> x gravity, so it travels 1/√(k) (2 x: about 0.71) as far from the ledge to its first landing.
+/// that runs off a ledge falls under <see cref="LedgeChargeAir.DefaultGravity"/> x gravity (the config's <see cref="TuneMovementConstants.LedgeChargeAirGravity"/>, tuning-panel M3c), so it travels 1/√(k) (2 x: about 0.71) as far from the ledge to its first landing.
 /// Synthetic level (a floor at z = 0 and a plateau whose edge is the line y = 0) and synthetic specs (<see cref="JumpPackAttackTests.Config"/>'s marine with RushTests' 10 m/s, 1.2 s rush; the Assault of
 /// <see cref="MeleeCancelTests.Pack"/> for the hop). Before = <see cref="SimConfig.LedgeChargeHalfAir"/> false (the restore switch, protocol 89's rule), after = the default. Same start, heading, inputs and loadout; no
 /// steering and no Space after the departure in the distance runs.
@@ -101,10 +101,10 @@ public class LedgeChargeAirTests(ITestOutputHelper output)
         Assert.Equal(before.Departure.Velocity, after.Departure.Velocity);
         Assert.Equal(before.Landing.Position.Z, after.Landing.Position.Z, 3);
         // The simulation's departure (the end of the tick that left the ground) to the first landing. The held speed is the same, so the distance is (air ticks) x one tick's travel, and
-        // k x gravity (k = LedgeChargeAir.Gravity, 2) scales the air time from rest by 1/√k (h = k g t² / 2): 1/√2 = 0.707 of the distance to within one 30 Hz tick's travel (the landing tick is whole; the
+        // k x gravity (k = the config's ledge-charge gravity, LedgeChargeAir.DefaultGravity, 2) scales the air time from rest by 1/√k (h = k g t² / 2): 1/√2 = 0.707 of the distance to within one 30 Hz tick's travel (the landing tick is whole; the
         // departure tick's own vertical speed, from normal gravity, is the same in both). Protocol 90-91's 4 x gave half.
-        Assert.Equal(2f, LedgeChargeAir.Gravity);
-        float r = 1f / MathF.Sqrt(LedgeChargeAir.Gravity);
+        Assert.Equal(2f, After.Tunables.Movement.LedgeChargeAirGravity);
+        float r = 1f / MathF.Sqrt(After.Tunables.Movement.LedgeChargeAirGravity);
         float b1 = Flat2(before.Departure.Position, before.Landing.Position), a1 = Flat2(after.Departure.Position, after.Landing.Position);
         float tick = new Vector2(before.Departure.Velocity.X, before.Departure.Velocity.Y).Length() / 30f;
         output.WriteLine($"{height} m ledge: air ticks before {before.AirTicks}, after {after.AirTicks}; departure -> landing before {b1:F3} m, after {a1:F3} m, ratio {a1 / b1:F4} "
@@ -113,6 +113,29 @@ public class LedgeChargeAirTests(ITestOutputHelper output)
         Assert.InRange(after.AirTicks, (int)MathF.Floor(r * before.AirTicks) - 1, (int)MathF.Ceiling(r * before.AirTicks) + 1);
         // A real fall still ends the charge on the landing (the landing rule keeps its drop height).
         Assert.Equal(before.Landing.Rush, after.Landing.Rush);
+    }
+
+    /// <summary>
+    /// tuning-panel M3c: the ledge-charge gravity is a tuning row (<c>movement/fall_ledge_charge_gravity</c>); an edited k = 4.5 scales the air time and travel from the ledge by 1/√k (about 0.47) of
+    /// protocol 89's, as the default 2 gives 1/√2, to within one tick.
+    /// </summary>
+    [Fact]
+    public void An_edited_ledge_charge_gravity_scales_the_travel_by_one_over_root_k()
+    {
+        const float k = 4.5f;
+        var row = TuneCatalog.Default.Find("movement/fall_ledge_charge_gravity")!;
+        var tuned = TuningApply.Apply(After, TuningSet.FromEntries([new TuneEntry(row.Id, TuneEntry.GlobalTarget, TuneEntry.BaseVariant, k)]));
+        Assert.Equal(k, tuned.Tunables.Movement.LedgeChargeAirGravity);
+        var world = Ledge(8f);
+        var start = new Vector3(0f, -9f, 8f);
+        var before = Split(Run(Before, Marine, world, start));
+        var after = Split(Run(tuned, Marine, world, start));
+        float r = 1f / MathF.Sqrt(k);
+        float b1 = Flat2(before.Departure.Position, before.Landing.Position), a1 = Flat2(after.Departure.Position, after.Landing.Position);
+        float tick = new Vector2(before.Departure.Velocity.X, before.Departure.Velocity.Y).Length() / 30f;
+        output.WriteLine($"k {k}: departure -> landing before {b1:F3} m, after {a1:F3} m, ratio {a1 / b1:F4} (1/sqrt k {r:F4}, +/- {tick / b1:F4}); air ticks {before.AirTicks} -> {after.AirTicks}");
+        Assert.InRange(a1, r * b1 - tick - 1e-3f, r * b1 + tick + 1e-3f);
+        Assert.InRange(after.AirTicks, (int)MathF.Floor(r * before.AirTicks) - 1, (int)MathF.Ceiling(r * before.AirTicks) + 1);
     }
 
     [Fact]
