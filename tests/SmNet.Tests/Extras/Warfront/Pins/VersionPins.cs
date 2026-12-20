@@ -17,8 +17,8 @@ public class VersionPins
         Assert.Equal(2u, ContentExtras.WireVersion);
         Assert.Equal(63u, MusouSim.Version);
         Assert.Equal(88u, TfwRules.Version);
-        Assert.Equal(479u, (uint)ContentExtras.Known);   // first shot (2026-11-30): + ContentExtras.FirstShot (256, in All; hashed under its own flag); 223 before it; executions X1 (2026-11-25): + ContentExtras.Executions (128, in All; hashed under its own flag); 95 before it; 31 before weather W3 added ContentExtras.Weather (64, in All; left out of the config hash)
-        Assert.Equal(471u, (uint)ContentExtras.All);   // 215 before first shot (2026-11-30); 87 before executions X1 (2026-11-25); 23 before weather W3
+        Assert.Equal(991u, (uint)ContentExtras.Known);   // melee-1221 M1 (2026-12-21): + ContentExtras.MeleeOverhaul (512, in All; hashed under its own flag); 479 before it; first shot (2026-11-30): + ContentExtras.FirstShot (256, in All; hashed under its own flag); 223 before it; executions X1 (2026-11-25): + ContentExtras.Executions (128, in All; hashed under its own flag); 95 before it; 31 before weather W3 added ContentExtras.Weather (64, in All; left out of the config hash)
+        Assert.Equal(983u, (uint)ContentExtras.All);   // 471 before melee-1221 M1 (2026-12-21); 215 before first shot (2026-11-30); 87 before executions X1 (2026-11-25); 23 before weather W3
     }
 
     [Fact]

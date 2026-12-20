@@ -91,6 +91,9 @@ public sealed record ServerArguments
     public bool OldHopRules { get; init; }
     /// <summary>First shot (player feel item 1, 2026-11-30) restore switch <c>--old-first-shot</c>: the faithful raise wait, sprint block and pistol cancel under the first-shot flag (Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldFirstShot { get; init; }
+
+    /// <summary>Melee overhaul M1 (2026-12-21) restore switch <c>--old-melee</c>: the clips' own melee speed and the original knockback in Extended and Warfront (config hash, under the overhaul's flag only; clients need it too).</summary>
+    public bool OldMelee { get; init; }
     /// <summary>The Extended bolter (b4, owner 2026-12-05) restore switch <c>--old-bolter-perks</c>: the data's standard bolter, Bolter Targeter and Kraken Bolts in Extended (no built-ins, the perks' data effects) (<see cref="SmSim.SimConfig.OldBolterPerks"/>; config hash: clients need it too).</summary>
     public bool OldBolterPerks { get; init; }
     /// <summary>Classic executions off for now (owner 2026-12-06, temporary) test switch <c>--classic-executions</c>: Classic PvP Extended offers executions again. Parsed so the server accepts it; the effect is read by <c>GameplayTuning.ExecutionsLoad</c> from the process arguments (so rotation children, which get the same arguments, have it too). Not forwarded to a Host-panel server or to hosted or dev-tools bots: start the server and every client by hand with it (config hash: clients need it too).</summary>
@@ -261,6 +264,7 @@ public static class ServerCommandLine
           --old-ledge-cancel           switch: restore: a light press keeps a ledge charge's momentum (clients need --old-ledge-cancel too)
           --old-hop-rules              switch: restore: no ledge jump after a charge, no shortening of the melee wait by a hop, no hop out of the aerial tackle (clients need --old-hop-rules too)
           --old-first-shot             switch: restore the raise wait before the first shot, the no-fire sprint and the old pistol cancel in Extended and Warfront (clients need --old-first-shot too)
+          --old-melee                  switch: restore the original melee speed and knockback in Extended and Warfront (the melee overhaul off; clients need --old-melee too)
           --old-bolter-perks           switch: the data's standard bolter and bolter perks in Extended (clients need --old-bolter-perks too)
           --classic-executions         switch: test: Classic PvP Extended offers executions again (off for now, owner 2026-12-06; clients need --classic-executions too)
           --old-spawn-times            switch: restore: a control point on the normal respawn time (not 5 s later), Rapid Deployment min(base, 3 s), a standing respawn choice (clients need --old-spawn-times too)
@@ -303,7 +307,7 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-camera-ray-shots", "--old-stim-lifetime", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces", "--old-grenade-reliability", "--old-sprint-ramp", "--old-tuning"];
+    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-melee", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-camera-ray-shots", "--old-stim-lifetime", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces", "--old-grenade-reliability", "--old-sprint-ramp", "--old-tuning"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--map-vote", "--vote-maps", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction",
@@ -340,6 +344,7 @@ public static class ServerCommandLine
                     "--old-charge-melee-chain" => a with { OldChargeMeleeChain = true },
                     "--old-hop-rules" => a with { OldHopRules = true },
                     "--old-first-shot" => a with { OldFirstShot = true },
+                    "--old-melee" => a with { OldMelee = true },
                     "--old-bolter-perks" => a with { OldBolterPerks = true },
                     "--classic-executions" => a with { ClassicExecutions = true },
                     "--old-move-fire" => a with { OldMoveFire = true },

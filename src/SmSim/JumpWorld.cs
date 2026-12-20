@@ -61,7 +61,7 @@ public sealed partial class World
         if (blast is not null)
         {
             var centre = state.Position + new Vector3(0, 0, ChestOf(state));
-            ApplyBlast(player, 0, centre, blast, landing: true);
+            ApplyBlast(player, 0, centre, blast, landing: true, pound: kind == JumpEventKind.Impact);   // pound: the ground pound (melee overhaul M1's blast push)
         }
         var dealt = _hits.Skip(first).ToList();
         _jumps.Add(new JumpEvent(Tick, player, kind, state.Position, drop, dealt.Select(h => h.Target).Distinct().Count(),

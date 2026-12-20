@@ -348,6 +348,12 @@ Added content, Musou Mode only; every rule below is ours or the owner's (docs/ne
 |---|---|---|---|---|
 | First shot from a lowered weapon, the pistol swing cancel, a fresh press while sprinting (player feel item 1, owner-approved 2026-11-29; lead rulings 2026-11-30) | the hip-fire graphs' `Set Weapon Ready` raise (pistol 0.167 s, rifle 0.2 s, heavy family 0.333 s); the sprint states go to fire on the trigger | the M31 raise wait; the 2026-11-01 no-fire sprint; the bolt pistol's swing cancel (not on a chain tick; the shot after the raise) | ours: a legal press fires on its tick (no raise), the plasma pistol's press charges at once and the pistols' swing cancel fires on its tick (chain and string-reset ticks included), a plasma charge below its first firing stage cut by the own swing or hop fires its tap, a fresh press that fires ends a ground sprint (the body runs while the trigger is engaged, the sprint resumes on release); restore `--old-first-shot` | "Added content: first shot" |
 
+### Melee overhaul M1: the whole melee action 1.5x and a push on every melee hit (`MeleeOverhaul`, flag 512; Extended and Warfront)
+
+| What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row |
+|---|---|---|---|---|
+| Melee speed and knockback (brief melee-1221 v1, owner 2026-12-20/21) | strikes play at their clips' speed; knockback is the data's `reaction_distance` (light hits interrupt without a push; the knife, grenades and the pound push 0 m) | the clips' speed; the data's knockback; light hits only flinch (2026-11-01) | ours: the melee clock 1.5x for the whole strike; every melee hit pushes (light 0.75 m, heavy and kick 3 m, a string's last strike 5 m, the charge 3.5 m, the stomp and pound 6 m x intensity); a light hit also starts the light interrupt to carry its push. `--old-melee` restores the original | "Added content: Melee overhaul M1" |
+
 ### The Stalker's second zoom step (zoom-steps-1201; Extended and Warfront; a profile check, no flag)
 
 | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row |

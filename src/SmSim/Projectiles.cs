@@ -502,7 +502,7 @@ public sealed partial class World
     /// <param name="filtered">Honour the splash's <see cref="SplashSpec.TargetFilter"/> (M43, perk blasts: <see cref="BlastReaches"/>).</param>
     /// <param name="perk">The perk whose blast this is (M43; index into <see cref="SimConfig.Perks"/>, -1 none): recorded in the hits.</param>
     void ApplyBlast(int owner, int projectile, Vector3 point, SplashSpec splash, bool landing = false, int weapon = -1, bool thrownItem = false, bool melee = false,
-        bool filtered = false, int perk = -1, Vector3? shotFrom = null)
+        bool filtered = false, int perk = -1, Vector3? shotFrom = null, bool pound = false)
     {
         if (splash.BlindOnly) { BlindBlast(owner, projectile, point, splash); ExtrasBlast(owner, point, splash, melee); return; }   // EXTRAS-HOOK; M37: the blind grenade
         foreach (var target in _players.Keys.ToList())
@@ -517,7 +517,7 @@ public sealed partial class World
             float intensity = Combat.SplashIntensity(splash.FallOff, distance);
             ApplyHit(owner, target, splash.Damage, HitZone.Body, distance, intensity, projectile, true, landing: landing, weapon: weapon, thrownItem: thrownItem,
                 direction: BlastPush(point, target, Vector3.Zero), melee: melee, perk: perk, shotDistance: shotFrom is { } from ? Vector3.Distance(from, centre) : -1f);
-            BlastEffects(owner, target, splash, point, intensity);   // reactions and blindness (M28)
+            BlastEffects(owner, target, splash, point, intensity, meleeBlast: melee || pound);   // reactions and blindness (M28); melee overhaul: the stomp's and the pound's push
         }
         ExtrasBlast(owner, point, splash, melee);   // EXTRAS-HOOK: added content's targets of the same blast (Musou: its enemies)
     }

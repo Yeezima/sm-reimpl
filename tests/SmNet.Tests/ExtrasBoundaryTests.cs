@@ -88,6 +88,9 @@ public class ExtrasBoundaryTests
         ("src/SmSim/Simulation.cs", "ExtrasExecutionPin"),         // World.ExtrasExecutionPin(int, PlayerState before, ref PlayerState next), before the stepped state is stored: the alignment pin
         ("src/SmSim/Simulation.cs", "ExtrasExecutionStep"),        // World.ExtrasExecutionStep(), after ResolveDeaths and the pickups, before StepMatch: the state machine and the Classic offers
         ("src/SmSim/DamageScale.cs", "ExtrasExecutionDamage"),     // World.ExtrasExecutionDamage(int target, ref float scale), in DamageTakenScale after ExtrasDamageTaken (Warfront: the executor takes nothing during the move)
+        // Melee overhaul M1 (2026-12-21; docs/added-content.md section 22): each implemented once in Extras/MeleeOverhaul/ (SimConfig.MeleeOverhaul.cs, World.MeleeOverhaul.cs), gated on ContentExtras.MeleeOverhaul.
+        ("src/SmSim/MeleeOverhaul.cs", "ExtrasMeleeClockScale"),   // SimConfig.ExtrasMeleeClockScale(ref float), read by SimConfig.MeleeClockScale (Combat.StepPlayer's melee clock: x1.5)
+        ("src/SmSim/MeleeOverhaul.cs", "ExtrasMeleePush"),         // World.ExtrasMeleePush(MeleeHitClass, float, ref ReactionEntry), in World.MeleePush: every melee hit's push
         ("src/SmSim/ReactionWorld.cs", "ExtrasReactionBlocked"),   // World.ExtrasReactionBlocked(int target, ref bool), in TryReact: a locked executor does not react
         ("src/SmSim/ContentExtras.cs", "ExtrasKeepsOvershield"),   // SimConfig.ExtrasKeepsOvershield(ref bool), read by SimConfig.KeepsOvershield (Combat.StepPlayer's armour regeneration: Warfront's overshield never decays)
         // Executions X5a (2026-11-25): the client seams X5 and X6 fill (client/Extras/Executions/NetworkView.Executions.cs, Hud.ExecutionsHooks.cs), each a no-op without ContentExtras.Executions.

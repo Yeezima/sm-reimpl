@@ -28,14 +28,14 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1023 rows of the changes document.
+Scanned 5449 spec table rows: **4160 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1024 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 678 | 601 | 506 | 179 | 12 |
 | Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
-| Melee (critical) | 177 | 156 | 128 | 60 | 5 |
+| Melee (critical) | 187 | 166 | 135 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
@@ -53,14 +53,14 @@ Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4150** | 3812 | 2719 | 1221 | 37 |
+| **All areas** | **4160** | 3822 | 2726 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2864 |
-| confidence: medium | 1386 |
+| kind: ours | 2874 |
+| confidence: medium | 1393 |
 | confidence: low | 1213 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
@@ -1547,7 +1547,22 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-1B1EF033` | Fire cuts only with a shot (Classic) | the cancel table's Fire column (light swing, heavy strike, charge, tackle) ends an action only on a tick the shot or charge start can really leave: not while the trigger is locked since a no-shot evade (it never fires until let go and pressed again), not… | kind: ours; confidence: medium | lead 47 ruling (batch 4 rounds 4 and 6), following the owner's "No shot at all" and "Shoot at 0.3 s" (2026-12-05) | Fire cuts only with a shot (Classic): compare with SM1 by feel or video. Ours: the cancel table's Fire column (light swing, heavy strike, charge… | ☐ |
 | `R-07E95168` | Restore switch (evades) | `--old-move-fire-evades` on the server and every client: the 2026-12-01 move fire in Classic's evades (pistol fire in the roll, shortened to 2/3, the heavy hop and the side hop; a heavy's fire ends the heavy hop at `RangedAt`; a full-auto trigger held through… | kind: ours | ours | Restore switch (evades): compare with SM1 by feel or video. Ours: --old-move-fire-evades on the server and every client: the 2026-12-01… | ☐ |
 
-### Melee (gameplay-critical) (177)
+### Melee (gameplay-critical) (187)
+
+*Spec section: Added content: Melee overhaul M1 — the whole action 1.5x and a push on every melee hit (`MeleeOverhaul`, flag 512; Extended and Warfront; server and client; config hash; --old-melee)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-6FF3A8DD` | Melee overhaul: gate | the `MeleeOverhaul` flag (512), in the `extended` profile and the Warfront profile (no `--content` list name of its own); never in the faithful game or Musou Mode alone. `--old-melee` (server and every client) turns it off under the flag | kind: ours | brief melee-1221 v1 | Melee overhaul: gate: compare with SM1 by feel or video. Ours: the MeleeOverhaul flag (512), in the extended profile and the… | ☐ |
+| `R-47038320` | Melee overhaul: melee clock | 1.5x: every strike's clip time (hit, combo and Y windows, evade and move-on times, the stab and stomp releases, the clip's end) plays 1.5 s per second; the melee wait (a strike's lock to its combo window, a cancel's to its clip end) runs down at the same… (x) | kind: ours; confidence: medium | owner card 2026-12-20 "1.5x whole action" | Melee overhaul: melee clock: compare with SM1 by feel or video. Ours: 1.5x: every strike's clip time (hit, combo and Y windows, evade and… | ☐ |
+| `R-85D22626` | Melee overhaul: what the clock does not cover | the charge (bull rush, dash attack), the jump-pack attacks (ground pound, sword slash as a jump phase), the executions and the reaction clips run at their own speed | kind: ours; confidence: medium | ours (the brief names the melee action) | Melee overhaul: what the clock does not cover: compare with SM1 by feel or video. Ours: the charge (bull rush, dash attack), the jump-pack attacks (ground… | ☐ |
+| `R-897BE21D` | Melee overhaul: light strike push | 0.75 m over 0.15 s along the attacker-to-target line, carried by the light interrupt (`reaction_mp_melee`, which holds the target only for the push's ticks, then any input ends it); the light-melee-flinch (sim/light-melee-flinch) still applies. The interrupt… (m, s) | kind: ours; confidence: medium | owner "light about 0.5-1 m" | Melee overhaul: light strike push: compare with SM1 by feel or video. Ours: 0.75 m over 0.15 s along the attacker-to-target line, carried by the… | ☐ |
+| `R-771C66C5` | Melee overhaul: heavy strike and kick push | 3 m over 0.3 s (at least; a data push already farther is kept, its kind kept); the kick's push is its data push x 0.4 first (m, s) | kind: ours; confidence: medium | owner "heavy and charged 2-4 m" | Melee overhaul: heavy strike and kick push: compare with SM1 by feel or video. Ours: 3 m over 0.3 s (at least; a data push already farther is kept, its… | ☐ |
+| `R-748B7F58` | Melee overhaul: a string's last strike (finisher) | 5 m over 0.4 s (`MeleeStep.StringEnd`, light or heavy) (m, s) | kind: ours; confidence: medium | owner "finishers ... launch further" | Melee overhaul: a string's last strike (finisher): compare with SM1 by feel or video. Ours: 5 m over 0.4 s (MeleeStep.StringEnd, light or heavy). | ☐ |
+| `R-C870BF65` | Melee overhaul: charge push | 3.5 m over 0.3 s (the bull rush's and the dash attack's hit) (m, s) | kind: ours; confidence: medium | owner "heavy and charged 2-4 m" | Melee overhaul: charge push: compare with SM1 by feel or video. Ours: 3.5 m over 0.3 s (the bull rush's and the dash attack's hit). | ☐ |
+| `R-E6AF6E80` | Melee overhaul: stomp and ground pound push | 6 m x the blast's intensity at the target over 0.45 s; a target the data's `reaction_by_intensity` gives no entry (the pound below 0.8) is pushed in the light interrupt (m, s) | kind: ours; confidence: medium | owner "ground pound and stomp launch further" | Melee overhaul: stomp and ground pound push: compare with SM1 by feel or video. Ours: 6 m x the blast's intensity at the target over 0.45 s; a target the… | ☐ |
+| `R-48DED2CB` | Melee overhaul: what still blocks a push | every rule of `Reaction.CanReact` (evade and charge hyper armour, jump-pack flight, a strike's window without `BRANCH_HitReact`, a reaction before its `ReactAt`, the brace, stims), the executions' lock; the push is horizontal only (no lift); walls stop it and… | kind: ours | the existing reaction push (brief: "through the existing Reactions push") | Melee overhaul: what still blocks a push: compare with SM1 by feel or video. Ours: every rule of Reaction.CanReact (evade and charge hyper armour… | ☐ |
+| `R-81A5EA91` | Melee overhaul: gunfire and other blasts | unchanged (grenades, launchers, perk blasts, jump-pack landings other than the pound) | kind: ours | owner "Gunfire unchanged" | Melee overhaul: gunfire and other blasts: compare with SM1 by feel or video. Ours: unchanged (grenades, launchers, perk blasts, jump-pack landings other… | ☐ |
 
 *Spec section: Melee flow, the hammer in both hands and the transitions pass (anim/melee-flow; client only, not simulated, no protocol change)*
 
@@ -7171,6 +7186,12 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|---|
 | `C-807BF66F` | First shot from a lowered weapon, the pistol swing cancel, a fresh press while sprinting (player feel item 1, owner-approved 2026-11-29; lead rulings 2026-11-30) | the hip-fire graphs' `Set Weapon Ready` raise (pistol 0.167 s, rifle 0.2 s, heavy family 0.333 s); the sprint states go to fire on the trigger | the M31 raise wait; the 2026-11-01 no-fire sprint; the bolt pistol's swing cancel (not on a chain tick; the shot after the raise) | ours: a legal press fires on its tick (no raise), the plasma pistol's press charges at once and the pistols' swing cancel fires on its tick (chain and string-reset ticks included), a plasma charge below its first firing stage cut by the own swing or hop fires its tap, a fresh press that fires ends a ground sprint (the… | "Added content: first shot" | First shot from a lowered weapon, the pistol swing cancel…: compare with SM1 by feel or video. Ours: the hip-fire graphs' Set Weapon Ready raise (pistol 0.167 s, rifle… | ☐ |
+
+#### Melee overhaul M1: the whole melee action 1.5x and a push on every melee hit (`MeleeOverhaul`, flag 512; Extended and Warfront)
+
+| ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|---|
+| `C-63926263` | Melee speed and knockback (brief melee-1221 v1, owner 2026-12-20/21) | strikes play at their clips' speed; knockback is the data's `reaction_distance` (light hits interrupt without a push; the knife, grenades and the pound push 0 m) | the clips' speed; the data's knockback; light hits only flinch (2026-11-01) | ours: the melee clock 1.5x for the whole strike; every melee hit pushes (light 0.75 m, heavy and kick 3 m, a string's last strike 5 m, the charge 3.5 m, the stomp and pound 6 m x intensity); a light hit also starts the light interrupt to carry its push. `--old-melee` restores the original | "Added content: Melee overhaul M1" | Melee speed and knockback (brief melee-1221 v1, owner…: compare with SM1 by watching the reaction and timing it frame by frame. Ours: strikes play at their clips' speed; knockback is the data's… | ☐ |
 
 #### The Stalker's second zoom step (zoom-steps-1201; Extended and Warfront; a profile check, no flag)
 

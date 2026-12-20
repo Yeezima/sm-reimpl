@@ -25,6 +25,7 @@ public sealed partial class TuneCatalog
         rows.AddRange(AddedEquipmentRows());
         rows.AddRange(SelfUseRows());
         rows.AddRange(OrkBodyRows());
+        rows.AddRange(MeleeOverhaulRows());   // melee overhaul M1 (TuneCatalog.MeleeOverhaul.cs)
     }
 
     // ---- the added equipment's tunables (Equipment tab, global) ----

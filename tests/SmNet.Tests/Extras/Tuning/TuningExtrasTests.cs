@@ -41,6 +41,12 @@ public class TuningExtrasTests
 
     static readonly string[] SelfUseKeys = ["selfuse/{target}/count", "selfuse/{target}/initial_count", "selfuse/{target}/cooldown", "selfuse/{target}/use_release", "selfuse/{target}/use_duration"];
 
+    /// <summary>melee-1221 M1 (2026-12-21): the melee overhaul's rows (0x8060..0x806A, Melee &amp; actions tab).</summary>
+    static readonly string[] MeleeOverhaulKeys =
+    [
+        "melee_overhaul/speed", "melee_overhaul/light_push", "melee_overhaul/light_push_time", "melee_overhaul/heavy_push", "melee_overhaul/heavy_push_time", "melee_overhaul/finisher_push", "melee_overhaul/finisher_push_time", "melee_overhaul/charge_push", "melee_overhaul/charge_push_time", "melee_overhaul/blast_push", "melee_overhaul/blast_push_time",
+    ];
+
     static readonly string[] OrkBodyKeys =
     [
         "orkbody/{target}/health_max", "orkbody/{target}/health_regen_delay", "orkbody/{target}/health_regen_rate",
@@ -111,7 +117,8 @@ public class TuningExtrasTests
     {
         var cat = TuneCatalog.Default;
         var extras = cat.Rows.Where(r => r.Scope == TuneScope.Extras).ToList();
-        Assert.Equal([.. GlobalKeys, .. SelfUseKeys, .. OrkBodyKeys], extras.Select(r => r.Key));
+        Assert.Equal([.. GlobalKeys, .. SelfUseKeys, .. OrkBodyKeys, .. MeleeOverhaulKeys], extras.Select(r => r.Key));
+        Assert.All(MeleeOverhaulKeys, k => Assert.Equal(TuneTab.MeleeActions, Row(k).Tab));
         Assert.All(extras, r => Assert.True(r.Id >= TuneCatalog.ExtrasFirstId && r.Loaded is not null && !r.ReadOnly, r.Key));
         Assert.All(GlobalKeys.Concat(SelfUseKeys), k => Assert.Equal(TuneTab.Equipment, Row(k).Tab));
         Assert.All(OrkBodyKeys, k => Assert.Equal(TuneTab.BodyRegen, Row(k).Tab));

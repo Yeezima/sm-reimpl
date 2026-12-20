@@ -57,6 +57,13 @@ public enum ContentExtras : uint
     /// Musou Mode's profile or the faithful game. Its version (<c>FirstShot.Version</c>) is hashed only when this flag is set; the extended and Warfront hashes moved with it. Restore switch <c>--old-first-shot</c>. Its <c>--content</c> list name is <c>tap</c> (three letters, so the server's refusal of <c>extended</c> still fits its 200 characters).
     /// </summary>
     FirstShot = 256,
+    /// <summary>
+    /// Melee overhaul (owner-approved brief melee-1221 v1, M1; docs/added-content.md section 22): the whole melee action runs 1.5x as fast (the melee clock: wind-up, contact, recovery, combo windows)
+    /// and every melee hit pushes its target through the reaction push (light, heavy, finisher, charge and the pound/stomp blasts at their own distances; <c>Extras/MeleeOverhaul</c>). In
+    /// <see cref="ContentExtrasInfo.All"/> (Classic PvP Extended) and <see cref="ContentProfiles.WarfrontProfile"/>; never in Musou Mode's profile or the faithful game. Its version and tunables are hashed
+    /// only when this flag is set; the extended and Warfront hashes moved with it (2026-12-21). Restore switch <c>--old-melee</c>. No <c>--content</c> list name (a new one would push the server's refusal of <c>extended</c> past its 200 characters, the laser sight's precedent): it runs only in the two profiles.
+    /// </summary>
+    MeleeOverhaul = 512,
 }
 
 /// <summary>The build-wide facts about <see cref="ContentExtras"/> (C# 14 static extension members: <c>ContentExtras.WireVersion</c>, <c>ContentExtras.Compiled</c>).</summary>
@@ -115,7 +122,7 @@ public static class ContentExtrasInfo
         /// Every added content of the <c>extended</c> profile. <see cref="ContentExtras.Musou"/> is a mode of its own and not in it (its profile is
         /// <c>musou</c> alone); <see cref="Known"/> has every flag.
         /// </summary>
-        public static ContentExtras All => ContentExtras.Orks | ContentExtras.Gore | ContentExtras.LoyalistBarks | ContentExtras.Autocannon | ContentExtras.Weather | ContentExtras.Executions | ContentExtras.FirstShot;   // first shot (2026-11-30; the extended hash moved with it); executions X1 (2026-11-25; the extended hash moved with it); weather W3 (2026-11-21; the extended hash moved with it); the Classic autocannon since 2026-11-11 (the extended hash moved with it)
+        public static ContentExtras All => ContentExtras.Orks | ContentExtras.Gore | ContentExtras.LoyalistBarks | ContentExtras.Autocannon | ContentExtras.Weather | ContentExtras.Executions | ContentExtras.FirstShot | ContentExtras.MeleeOverhaul;   // melee overhaul M1 (2026-12-21; the extended hash moved with it); first shot (2026-11-30; the extended hash moved with it); executions X1 (2026-11-25; the extended hash moved with it); weather W3 (2026-11-21; the extended hash moved with it); the Classic autocannon since 2026-11-11 (the extended hash moved with it)
 
         /// <summary>Every flag this source tree knows: <see cref="All"/> and <see cref="ContentExtras.Musou"/>.</summary>
         public static ContentExtras Known => ContentExtras.All | ContentExtras.Musou;
@@ -139,7 +146,7 @@ public static class ContentProfiles
     public static bool IsMusouFamily(string? profile) => profile is Musou or Warfront;
 
     /// <summary>The flags of <see cref="Warfront"/>: Musou's simulation, the campaign and, since executions X1 (2026-11-25; the Warfront hash moved with it), <see cref="ContentExtras.Executions"/>.</summary>
-    public static ContentExtras WarfrontProfile => ContentExtras.Musou | ContentExtras.Warfront | ContentExtras.Executions | ContentExtras.FirstShot;   // first shot (2026-11-30; the Warfront hash moved with it)
+    public static ContentExtras WarfrontProfile => ContentExtras.Musou | ContentExtras.Warfront | ContentExtras.Executions | ContentExtras.FirstShot | ContentExtras.MeleeOverhaul;   // melee overhaul M1 (2026-12-21; the Warfront hash moved with it); first shot (2026-11-30; the Warfront hash moved with it)
 
     /// <summary>
     /// The profile a server or client runs without <c>--content</c> (the owner's default, 2026-10-28: he plays the Ork and gore). A one-line change
