@@ -1898,6 +1898,7 @@ public partial class NetworkView : Node3D
         };
         f.Seize = SeizeGround;
         if (f.Seize) FillPoints(f, me);
+        if (_hudView is not null) _hudView.CapturePoint = f.Seize ? SeizeSounds.OnPointWhilePlaying(OnPointIndex(me), match.State) : -1;   // capture-feedback-1220: the point the capture bar reads (Hud/Hud.CaptureBar.cs); review-1 F1: none unless the match is playing
 
         // Crosshair: red over a living enemy, its name under the bar, the aimed enemy's health bar.
         Ph("hud: crosshair ray");
