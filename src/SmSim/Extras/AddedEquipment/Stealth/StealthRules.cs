@@ -42,7 +42,7 @@ public static class StealthRules
         return null;
     }
 
-    /// <summary>Whether a kill at <paramref name="killTick"/> falls in the field's kill window (from its start to <see cref="AddedEquipmentRules.StealthKillWindow"/> s later, both ends in).</summary>
+    /// <summary>Whether a kill at <paramref name="killTick"/> falls in the field's kill window (from its start to <see cref="AddedEquipmentTuning.StealthKillWindow"/> s later, both ends in; read live: tuning-panel M3e).</summary>
     public static bool InKillWindow(in StealthField field, uint killTick, SimConfig c) =>
-        killTick >= field.StartTick && killTick <= field.StartTick + (uint)AddedEquipmentRules.Ticks(c, AddedEquipmentRules.StealthKillWindow);
+        killTick >= field.StartTick && killTick <= field.StartTick + (uint)AddedEquipmentRules.Ticks(c, c.AddedEquipmentTuning.StealthKillWindow);
 }

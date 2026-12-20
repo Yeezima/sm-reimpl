@@ -19,7 +19,7 @@ public sealed partial class GameServer
     public int OvershieldListsSent { get; private set; }
 
     partial void OvershieldCreated() =>
-        Log?.Invoke($"overshield: a layer of the class's full armour for {AddedEquipmentRules.OvershieldSeconds:0.#} s, one per life (rules {AddedEquipmentRules.Version})");
+        Log?.Invoke($"overshield: a layer of the class's full armour for {World.Config.AddedEquipmentTuning.OvershieldSeconds:0.#} s, one per life (rules {AddedEquipmentRules.Version})");   // tuning-panel M3e: the value in force at the start
 
     partial void OvershieldSend()
     {

@@ -43,6 +43,7 @@ public partial class NetworkView
     {
         int count = 0;
         bool changed = false;
+        var tuning = _config?.AddedEquipmentTuning ?? SmSim.Extras.AddedEquipment.AddedEquipmentTuning.Default;   // tuning-panel M3e
         foreach (var cloud in _smokeClouds)
         {
             if (count == MaxSmokeVolumes) break;
@@ -59,8 +60,8 @@ public partial class NetworkView
             var centre = look.Root.GlobalPosition;
             float age = SmokeRules.Age(cloud, tick, rate);
             changed |= SetOverlapVector(_overlapCores, count, centre.X, centre.Y, centre.Z,
-                SmokeRules.Radius(age) * AddedEquipmentRules.SmokeCoreFraction);
-            changed |= SetOverlapVector(_overlapLight, count, SmokeRules.Opacity(age), look.SunVisibility, 0f, 0f);
+                SmokeRules.Radius(age, tuning) * tuning.SmokeCoreFraction);
+            changed |= SetOverlapVector(_overlapLight, count, SmokeRules.Opacity(age, SmokeRules.Lasts(cloud, rate), tuning), look.SunVisibility, 0f, 0f);
             _overlapLooks[count++] = look;
         }
 
@@ -104,7 +105,7 @@ public partial class NetworkView
         if (_client?.Collision is not { } collision) return 1f;
         var ray = new System.Numerics.Vector3(direction.X, direction.Y, direction.Z);
         // A handful of long rays once per cloud give the interior light level without casting hard wall silhouettes on its surface.
-        float reach = SmSim.Extras.AddedEquipment.AddedEquipmentRules.SmokeRadius * 0.45f;
+        float reach = (_config?.AddedEquipmentTuning ?? SmSim.Extras.AddedEquipment.AddedEquipmentTuning.Default).SmokeRadius * 0.45f;   // tuning-panel M3e
         int open = 0;
         for (int i = 0; i < 5; i++)
         {
