@@ -233,7 +233,7 @@ public sealed partial class TuneCatalog
         };
 
         // ammunition (ids 220..229)
-        yield return Weapon(220, "ammo_clip", "Clip", "rounds", 1f, 65535f, TuneTiming.NextAction, w => w.ClipSize, (w, v) => w with { ClipSize = (int)v }) with
+        yield return Weapon(220, "ammo_clip", "Clip", "rounds", 1f, 65535f, TuneTiming.NextReload, w => w.ClipSize, (w, v) => w with { ClipSize = (int)v }) with
         {
             Whole = true, WireMax = 65535f, WireNote = "a u16 in the own record", Note = "the next reload fills to the new size (and every spawn)",
         };

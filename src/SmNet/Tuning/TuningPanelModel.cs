@@ -363,6 +363,8 @@ public sealed class TuningPanelModel(TuneCatalog catalog)
         TuneTiming.NextAction => "NEXT ACTION",
         TuneTiming.NextSpawn => "NEXT SPAWN",
         TuneTiming.NextMatch => "NEXT MATCH",
+        TuneTiming.NextReload => "NEXT RELOAD",
+        TuneTiming.NextDeath => "NEXT DEATH",
         _ => "",
     };
 
