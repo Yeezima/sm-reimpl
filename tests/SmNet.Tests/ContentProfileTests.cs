@@ -241,13 +241,15 @@ public class ContentProfileTests
     {
         string game = Game.Value!;
         var plain = GameplayTuning.Load(game).Config;
-        var faithful = GameplayTuning.LoadForMatch(game, ContentExtras.None).Config;
+        // launcher-off (2026-12-21): with the restore switch the faithful match tuning is the plain load exactly; by default it is the plain load without the launcher.
+        var faithful = GameplayTuning.LoadForMatch(game, ContentExtras.None, vengeanceLauncher: true).Config;
+        Assert.Equal(VengeanceLauncher.Apply(plain, restored: false).Hash(), GameplayTuning.LoadForMatch(game, ContentExtras.None).Config.Hash());
         Assert.DoesNotContain(faithful.Classes, c => c.Race == Race.Orks || c.Name.StartsWith("ork", StringComparison.Ordinal));
         Assert.Empty(faithful.Bodies);
         Assert.Equal(ContentExtras.None, faithful.Extras);
         Assert.Equal(plain.Hash(), faithful.Hash());
 
-        var orks = GameplayTuning.LoadForMatch(game, ContentExtras.Orks).Config;
+        var orks = GameplayTuning.LoadForMatch(game, ContentExtras.Orks, vengeanceLauncher: true).Config;
         Assert.Contains(orks.Classes, c => c.Race == Race.Orks);
         Assert.Equal(ContentExtras.Orks, orks.Extras);
         Assert.NotEqual(faithful.Hash(), orks.Hash());
@@ -255,7 +257,7 @@ public class ContentProfileTests
         Assert.Equal(GameplayTuning.Load(game, GameplayTuning.MatchOrk()).Config.Hash(), (orks with { Extras = ContentExtras.None }).Hash());
 
         // Gore alone: no Ork class either, but another hash than faithful.
-        var gore = GameplayTuning.LoadForMatch(game, ContentExtras.Gore).Config;
+        var gore = GameplayTuning.LoadForMatch(game, ContentExtras.Gore, vengeanceLauncher: true).Config;
         Assert.DoesNotContain(gore.Classes, c => c.Race == Race.Orks);
         Assert.NotEqual(faithful.Hash(), gore.Hash());
     }

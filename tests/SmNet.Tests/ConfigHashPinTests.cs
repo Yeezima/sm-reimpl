@@ -38,7 +38,9 @@ public class ConfigHashPinTests(ITestOutputHelper output)
     public void The_faithful_and_extended_match_configs_hash_as_before()
     {
         string game = Game.Value!;
-        var faithfulConfig = GameplayTuning.LoadForMatch(game, ContentExtras.None).Config;
+        // launcher-off (owner 2026-12-21, temporary): the pins below are the configs with the restore switch --vengeance-launcher (vengeanceLauncher: true), byte for byte as before;
+        // the default (the launcher out of the classes' lists) hashes as LauncherOff* (The_launcher_off_match_configs_hash_apart_from_the_restore_switch).
+        var faithfulConfig = GameplayTuning.LoadForMatch(game, ContentExtras.None, vengeanceLauncher: true).Config;
         ulong faithful = faithfulConfig.Hash();
         Assert.Equal(RestoredFaithfulHash, (faithfulConfig with { SprintRamp = null }).Hash());   // the restore switch hashes as before the ramp
         output.WriteLine($"faithful 0x{faithful:X16}UL");
@@ -46,12 +48,48 @@ public class ConfigHashPinTests(ITestOutputHelper output)
         if (ContentExtras.Compiled)
         {
             Assert.True(ContentProfiles.TryParse(ContentProfiles.Extended, out var flags, out _));
-            var extendedConfig = GameplayTuning.LoadForMatch(game, flags).Config;
+            var extendedConfig = GameplayTuning.LoadForMatch(game, flags, vengeanceLauncher: true).Config;
             extended = extendedConfig.Hash();
             Assert.Equal(RestoredExtendedHash, (extendedConfig with { SprintRamp = null }).Hash());
             output.WriteLine($"extended 0x{extended:X16}UL");
         }
         Assert.Equal(FaithfulHash, faithful);
         if (extended is { } e) Assert.Equal(ExtendedHash, e);
+    }
+
+    /// <summary>launcher-off (owner 2026-12-21, temporary; <see cref="VengeanceLauncher"/>): the default match configs, the Vengeance Launcher and its perks out of the classes' lists.</summary>
+    const ulong LauncherOffFaithfulHash = 0x3DB42E868E8F23ADUL, LauncherOffExtendedHash = 0x6752A05659684208UL;   // captured 2026-12-21 on 8cb8cac8 + launcher-off (restored: FaithfulHash, ExtendedHash). Warfront 0x903FDEFC7BE17898 -> 0x3FFEB9E7C1A2B7F4, Musou 0xC22D8D60F2190846 -> 0x4B3EC52D3C01B5DA (not pinned)
+
+    [ContentProfileTests.InstallFact]
+    public void The_launcher_off_match_configs_hash_apart_from_the_restore_switch()
+    {
+        // Every profile's hash moves with the switch (Classic Faithful and Extended pinned; Warfront and Musou checked apart): server and clients need the same switch.
+        // The protocol is unchanged. The data's Tactical offers the launcher on both sides; with the switch off no class does.
+        string game = Game.Value!;
+        var faithful = GameplayTuning.LoadForMatch(game, ContentExtras.None).Config;
+        Assert.True(VengeanceLauncher.Hidden(faithful));
+        Assert.True(VengeanceLauncher.Offered(GameplayTuning.LoadForMatch(game, ContentExtras.None, vengeanceLauncher: true).Config));
+        output.WriteLine($"faithful launcher off 0x{faithful.Hash():X16}UL");
+        ulong? extended = null;
+        if (ContentExtras.Compiled)
+        {
+            Assert.True(ContentProfiles.TryParse(ContentProfiles.Extended, out var flags, out _));
+            var e = GameplayTuning.LoadForMatch(game, flags).Config;
+            Assert.True(VengeanceLauncher.Hidden(e));
+            extended = e.Hash();
+            output.WriteLine($"extended launcher off 0x{extended:X16}UL");
+            foreach (var name in new[] { "warfront", "musou" })
+            {
+                Assert.True(ContentProfiles.TryParse(name, out var profile, out _), name);
+                var off = GameplayTuning.LoadForMatch(game, profile).Config;
+                var on = GameplayTuning.LoadForMatch(game, profile, vengeanceLauncher: true).Config;
+                Assert.True(VengeanceLauncher.Hidden(off), name);
+                Assert.True(VengeanceLauncher.Offered(on), name);
+                Assert.NotEqual(on.Hash(), off.Hash());
+                output.WriteLine($"{name}: launcher on 0x{on.Hash():X16}UL, off 0x{off.Hash():X16}UL");
+            }
+        }
+        Assert.Equal(LauncherOffFaithfulHash, faithful.Hash());
+        if (extended is { } x) Assert.Equal(LauncherOffExtendedHash, x);
     }
 }

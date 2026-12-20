@@ -102,7 +102,8 @@ public static partial class BotLoadouts
 
     /// <summary>
     /// Every Classic PvP preset for a match of config <paramref name="c"/>: the original eight, the 2026-12-01 ones and what added content registers under its flag (<see cref="ExtrasPresets"/>:
-    /// the autocannon's Outrider). Not filtered by legality (<see cref="LegalFor"/> is).
+    /// the autocannon's Outrider). Not filtered by legality (<see cref="LegalFor"/> is). A preset carrying the Vengeance Launcher (the Grenadier) is left out while the config hides the
+    /// launcher (<see cref="VengeanceLauncher"/>, launcher-off 2026-12-21).
     /// </summary>
     public static IReadOnlyList<BotPreset> ClassicAll(SimConfig c)
     {
@@ -110,6 +111,8 @@ public static partial class BotLoadouts
         list.AddRange(OriginalPresets);
         list.AddRange(AddedPresets);
         if (c.Extras != ContentExtras.None) ExtrasPresets(c, list);   // EXTRAS-HOOK: added content's presets (the autocannon's Outrider, under ContentExtras.Autocannon)
+        // launcher-off (owner, 2026-12-21, temporary): with the Vengeance Launcher off (VengeanceLauncher.Apply) the Grenadier / Ruinbringer leaves the pool; --vengeance-launcher restores it.
+        if (VengeanceLauncher.Hidden(c)) list.RemoveAll(p => VengeanceLauncher.IsLauncher(p.Primary ?? "") || VengeanceLauncher.IsLauncher(p.Second ?? ""));
         return list;
     }
 

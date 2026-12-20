@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data with high confidence), 455 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1023 rows of the changes document.
+Scanned 5445 spec table rows: **4155 tagged**, 834 not tagged (read from data with high confidence), 456 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1024 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 678 | 601 | 506 | 179 | 12 |
+| Movement (critical) | 683 | 606 | 506 | 179 | 12 |
 | Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 5439 spec table rows: **4150 tagged**, 834 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4150** | 3812 | 2719 | 1221 | 37 |
+| **All areas** | **4155** | 3817 | 2719 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2864 |
+| kind: ours | 2869 |
 | confidence: medium | 1386 |
 | confidence: low | 1213 |
 | notes: ours | 520 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (678)
+### Movement (gameplay-critical) (683)
 
 *Spec section: Extracted parameters*
 
@@ -280,6 +280,16 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-8A01DA8A` | Sprint stop: curve | the horizontal velocity keeps its direction and v² falls at a constant rate from at most sprint speed (a faster body, e.g. a roll ended by a branch, stops as from a full sprint: the review of 2026-10-29), sprint speed² / `SprintStopTime` = 97.2 m²/s³: from 9… (m/s, s, m) | kind: ours; confidence: low | the curve ours, the time the data's | Sprint stop: curve: compare with SM1 by timing a run over a known distance. Ours: the horizontal velocity keeps its direction and v² falls at a… | ☐ |
 | `R-4B21E0A4` | Sprint stop: cancels | any movement key (the stick), Jump (the roll or take-off), Fire or Aim held end it at once into the normal movement (the ground acceleration rule from the speed it has: W runs on, Fire or Aim brakes in about 0.2 s); an attack, a reaction, a charge, an evade… | kind: ours; confidence: low | the owner's request; the list ours | Sprint stop: cancels: compare with SM1 by timing a run over a known distance. Ours: any movement key (the stick), Jump (the roll or take-off), Fire or… | ☐ |
 | `R-01561799` | Sprint stop: the client | posing the stop clip by the simulation: `SprintStop.ClipTime(speed, config)` = `SprintStopTime` − speed² / rate (0 at sprint speed, `SprintStopTime` at rest), and the record's flag; not posed in this branch (the locomotion client is another branch's) (s) | kind: ours; confidence: low | ours | Sprint stop: the client: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: posing the stop clip by the simulation: SprintStop.ClipTime(speed… | ☐ |
+
+*Spec section: Vengeance Launcher off, temporarily (launcher-off, 2026-12-21; config hash, no protocol change; every mode)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-3F737774` | Vengeance Launcher offered | **no**: `ranged_grenade_launcher` (both sides) out of every class's primary list, so out of the second primary's list (Weapon Versatility), every customizer list and Musou's golden drops; every profile (Faithful, Extended, Warfront, Musou) | kind: ours | owner 2026-12-21 (card "Hidden; saved loadouts fall back") | Vengeance Launcher offered: compare with SM1 by feel or video. Ours: no: ranged_grenade_launcher (both sides) out of every class's primary… | ☐ |
+| `R-F56B57DC` | Launcher perks offered | **no**: `mp_perk_weap_gren_launcher_automatic` (Vengeance Projectiles) and `mp_perk_weap_gren_launcher_more_ammo` (Vengeance Payload) out of every class's perk list and the customizer's perk lists | kind: ours | owner 2026-12-21 | Launcher perks offered: compare with SM1 by feel or video. Ours: no: mp_perk_weap_gren_launcher_automatic (Vengeance Projectiles) and… | ☐ |
+| `R-28BFCEAB` | A saved or old launcher request | resolves to the class default: the bolter (primary) and the class default perk (perk 1) or none (perk 2); a custom class keeps the stored names (another build's pick, `CustomizationCatalog.IsForeignPick`) and shows and plays the default until the switch… | kind: ours | owner 2026-12-21 (card) | A saved or old launcher request: compare with SM1 by feel or video. Ours: resolves to the class default: the bolter (primary) and the class… | ☐ |
+| `R-C85A6107` | Grenadier bot preset (Ruinbringer on Chaos) | **not in the pool**: `BotLoadouts.ClassicAll` leaves out every preset carrying the launcher while the match config hides it (`VengeanceLauncher.Hidden`); `--bot-preset grenadier` finds nothing, a bot reporting it is refused | kind: ours | owner 2026-12-21 (card "Remove the preset") | Grenadier bot preset (Ruinbringer on Chaos): compare with SM1 by feel or video. Ours: not in the pool: BotLoadouts.ClassicAll leaves out every preset… | ☐ |
+| `R-19A396FE` | Weapon boxes and drops | no change needed: Classic's drops are ammunition cases (no weapon pickups); Musou's golden drops draw from the class's primary list, which no longer has the launcher | kind: ours | code reading 2026-12-21 | Weapon boxes and drops: compare with SM1 by feel or video. Ours: no change needed: Classic's drops are ammunition cases (no weapon… | ☐ |
 
 *Spec section: Sprint ramp (sprint-ramp-1213; protocol 100, used by the simulation)*
 
@@ -7210,6 +7220,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 
 | ID | Change | Original | Here | Decision / record | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
+| `C-F2B71A44` | Vengeance Launcher removed, temporarily (launcher-off, 2026-12-21; every mode; config hash) | The Tactical Marine and the Chaos Space Marine unlock the Vengeance Launcher (primary, level 22) and its two weapon perks; the Grenadier bot preset (ours) carried it | The launcher and its perks are in no loadout list, customizer row, Weapon Versatility second primary or Musou drop; a saved launcher loadout spawns with the bolter and the class default perk (the stored names are kept); the Grenadier / Ruinbringer bot preset is out of the pool. Restore switch `--vengeance-launcher`… | Owner 2026-12-21: "remove the grenade launcher and associated bot loadout profile for that weapon - form all game modes, temporarily"; cards "Hidden; saved loadouts fall back", "Remove the preset"; spec "Vengeance Launcher off, temporarily" | Vengeance Launcher removed, temporarily (launcher-off…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-2AEA28CF` | Shell casings fall faster | The ejected casing's spray falls with the effect data's gravity | The casing itself falls with its particle's gravity Ã— 2.5 (ours); smoke and other effects unchanged | Owner 2026-11-01: casings "far too floaty" | Shell casings fall faster: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-3E067287` | Networking | Peer-hosted matches | Server-authoritative dedicated servers: input commands up, snapshots down, prediction, reconciliation, interpolation, lag compensation. Clients never learn other players' health, shield, ammunition or heat, with two narrow exceptions: the readout perks' enemy bars (protocol 44) and, since protocol 96 (death screen M4… | The project's one intended change (CLAUDE.md "Goal"); docs/architecture.md; spec "What other players see" | Networking: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-786B4BB2` | No melee hit-stop, no hit shake (feel/camera-hitstop) | The original's hit presentation is not decoded; the hit-stop and shake were our own addition in feel/melee-lock | A landed melee hit does not hold the attacker's or the victim's clips, shakes neither the attacker's nor the victim's camera; the camera assist toward the lock stays. Opt-in `--hit-stop` restores the hold and the shakes | Owner's decision 2026-10-29: "remove the stop hit/screen freeze/shake effect when attacking an enemy in melee" | No melee hit-stop, no hit shake (feel/camera-hitstop): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
@@ -8234,6 +8245,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-D196B53C` | Bots | The three jumps, the dash attack's walls and the air slash's swing (feel/jump-pack-2; protocol 38, used by the simulation) |
 | `R-ACF31455` | Evade: spacing | Action lock scale and the sprint stop (feel/locks-sprint-stop; protocol 36, used by the simulation) |
 | `R-267A54F6` | Protocol 36 | Action lock scale and the sprint stop (feel/locks-sprint-stop; protocol 36, used by the simulation) |
+| `R-1D1A8E2A` | Config hash | Vengeance Launcher off, temporarily (launcher-off, 2026-12-21; config hash, no protocol change; every mode) |
 | `R-508F67D9` | Sprint ramp: config hash | Sprint ramp (sprint-ramp-1213; protocol 100, used by the simulation) |
 | `R-B99D16BA` | Sprint ramp: wire (protocol 100) | Sprint ramp (sprint-ramp-1213; protocol 100, used by the simulation) |
 | `R-136EE8C9` | Kill feed | Teams and Annihilation (M15, used by the simulation) |

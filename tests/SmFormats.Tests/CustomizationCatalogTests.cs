@@ -592,6 +592,36 @@ public partial class CustomizationCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Vengeance_launcher_off_hides_the_launcher_and_its_perks_from_every_list_and_the_switch_restores_them()
+    {
+        // launcher-off (owner, 2026-12-21, temporary): the creator's lists in every profile lose the launcher (primary and, through it, the second primary) and its weapon perks;
+        // --vengeance-launcher (VengeanceLauncher.Restored) keeps them. A catalogue without them is returned as it is.
+        var global = BafDocument.Read(GlobalBaf());
+        var data = PerkCatalog.Build(global, name => name.StartsWith("mp_perk") ? BafDocument.Read(Gear("perk")) : BafDocument.Read(Gear(name.Contains("pistol") ? "pistol" : "melee")), null, []);
+        Assert.Same(data, data.For(ContentExtras.None, vengeanceLauncher: false));   // nothing to hide
+        var bolter = new LoadoutItem("sm_mp_ranged_bolter", "ranged", "Bolter", "", 1, true, null, null);
+        var launcher = new LoadoutItem("sm_mp_ranged_grenade_launcher", "ranged", "Vengeance Launcher", "", 22, true, null, null);
+        var payload = new PerkInfo("mp_perk_weap_gren_launcher_more_ammo", null, PerkKind.Weapon, 1, null, "Vengeance Payload", "");
+        var projectiles = new PerkInfo("mp_perk_weap_gren_launcher_automatic", null, PerkKind.Weapon, 1, null, "Vengeance Projectiles", "");
+        var perks = data.WithClasses(c => c.Role == "tactical" ? c with { Primary = c.Primary with { Items = [bolter, launcher], Selectable = true }, Perks = [.. c.Perks, projectiles, payload] } : c);
+        var off = perks.For(ContentExtras.None, vengeanceLauncher: false);
+        var tactical = off.Class("sm - tactical")!;
+        Assert.DoesNotContain(tactical.Primary.Items, i => VengeanceLauncher.IsLauncher(i.Name));
+        Assert.DoesNotContain(tactical.Perks, p => VengeanceLauncher.IsLauncherPerk(p.Name));
+        Assert.Equal(perks.Class("sm - tactical")!.Primary.Items.Where(i => i != launcher), tactical.Primary.Items);   // the rest in order
+        Assert.Equal("sm_mp_ranged_bolter", tactical.Primary.Default!.Name);
+        Assert.Same(perks.Class("sm - assault marine"), off.Class("sm - assault marine"));
+        Assert.DoesNotContain(off.All, p => VengeanceLauncher.IsLauncherPerk(p.Name));
+        // The restore switch: the lists as the data has them.
+        Assert.Same(perks, perks.For(ContentExtras.None, vengeanceLauncher: true));
+        Assert.Contains(launcher, perks.For(ContentExtras.None, vengeanceLauncher: true).Class("sm - tactical")!.Primary.Items);
+        // Every profile: Classic Extended and Musou (added items first, then the launcher out).
+        if (ContentExtras.Compiled)
+            foreach (var profile in new[] { ContentExtras.All & ~ContentExtras.Musou, ContentExtras.Musou })
+                Assert.DoesNotContain(perks.For(profile, vengeanceLauncher: false).Classes.SelectMany(c => c.Primary.Items), i => VengeanceLauncher.IsLauncher(i.Name));
+    }
+
+    [Fact]
     public void Bolter_pistols_are_marked_only_for_classes_that_list_True_Grit()
     {
         // The rule is data-implied: only a class whose perk list has True Grit marks the pistol-slot bolters.
