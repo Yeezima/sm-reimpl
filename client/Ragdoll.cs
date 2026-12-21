@@ -310,6 +310,7 @@ public sealed partial class Ragdoll : Node3D
             AddChild(body);
             foreach (var s in b.Shapes) body.AddChild(new CollisionShape3D { Shape = s.Shape, Transform = s.Local });
             body.GlobalTransform = skeletonToWorld * _deathBody[i];
+            SmClient.Physics.PhysicsRate.Placed(body);   // perf-1221 P6 g2: Sync reads it this frame, before the end-of-frame reset
             float scale = i == def.FocusBody ? 1.5f : 1f;
             body.LinearVelocity = velocity + kick * scale;
             if (clipLinear is not null && clipAngular is not null)
@@ -430,7 +431,7 @@ public sealed partial class Ragdoll : Node3D
         var toSkeleton = skeleton.GlobalTransform.AffineInverse();
         int n = def.Bodies.Length;
         var now = new Transform3D[n];
-        for (int i = 0; i < n; i++) if (_bodies[i] is { } body) now[i] = toSkeleton * body.GlobalTransform;
+        for (int i = 0; i < n; i++) if (_bodies[i] is { } body) now[i] = toSkeleton * SmClient.Physics.PhysicsRate.Drawn(body);   // perf-1221 P6 g2: the bodies as drawn between physics steps
         int bones = skeleton.GetBoneCount();
         for (int b = 0; b < bones; b++)
         {

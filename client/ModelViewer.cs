@@ -163,6 +163,10 @@ public partial class ModelViewer : Node3D
             return;
         }
 
+        // perf-1221 P6 g2 (owner card 2026-12-21, "Make 30 + smoothing default"): 30 physics steps a second with the physics bodies interpolated, for every client
+        // but a lean bot (BotLean keeps its own 30 without interpolation); --physics-ticks 60 is the behaviour before (Physics/PhysicsRateRules.cs).
+        if (!SmNet.LeanBot.Decide(args.ContainsKey("bot"), DisplayServer.GetName(), OS.GetCmdlineUserArgs())) SmClient.Physics.PhysicsRate.Apply(GetTree(), args);
+
         var notes = new List<string>();
         string status;
         try
@@ -411,13 +415,7 @@ public partial class ModelViewer : Node3D
                 try { System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency; }
                 catch (Exception e) when (e is ArgumentOutOfRangeException or NotSupportedException or InvalidOperationException) { GD.Print($"gc: latency mode not set ({e.Message}); the runtime's default stays"); }
             }
-            // polish pass P1 (2026-11-10, measurement aid): --physics-ticks <n> sets the engine's physics steps a second for a human client (Godot's default 60; a lean bot's 30 is
-            // BotLean's). The baseline measured a 1.65 ms physics step a frame on Manufactorum with no active body; this aid measures what a lower rate saves before any default changes.
-            if (!bot && args.GetValueOrDefault("physics-ticks") is { } pt && int.TryParse(pt, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int physicsTicks) && physicsTicks is >= 10 and <= 240)
-            {
-                Engine.PhysicsTicksPerSecond = physicsTicks;
-                GD.Print($"physics: {physicsTicks} steps a second (--physics-ticks; the default is 60)");
-            }
+            // The physics steps a second (polish P1's --physics-ticks aid) are set at start since perf-1221 P6 g2 (_Ready, PhysicsRate).
             int wait = args.GetValueOrDefault("wait-players") is { } w && int.TryParse(w, out var n) ? n : bot ? 2 : 1;
             var side = NetworkView.ParseSide(args.GetValueOrDefault("side"));
             string target = args.GetValueOrDefault("connect") ?? "";

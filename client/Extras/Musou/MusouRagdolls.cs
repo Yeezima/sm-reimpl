@@ -206,6 +206,7 @@ public sealed partial class MusouRagdolls : Node3D
             body.LinearDamp = 0f; body.AngularDamp = FlightAngularDamp; body.GravityScale = 1f;
             body.LinearVelocity = toWorld * (velocity + tumble.Cross(body.Transform.Origin - chest));
             body.AngularVelocity = toWorld * tumble;
+            SmClient.Physics.PhysicsRate.Placed(body);   // perf-1221 P6 g2: a pooled doll thrown again is drawn where it starts, not slid from where it lay
         }
         doll.Flying = true;
         doll.FlightEnd = SmNet.Extras.Musou.MusouFling.FlightSeconds(new System.Numerics.Vector3(velocity.X, velocity.Y, velocity.Z)) + FlightSlack;
@@ -312,7 +313,7 @@ public sealed partial class MusouRagdolls : Node3D
 
     void Place(Doll doll, float sink)
     {
-        var chest = doll.Bodies[_def.FocusBody].Transform.Origin;
+        var chest = SmClient.Physics.PhysicsRate.DrawnLocal(doll.Bodies[_def.FocusBody]).Origin;   // perf-1221 P6 g2: as drawn between physics steps
         doll.Root.Transform = new Transform3D(Basis.FromScale(Vector3.One * doll.Scale), chest - new Vector3(0f, 0f, sink));
     }
 
@@ -320,8 +321,8 @@ public sealed partial class MusouRagdolls : Node3D
     void Sync(Doll doll, float sink)
     {
         Place(doll, sink);
-        var toSkeleton = new Transform3D(Basis.Identity, -doll.Bodies[_def.FocusBody].Transform.Origin);
-        for (int i = 0; i < _now.Length; i++) _now[i] = toSkeleton * doll.Bodies[i].Transform;
+        var toSkeleton = new Transform3D(Basis.Identity, -SmClient.Physics.PhysicsRate.DrawnLocal(doll.Bodies[_def.FocusBody]).Origin);
+        for (int i = 0; i < _now.Length; i++) _now[i] = toSkeleton * SmClient.Physics.PhysicsRate.DrawnLocal(doll.Bodies[i]);   // perf-1221 P6 g2: as drawn between physics steps
         var skeleton = doll.Skeleton;
         int bones = skeleton.GetBoneCount();
         for (int b = 0; b < bones; b++)

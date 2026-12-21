@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5456 spec table rows: **4164 tagged**, 834 not tagged (read from data with high confidence), 458 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1026 rows of the changes document.
+Scanned 5456 spec table rows: **4165 tagged**, 834 not tagged (read from data with high confidence), 457 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1027 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -50,17 +50,17 @@ Scanned 5456 spec table rows: **4164 tagged**, 834 not tagged (read from data wi
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 30 | 23 | 11 | 20 | 0 |
 | Networking and render smoothing | 202 | 190 | 34 | 95 | 7 |
-| Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
+| Core simulation (provisional values) | 920 | 873 | 679 | 242 | 1 |
 | General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4164** | 3826 | 2726 | 1221 | 37 |
+| **All areas** | **4165** | 3827 | 2727 | 1221 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2877 |
-| confidence: medium | 1386 |
+| kind: ours | 2878 |
+| confidence: medium | 1387 |
 | confidence: low | 1220 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
@@ -4042,7 +4042,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-3D7AA744` | Re-arm | a new pause needs **0.6 s** after the last one ends, so a target that keeps dashing round the bot is tracked between pauses (s) | kind: ours; notes: estimate | ours | Re-arm: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a new pause needs 0.6 s after the last one ends, so a target that… | ☐ |
 | `R-6B931929` | Fresh start | after **0.25 s** without a bot tick (dead, out of play) the next tick takes the wanted view at once (s) | kind: ours; notes: estimate | ours | Fresh start: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after 0.25 s without a bot tick (dead, out of play) the next tick… | ☐ |
 
-### Core simulation (provisional values) (919)
+### Core simulation (provisional values) (920)
 
 *Spec section: Provisional values in use*
 
@@ -5094,6 +5094,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-A6224793` | Sound instance limits, the flags read | the advanced-settings bytes are read as kill newest, virtual behaviour, ignore the parents' limit (`SoundBank.cs`); the all-parents rule (every limiting node of the chain counts) and the -60 dB below-threshold cut are ours; a misread would reach hit confirms… | kind: estimate; confidence: low; notes: interpretation; notes: unverified | interpretation of the v56 bank layout, unverified by listening | Sound instance limits, the flags read: compare with SM1 by listening A/B at the same distance and state. Ours: the advanced-settings bytes are read as kill newest, virtual… | ☐ |
 | `R-70ACA5F0` | Revived loops resume | a looping non-positioned voice demoted under the -60 dB threshold (a virtual voice) goes on from its running position when it is revived ((now - started) modulo the stream's length), not from its start as before (s) | kind: ours; confidence: medium | ours (review of 2026-11-10) | Revived loops resume: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a looping non-positioned voice demoted under the -60 dB threshold (a… | ☐ |
 | `R-F660BE9D` | Performance readout | **F3** cycles OFF (default), FPS (frames a second over the last second, the mean and worst frame of that second), FPS + NETWORK (plus the ping from the snapshot echoes, the snapshot loss over 3 s, the interpolation delay and the input slack the server… (s) | kind: ours | ours (a tester aid; the original had no such readout) | Performance readout: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: F3 cycles OFF (default), FPS (frames a second over the last second… | ☐ |
+| `R-04500E6C` | Client physics rate | **30** Godot physics steps a second with Godot's physics interpolation on for the physics bodies only (ragdoll bodies, dropped magazines, ground-pound chunks, execution heads, Musou dolls; each reset when placed, and handed back to the client when it sinks… (steps/s) | kind: ours; confidence: medium | the owner's card (2026-12-21: "Make 30 + smoothing default"); the rate is ours | Client physics rate: compare with SM1 by feel or video. Ours: 30 Godot physics steps a second with Godot's physics interpolation on… | ☐ |
 | `R-9875635A` | Ashfall grime in safe mode | folded (FAST) whatever the Graphics option says while safe mode is on; `--ashfall-grime-exact-safe` restores the option's choice | kind: ours; confidence: medium | ours (the perf pass measured the overlay at 0.5 to 1.2 ms GPU and up to 580 draw calls) | Ashfall grime in safe mode: compare with SM1 by feel or video. Ours: folded (FAST) whatever the Graphics option says while safe mode is… | ☐ |
 
 *Spec section: Musou Mode: GPU spray particles (musou/gpu-particles, 2026-11-10; client only, Musou Mode only; no simulation, wire, protocol, config-hash or rules-version change)*
@@ -8135,6 +8136,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-670D82F9` | Musou: the client's own volleys and raised gun caps (musou-net-budget, owner 2026-11-09) | No Musou Mode in the original | Ours (added content; the owner: "maximize client sided rendering/drawing effects"): gun Orks the simulation gave no shooter token fire cosmetic bursts (misses only) on each client; Ork tracers every 2nd round, effects out to 70/120/45 m and 120 flashes, 60 tracers, 40 impacts a second; the Guardsmen's shot effects out… | The owner's visual showcase brief | Musou: the client's own volleys and raised gun caps…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-2C77448D` | Musou: gore by source (musou-net-budget, owner 2026-11-09) | No Musou Mode in the original | Ours (added content; the owner: the players' attacks, then the allied Marines', first for gore): own hits and kills get their own effect rate, reach and blood cap, then the allies', then the rest; own blood above allied blood above the crowd's tracers when the effects are full; the server sends the players' hits… | The owner's gore report | Musou: gore by source (musou-net-budget, owner 2026-11-09): not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-82FCC980` | Ashfall grime FAST option (musou/perf-pass, owner 2026-11-08) | No Musou Mode in the original | Ours (added content; the owner: "option in Graphics"): Options > Graphics > Ashfall grime, EXACT (the overlay, default) or FAST (folded into derived kit materials for weak GPUs; close, not exact) | Musou performance pass and the owner's battle decisions | Ashfall grime FAST option (musou/perf-pass, owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
+| `C-EB5B69BE` | Client physics at 30 steps a second, drawn smoothly (perf-1221 P6 g2, 2026-12-21; every mode, client only, presentation only) | SM1's own rate for its ragdolls and debris is unknown; this client ran Godot's default 60 physics steps a second without interpolation until now | Ours (the owner's card of 2026-12-21, "Make 30 + smoothing default", after side-by-side clips): Godot physics in the client moves only ragdolls, dropped magazines, ground-pound chunks and execution heads; it now steps 30 times a second and those bodies are drawn interpolated between steps, so they look as smooth as… | spec "Client physics rate" | Client physics at 30 steps a second, drawn smoothly…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-2EB2F140` | FSR 2 upscaling setting (musou/perf-pass; every mode, default off) | SM1 (2011) had no upscaler | Ours (the owner's brief): Options > Graphics > Upscaling, Godot's built-in AMD FSR 2.2 (Native AA, Quality 0.67, Balanced 0.59, Performance 0.5), Forward+ only; off by default, so Classic PvP looks as before | Musou performance pass and the owner's battle decisions | FSR 2 upscaling setting (musou/perf-pass; every mode…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-5B468C45` | Plasma release, plasma gun arms, hit-confirm distance, regen glow (night/weapon-fx, 2026-11-06; its stuck hit effects were reverted 2026-11-08) | Own charged plasma ball drawn without the 100 ms interpolation delay; no body recoil clip for the plasma gun; the shooter's hit confirmation falls from 0 dB at 2 m to -18 dB at 40 m and beyond; the armour-regeneration glow is the break glow in yellow | Original behaviour of these four is unknown (owner's requests); the 2 m / 40 m / -18 dB numbers and the yellow are ours | Spec "Plasma release, plasma gun arms, stuck hit effects, hit-confirm distance, regen glow (night/weapon-fx ...)" | Plasma release, plasma gun arms, hit-confirm distance…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-0BF3718D` | Musou: Ork movement feel and the 300 m active range (musou-ork-movement, owner 2026-11-09) | No Musou Mode in the original | Ours (added content; the owner: "storm boys do a lot of walking in place ... reduce their movement floatiness ... fan out more ... increase the distance for active ork behavior and rendering - 300m"): the crowd's run clip follows each Ork's drawn speed (idle when he stands, played at his stride's rate); a running Ork… | Musou Mode: Ork movement feel | Musou: Ork movement feel and the 300 m active range…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
@@ -8616,7 +8618,6 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-866FC7E6` | `LOADTIME` line | Polish pass P1 (claude/polish-p1, 2026-11-10; client, server runtime and options; no simulation, wire, protocol or config-hash change) |
 | `R-900DB710` | Server GC latency mode | Polish pass P1 (claude/polish-p1, 2026-11-10; client, server runtime and options; no simulation, wire, protocol or config-hash change) |
 | `R-54E913E5` | Server ReadyToRun | Polish pass P1 (claude/polish-p1, 2026-11-10; client, server runtime and options; no simulation, wire, protocol or config-hash change) |
-| `R-3D34462F` | Physics steps aid | Polish pass P1 (claude/polish-p1, 2026-11-10; client, server runtime and options; no simulation, wire, protocol or config-hash change) |
 | `R-476D600F` | Test aid: `--musou-crowd-test` | Musou Mode: the big Orks' deaths and gait (musou-big-ork-deaths, 2026-11-09; Musou Mode only; the deaths and gait client presentation; the bodies against the map in the simulation, `MusouSim.Version` 34, to be renumbered at integration; no protocol change) |
 | `R-F137D8B4` | Test aid: old big spawns | Musou Mode: the Orks back at 100 %, twice the big Orks (musou-big-ork-deaths, 2026-11-10; Musou Mode's war only; `TfwRules.Version` 59, to be renumbered at integration; no protocol, wire or `MusouSim.Version` change) |
 | `R-060A8DDF` | Musou weight: puff budget | Musou weight and impact pass (claude/musou-weight, 2026-11-10; client only, no simulation, wire, protocol, config-hash or rules-version change; Musou Mode only) |

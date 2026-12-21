@@ -153,7 +153,7 @@ public sealed partial class GroundShards : Node3D
             {
                 // Settled: stop the body and sink it while it shrinks (M44: the chunks stay a few seconds, then go into the ground).
                 float k = Math.Clamp((age - LifetimeSeconds) / ShrinkSeconds, 0f, 1f);
-                if (!body.Freeze) { body.Freeze = true; body.FreezeMode = RigidBody3D.FreezeModeEnum.Kinematic; }
+                if (!body.Freeze) { body.Freeze = true; body.FreezeMode = RigidBody3D.FreezeModeEnum.Kinematic; SmClient.Physics.PhysicsRate.HandOver(body); }   // perf-1221 P6 g2: sunk below by the client, drawn where it is put
                 mesh.Scale = size * (1f - 0.7f * k);
                 body.GlobalPosition += Vector3.Down * (SinkDepth / ShrinkSeconds * (float)delta);
                 if (k >= 1f) { Remove(i); continue; }

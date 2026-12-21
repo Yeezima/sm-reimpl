@@ -461,7 +461,7 @@ public partial class NetworkView
             float lie = p.Warfront ? MusouCrowd.SinkAfter : ClassicProxyLieSeconds, sink = p.Warfront ? MusouCrowd.SinkSeconds : ProxySinkSeconds;
             float down = p.EndedAt is { } end && p.Done ? ExecutionPresentMath.Sink(_connectedFor - end, lie, sink, ProxySinkDepth) : 0f;
             if (down <= 0f) continue;
-            if (d.RestAt is null) { h.Freeze = true; d.RestAt = h.GlobalPosition; }
+            if (d.RestAt is null) { h.Freeze = true; SmClient.Physics.PhysicsRate.HandOver(h); d.RestAt = h.GlobalPosition; }   // perf-1221 P6 g2: sunk below by the client, drawn where it is put
             h.GlobalPosition = d.RestAt.Value + Vector3.Down * down;
         }
         for (int i = _execDecapHanded.Count - 1; i >= 0; i--)
