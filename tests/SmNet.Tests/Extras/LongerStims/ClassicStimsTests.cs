@@ -326,7 +326,7 @@ public class ClassicStimsTests(ITestOutputHelper output)
         string dir = GameInstall.TryLocate()!.Dir;
         var faithful = GameplayTuning.LoadForMatch(dir, ContentExtras.None).Config;
         var extended = GameplayTuning.LoadForMatch(dir, ContentExtras.All).Config;
-        var old = GameplayTuning.LoadForMatch(dir, ContentExtras.All, oldStimLifetime: true).Config;
+        var old = GameplayTuning.LoadForMatch(dir, ContentExtras.All, oldStimLifetime: true, vengeanceLauncher: true).Config;   // launcher-off (2026-12-21): its restore switch too, so the pin before stims-1213 holds
         var warfront = GameplayTuning.LoadForMatch(dir, ContentProfiles.WarfrontProfile).Config;
         static ThrownSpec Stim(SimConfig c) => c.Thrown.First(t => t.Name == "sm_mp_eq_stimpack");
         static float Master(ThrownSpec t) => t.With(new PerkUpgrades("mp_perk_equipment_effectiveness", null)).Stim!.Lifetime;

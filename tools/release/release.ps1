@@ -62,7 +62,12 @@
                          maps\<file> from server\; the Host scripts and HOST A MATCH do not offer it). The files are copied as they are (never
                          changed, never committed); each is pre-checked before the build (tools/release/bundled-maps.ps1: a .smmap document with a
                          name, at most 8 MB, no ".." in its name, no two maps with one wire name); the content guard scans them and the smoke
-                         test checks they were installed from the parts. Without it nothing is bundled. Not with -SkipClient or -SkipBuild.
+                         test checks they were installed from the parts. The pictures the maps list (materials and the sky picture, format 4
+                         and 6 "images") are bundled with them as game\maps\images\<sha256>.<png|jpg> and server\maps\images\<...>, from the
+                         images folder beside each map (only the listed ones; each pre-checked: present, at most 32 MB, a PNG or JPEG, its
+                         SHA-256 its name; a listed material picture that is missing is only a warning, not bundled, and that surface uses the
+                         default look in game; a missing sky picture refuses), scanned by the content guard and checked by the smoke test (stormbreak-1221, review-1 S2).
+                         Without it nothing is bundled. Not with -SkipClient or -SkipBuild.
 .PARAMETER Publish       OWNER ONLY. After a clean re-scan: gh release create <tag> --repo Yeezima/sm-reimpl-releases --draft --prerelease with the playtest
                          zip as the only asset and RELEASE-NOTES.md as the description (the zip's SHA-256 is in it).
                          <tag> is v<git describe> when git describe finds a version tag (v<digit>...; archive/* and other tags are ignored), else tester-<commit date>-<short sha> (a bare hash).
@@ -358,6 +363,7 @@ function Ensure-GodotLicences {
 
 # -MapsDir: the Mapmaker maps bundled beside the game and the server (game\maps\, server\maps\). Read only; checked before anything is built.
 $MapFiles = @()
+$MapImages = @()
 if ($MapsDir) {
     if (-not (Test-Path -LiteralPath $MapsDir -PathType Container)) { Fail "-MapsDir '$MapsDir' is not a folder." }
     if ($SkipClient) { Fail '-MapsDir bundles maps into the playtest zip; it cannot be combined with -SkipClient.' }
@@ -368,6 +374,15 @@ if ($MapsDir) {
     . (Join-Path $PSScriptRoot 'bundled-maps.ps1')
     $mapProblems = @(Get-BundledMapProblems -Files $MapFiles)
     if ($mapProblems.Count -gt 0) { Fail ("-MapsDir: " + ($mapProblems -join ' ')) }
+    # The pictures the maps list (materials, the sky picture): bundled as maps\images\<sha256>.<png|jpg>, each present beside its map with the SHA-256 its name says.
+    $MapImages = @(Get-BundledMapImages -Files $MapFiles)
+    $imageProblems = @($MapImages | Where-Object { $_.Problem } | ForEach-Object { $_.Problem })
+    if ($imageProblems.Count -gt 0) { Fail ("-MapsDir: " + ($imageProblems -join ' ')) }
+    # A listed MATERIAL picture missing beside its map is a warning, not a refusal (owner, stormbreak-1221 this-ship decision; review-2 F1): that surface uses the
+    # default look in game. It is not bundled or smoke-checked. A missing sky picture stays a Problem above.
+    foreach ($w in @($MapImages | Where-Object { $_.Warning } | ForEach-Object { $_.Warning })) { Write-Host "  WARNING -MapsDir: $w" -ForegroundColor Yellow }
+    $MapImages = @($MapImages | Where-Object { -not $_.Warning })
+    foreach ($mi in $MapImages) { Write-Host ('  picture to bundle: images\{0} ({1:N0} KB; listed by {2})' -f $mi.FileName, ((Get-Item -LiteralPath $mi.Path).Length / 1KB), ($mi.Maps -join ', ')) }
     if ($SkipBuild) { Fail '-MapsDir with -SkipBuild: the packages are not built again, so the maps would not be bundled (and the smoke test would miss them). Drop one of the two.' }
     foreach ($mf in $MapFiles) { Write-Host ('  map to bundle: {0} ({1:N0} KB, SHA-256 {2})' -f $mf.Name, ($mf.Length / 1KB), (Get-FileHash -Algorithm SHA256 -LiteralPath $mf.FullName).Hash.ToLowerInvariant()) }
 }
@@ -1123,7 +1138,7 @@ if ($Ship -and $ArchiveOnly) {
 if ($Ship -and $DryRun) {
     Step "Ship DRY RUN: nothing is built, published, committed or stopped"
     Write-Host "  would build: $PlaytestName.zip and its parts ($(Split-Path -Leaf $Zips.parts) and parts\), the win64 server package$(if ($Linux) { ', the linux-x64 server package' }) and the source zip; content guard; smoke test (install from the parts; 127.0.0.1, ports 27141-27199)"
-    if ($MapFiles.Count -gt 0) { Write-Host "  would bundle $($MapFiles.Count) map(s) into game\maps and server\maps: $(($MapFiles | ForEach-Object Name) -join ', ')" }
+    if ($MapFiles.Count -gt 0) { Write-Host "  would bundle $($MapFiles.Count) map(s) into game\maps and server\maps: $(($MapFiles | ForEach-Object Name) -join ', '); and $($MapImages.Count) picture(s) they list into maps\images (missing material pictures: see the warnings above)" }
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     # The upload: which parts the parts release lacks. Needs this version's parts from an earlier build (release.cmd) to say it exactly.
     $ghReady = [bool](Get-Command gh -ErrorAction SilentlyContinue)
@@ -1439,6 +1454,16 @@ if (-not $SkipBuild) {
             }
         }
         if ($MapFiles.Count -gt 0) { Write-Host "  Maps bundled into game\maps and server\maps: $(($MapFiles | ForEach-Object Name) -join ', ')" }
+        # maps\images\ beside them: the pictures the maps list, by SHA-256 (a client reads a map's pictures from the images folder beside the map, MapImages.SearchDirs).
+        foreach ($mi in $MapImages) {
+            foreach ($sub in 'game', 'server') {
+                $to = Join-Path $d "$sub\maps\images\$($mi.FileName)"
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+                Copy-Item -LiteralPath $mi.Path -Destination $to
+                if ((Sha256 $to) -ne [System.IO.Path]::GetFileNameWithoutExtension($mi.FileName)) { Fail "The picture images\$($mi.FileName) did not copy intact into $sub\maps\images." }
+            }
+        }
+        if ($MapImages.Count -gt 0) { Write-Host "  Pictures bundled into game\maps\images and server\maps\images: $($MapImages.Count)" }
         # source\: the GPL source offer of exactly this build.
         New-Item -ItemType Directory -Force -Path (Join-Path $d 'source') | Out-Null
         Copy-Item -LiteralPath $Zips.source -Destination (Join-Path $d 'source')
@@ -1650,6 +1675,15 @@ if ($Smoke) {
                 if (-not (Test-Path -LiteralPath $p)) { $fail = $true; Write-Host "  missing: $sub\maps\$($mf.Name)" -ForegroundColor Red }
                 elseif ((Sha256 $p) -ne (Sha256 $mf.FullName)) { $fail = $true; Write-Host "  differs from -MapsDir: $sub\maps\$($mf.Name)" -ForegroundColor Red }
                 else { Write-Host "  map: $sub\maps\$($mf.Name) installed (same SHA-256 as -MapsDir)" -ForegroundColor Green }
+            }
+        }
+        # The pictures those maps list: installed in maps\images\ beside both, each with the SHA-256 its name says (a missing one leaves the daylight look in play).
+        foreach ($mi in $MapImages) {
+            foreach ($sub in 'game', 'server') {
+                $p = Join-Path $pkg "$sub\maps\images\$($mi.FileName)"
+                if (-not (Test-Path -LiteralPath $p)) { $fail = $true; Write-Host "  missing: $sub\maps\images\$($mi.FileName) (listed by $($mi.Maps -join ', '))" -ForegroundColor Red }
+                elseif ((Sha256 $p) -ne [System.IO.Path]::GetFileNameWithoutExtension($mi.FileName)) { $fail = $true; Write-Host "  wrong SHA-256: $sub\maps\images\$($mi.FileName)" -ForegroundColor Red }
+                else { Write-Host "  picture: $sub\maps\images\$($mi.FileName) installed (SHA-256 matches its name)" -ForegroundColor Green }
             }
         }
         # 1b. The launcher starts headless and checks the unpacked build against notes\CONTENTS-SHA256.txt (no network, writes nothing).
