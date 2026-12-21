@@ -65,7 +65,8 @@
                          test checks they were installed from the parts. The pictures the maps list (materials and the sky picture, format 4
                          and 6 "images") are bundled with them as game\maps\images\<sha256>.<png|jpg> and server\maps\images\<...>, from the
                          images folder beside each map (only the listed ones; each pre-checked: present, at most 32 MB, a PNG or JPEG, its
-                         SHA-256 its name), scanned by the content guard and checked by the smoke test (stormbreak-1221, review-1 S2).
+                         SHA-256 its name; a listed material picture that is missing is only a warning, not bundled, and that surface uses the
+                         default look in game; a missing sky picture refuses), scanned by the content guard and checked by the smoke test (stormbreak-1221, review-1 S2).
                          Without it nothing is bundled. Not with -SkipClient or -SkipBuild.
 .PARAMETER Publish       OWNER ONLY. After a clean re-scan: gh release create <tag> --repo Yeezima/sm-reimpl-releases --draft --prerelease with the playtest
                          zip as the only asset and RELEASE-NOTES.md as the description (the zip's SHA-256 is in it).
@@ -377,6 +378,10 @@ if ($MapsDir) {
     $MapImages = @(Get-BundledMapImages -Files $MapFiles)
     $imageProblems = @($MapImages | Where-Object { $_.Problem } | ForEach-Object { $_.Problem })
     if ($imageProblems.Count -gt 0) { Fail ("-MapsDir: " + ($imageProblems -join ' ')) }
+    # A listed MATERIAL picture missing beside its map is a warning, not a refusal (owner, stormbreak-1221 this-ship decision; review-2 F1): that surface uses the
+    # default look in game. It is not bundled or smoke-checked. A missing sky picture stays a Problem above.
+    foreach ($w in @($MapImages | Where-Object { $_.Warning } | ForEach-Object { $_.Warning })) { Write-Host "  WARNING -MapsDir: $w" -ForegroundColor Yellow }
+    $MapImages = @($MapImages | Where-Object { -not $_.Warning })
     foreach ($mi in $MapImages) { Write-Host ('  picture to bundle: images\{0} ({1:N0} KB; listed by {2})' -f $mi.FileName, ((Get-Item -LiteralPath $mi.Path).Length / 1KB), ($mi.Maps -join ', ')) }
     if ($SkipBuild) { Fail '-MapsDir with -SkipBuild: the packages are not built again, so the maps would not be bundled (and the smoke test would miss them). Drop one of the two.' }
     foreach ($mf in $MapFiles) { Write-Host ('  map to bundle: {0} ({1:N0} KB, SHA-256 {2})' -f $mf.Name, ($mf.Length / 1KB), (Get-FileHash -Algorithm SHA256 -LiteralPath $mf.FullName).Hash.ToLowerInvariant()) }
@@ -1133,7 +1138,7 @@ if ($Ship -and $ArchiveOnly) {
 if ($Ship -and $DryRun) {
     Step "Ship DRY RUN: nothing is built, published, committed or stopped"
     Write-Host "  would build: $PlaytestName.zip and its parts ($(Split-Path -Leaf $Zips.parts) and parts\), the win64 server package$(if ($Linux) { ', the linux-x64 server package' }) and the source zip; content guard; smoke test (install from the parts; 127.0.0.1, ports 27141-27199)"
-    if ($MapFiles.Count -gt 0) { Write-Host "  would bundle $($MapFiles.Count) map(s) into game\maps and server\maps: $(($MapFiles | ForEach-Object Name) -join ', ')" }
+    if ($MapFiles.Count -gt 0) { Write-Host "  would bundle $($MapFiles.Count) map(s) into game\maps and server\maps: $(($MapFiles | ForEach-Object Name) -join ', '); and $($MapImages.Count) picture(s) they list into maps\images (missing material pictures: see the warnings above)" }
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     # The upload: which parts the parts release lacks. Needs this version's parts from an earlier build (release.cmd) to say it exactly.
     $ghReady = [bool](Get-Command gh -ErrorAction SilentlyContinue)
