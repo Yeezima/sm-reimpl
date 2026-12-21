@@ -8,7 +8,7 @@ git switch main; git pull
 .\ship.cmd -Approval decisions/<file>.md           # ship it
 ```
 
-`-Approval` (audit-scripts-1211) names the owner's ship approval as the lease holder recorded it in agent-coordination's `decisions\`. The ship refuses
+`-Approval` (audit-scripts-1211) names the owner's ship approval as the lease holder recorded it in coordination's `decisions\`. The ship refuses
 without it; see "The owner gates" below.
 
 `ship.cmd` is `tools\release\release.ps1 -Ship`. Every run ends with a table of each step's seconds and the total (also when a step fails), so a slow
@@ -56,7 +56,7 @@ The rest of the description (install steps, the file list, the controls table, k
 | (default) | Once the new build is published, every other published release is turned back into a draft, so testers only see the current build. Nothing is deleted: publish an old one again on GitHub if needed. `-KeepPrevious` leaves them visible. |
 | `-Supersede` | Only useful with `-KeepPrevious` (otherwise the previous release is hidden right after). Puts "A newer playtest build is out" with the new link at the top of the previous published release's description. Older releases are never deleted. |
 | `-NotPrerelease` | Publishes a normal release marked **Latest**. GitHub's `releases/latest` link only ever points at a published release that is *not* a pre-release, so without this switch that link does not move (the default stays a pre-release, the owner's earlier decision). |
-| `-Approval <file>` | Required with `ship.cmd` (audit-scripts-1211): the owner's ship approval, a decision file of agent-coordination (`decisions/<file>.md`, or its name). See "The owner gates". |
+| `-Approval <file>` | Required with `ship.cmd` (audit-scripts-1211): the owner's ship approval, a decision file of coordination (`decisions/<file>.md`, or its name). See "The owner gates". |
 | `-SkipTests` | Skips `dotnet test` and `refine-register --check` (the guard and the smoke test still run). A ship bypass: the `-Approval` decision must say `-SkipTests`, else the ship refuses. Without it they are skipped anyway when a green run of both on exactly this commit is recorded from the last 24 hours (below). |
 | `-Linux` | Also builds the linux-x64 server package (`sm-reimpl-server-linux-x64-<version>.tar.gz`); with `ship.cmd` it is attached to the release too. Off by default, a ship included (owner, 2026-11-08: the VM builds the server from the shipped commit, see "Updating the Vultr server"). `-ServerAssets` (with `-Publish`) turns it on by itself. |
 | `-FullZip` / `-NoFullZip` | With `ship.cmd`: upload the full playtest zip as well, or never. Without either the ship decides: the zip goes up only while no published release has a parts manifest (the bridge release, see "Parts"). |
@@ -213,17 +213,17 @@ and how many of the install's and the cache's files it had to hash.
 A ship publishes only what the owner approved, in code rather than only in the lead protocol (`tools\release\ship-gates.ps1`, tested by
 `SmLauncher.Tests` `ShipGatesTests`). In the preflight, before the tests:
 
-- **Approval.** `-Approval decisions/<file>.md` names a decision file of the agent-coordination checkout `%USERPROFILE%\Documents\GitHub\agent-coordination`
+- **Approval.** `-Approval decisions/<file>.md` names a decision file of the coordination checkout `%USERPROFILE%\Documents\GitHub\coordination`
   (the one verify_approval.py reads). A real ship refuses while `SM_COORD_REPO`, `SM_VERIFY_APPROVAL` or `SM_COORD_REPO_TEST` is set; only `-DryRun`
-  honours the first two (and `agent-coordination` beside the main checkout). The ship log prints the paths it checked. Its committed text must name the shipped commit: 8 or more hex
+  honours the first two (and `coordination` beside the main checkout). The ship log prints the paths it checked. Its committed text must name the shipped commit: 8 or more hex
   characters of it, or of a commit with exactly its tree (a candidate merged into main unchanged, for example by a merge commit). Then the lead's
   `verify_approval.py` (`%LOCALAPPDATA%\sm-reimpl\lead\verify_approval.py`) must pass it: committed, signed by the lead
   key. An approval is the owner's typed words or his card answer in the lead chat, recorded in that signed `decisions/` file, which verify_approval.py
-  checks against the lead session's log (owner decision 2026-12-11, agent-coordination `decisions/2026-12-11-approval-checker-and-wording.md`).
+  checks against the lead session's log (owner decision 2026-12-11, internal project review).
 - **-SkipTests** is a bypass of the tests: the same decision must say `-SkipTests`.
 - **Branch sweep.** The ship runs from a single-branch clone, which holds main only, so the gate first fetches every branch of origin
   (`git fetch --prune origin +refs/heads/*:refs/remotes/origin/*`, exit code checked) and refuses when `refs/remotes/origin` then differs from
-  `git ls-remote --heads origin` (a missing, extra or moved branch). Then `python -I <agent-coordination>\operations\branch_sweep.py --repo <this checkout>
+  `git ls-remote --heads origin` (a missing, extra or moved branch). Then `python -I <coordination>\operations\branch_sweep.py --repo <this checkout>
   --days 14 --json` must exit 0 with readable rows, and every branch it lists (work not in main) must be named in the decision, as the lead protocol
   asks of the ship question ("named in the ship question"). A remote branch `origin/x` counts as named by `x`. A sweep without `--json` (the
   local-branches-only one) is refused, and so is output that is not its JSON: an unreadable sweep never reads as "no branches". Branches that were
@@ -234,12 +234,12 @@ A ship publishes only what the owner approved, in code rather than only in the l
   gates before the build (a refusal stops it; `-DryRun` reports). A draft (`-Publish` without `-NoDraft`) is not gated.
 
 `-DryRun` reports each gate as `ok` or `WOULD REFUSE`. The scripts are only called here; their owners are the lead (verify_approval.py) and
-agent-coordination (branch_sweep.py).
+coordination (branch_sweep.py).
 
 ## The shared PC (audit-scripts-1211)
 
 - **Tests.** `Invoke-ReleaseTests` (the ship and `test-and-mark.cmd`) is a full test: it takes `%LOCALAPPDATA%\sm-reimpl\full-test.lock` and waits while the
-  PC line (agent-coordination `operations\pc-line`) runs a full test, a timing run or two jobs, or the quiet window is on; at most 60 minutes
+  PC line (coordination `operations\pc-line`) runs a full test, a timing run or two jobs, or the quiet window is on; at most 60 minutes
   (`SM_RELEASE_TEST_WAIT_MIN`, `test-and-mark.cmd -MaxWaitMinutes`). Then nothing runs: the ship refuses ("the PC had room for the tests") and
   test-and-mark exits 75. Started inside a pc_line job (`pc_line.py run --kind fulltest -- test-and-mark.cmd`) it does not wait for the line. The lock is
   removed when the run ends.

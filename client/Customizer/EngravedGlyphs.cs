@@ -132,7 +132,7 @@ public static class EngravedGlyphs
 }
 
 /// <summary>
-/// The Classic Armoury's empty-slot glyphs (ui-slice1-build-1208, owner-approved plate 2): project-made muted-brass art on a 128-unit grid (<c>client/assets/ui/empty-*.svg</c>, copied from agent-coordination
+/// The Classic Armoury's empty-slot glyphs (ui-slice1-build-1208, owner-approved plate 2): project-made muted-brass art on a 128-unit grid (<c>client/assets/ui/empty-*.svg</c>, copied from coordination
 /// <c>specifications/2026-12-08-ui-art/armoury</c>), drawn untinted and only for a genuinely empty, available slot. A chosen item keeps its own picture (or the engraved fallback while that loads); a fixed, absent or
 /// locked slot keeps today's look. Ours.
 /// </summary>

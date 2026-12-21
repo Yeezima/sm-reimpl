@@ -6,7 +6,7 @@ using V3 = System.Numerics.Vector3;
 namespace SmBots;
 
 /// <summary>
-/// Classic bots always busy, round 2 (bot-busy-1210, owner 2026-12-10, agent-coordination <c>decisions/2026-12-10-owner-cards-lead53.md</c> items 4 and 16; test script, **ours**, not the
+/// Classic bots always busy, round 2 (bot-busy-1210, owner 2026-12-10, internal project review items 4 and 16; test script, **ours**, not the
 /// original AI, which had no bots; every value an estimate): "in a fight a bot does not just hold W at the enemy: it flanks and looks for an angle that puts the enemy in its weapon's ideal
 /// range", and "strafes keep facing one direction ... no turning in circles". The engine-free rules; the brain's glue is ClassicBotBrain.FightAngle.cs. Restore switches
 /// <c>--bot-old-angle</c> (the angle spots) and <c>--bot-old-fight-face</c> (the held fight facing); <c>--bot-old-busy</c> turns both off with the rest of the busy layer.

@@ -20,7 +20,7 @@
     <owner> = SM_AGENT_ID, else the checkout folder's name (Get-SmRunOwner). A lock whose Godot has ended is replaced by the next windowed start. A lock already held by this process or one of its parents (a worker
     that took the lock by hand and then runs godot.cmd --windowed), or by the PID in SM_WINDOWED_SLOT_HELD, counts as this run's own.
   Test-InsidePcLineJob / Get-PcLineBusy / Enter-FullTestLock / Exit-SmLock
-    full-test.lock and the PC line (agent-coordination operations/pc-line): a full test run outside the line waits, with a time limit, while the
+    full-test.lock and the PC line (internal project review): a full test run outside the line waits, with a time limit, while the
     line runs a full test, a timing run or two jobs, or the quiet window is on. Inside a pc_line job (one of this process's parents owns a
     running slot) it does not wait for the line.
 #>

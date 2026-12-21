@@ -3,7 +3,7 @@ using System.Numerics;
 namespace SmSim.Extras.AddedEquipment;
 
 /// <summary>
-/// The added equipment's shared frame (stims-1213 T2, lead 58; owner 2026-12-13, agent-coordination decisions/2026-12-13-stims-stealth-smoke-design.md): three items that are not in
+/// The added equipment's shared frame (stims-1213 T2, lead 58; owner 2026-12-13, internal project review): three items that are not in
 /// the 2011 game, offered in the one equipment slot beside the frag, blind grenade and stims of every Space Marine and Chaos class: the smoke grenade, the stealth field and the overshield.
 /// <list type="bullet">
 /// <item><see cref="On"/>: the Classic PvP Extended profile only (every flag of <see cref="ContentExtrasInfo.All"/>, the weather bit either way; phase 1 of the brief, Warfront is a later

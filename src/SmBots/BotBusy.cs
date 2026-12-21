@@ -7,7 +7,7 @@ using V3 = System.Numerics.Vector3;
 namespace SmBots;
 
 /// <summary>
-/// Classic bots always busy (bot-busy-1210, owner 2026-12-10, agent-coordination <c>decisions/2026-12-10-owner-cards-lead53.md</c> item 4; test script, **ours**, not the original AI, which
+/// Classic bots always busy (bot-busy-1210, owner 2026-12-10, internal project review item 4; test script, **ours**, not the original AI, which
 /// had no bots): "no bot ever stands dead still or stares at nothing"; A/D strafes keep facing one direction (the target, or the threat direction when there is none), no turning in circles;
 /// a capper strafes inside its point facing the likely enemy approach; the cover pauses and peeks become movement; a heavy bolter that braces stays braced at least 5 s. The engine-free
 /// rules (every value ours, an estimate, except the owner's 5 s); the brain's glue is ClassicBotBrain.Busy.cs. Restore switch <c>--bot-old-busy</c> and the per-part switches there.

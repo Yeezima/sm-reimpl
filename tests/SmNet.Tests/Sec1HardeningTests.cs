@@ -8,7 +8,7 @@ using SmSim;
 namespace SmNet.Tests;
 
 /// <summary>
-/// SEC-1 (protocol 98; agent-coordination specifications/2026-12-07-player-security-plan.md): hostile datagrams against a running server in process (no sockets) never
+/// SEC-1 (protocol 98; internal project review): hostile datagrams against a running server in process (no sockets) never
 /// throw past crash isolation, never stall a tick and never disturb the honest players; an emblem upload chunk needs the uploader's session; lag compensation's rewind
 /// is bounded by the measured round trip (<c>--old-rewind-bound</c> restores the acknowledgement-only bound). Synthetic data only, seeded.
 /// </summary>

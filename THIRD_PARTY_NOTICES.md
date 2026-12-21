@@ -28,7 +28,7 @@ under the licences below. None of it is game content.
 
 ## Seize Ground point standards (art, bundled)
 
-- Source: the project's reviewed design assets (agent-coordination `specifications/2026-12-08-ui-art/point-markers/layers`, 19 of the 22 layer SVGs, unmodified), made for this project.
+- Source: the project's reviewed design assets (internal project review, 19 of the 22 layer SVGs, unmodified), made for this project.
 - Used in: the NEW point icons (`client/assets/point-markers/`, embedded in the client assembly; seize-point-hud-1208).
 - The outlined point letters A to E derive from Oswald, copyright 2016 The Oswald Project Authors, SIL Open Font License 1.1; full text in `client/assets/point-markers/Oswald-OFL.txt`.
 

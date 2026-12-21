@@ -9,7 +9,7 @@ using static SmNet.Tests.Extras.FirstShot.MoveFireKit;
 namespace SmNet.Tests;
 
 /// <summary>
-/// Bot rollback R1 (owner 2026-12-06, agent-coordination decisions/2026-12-06-bot-rollback.md): bot tactics M1 (fireteams, cover bounds, overwatch peeks, holds) is gone,
+/// Bot rollback R1 (owner 2026-12-06, internal project review): bot tactics M1 (fireteams, cover bounds, overwatch peeks, holds) is gone,
 /// <c>--bot-no-fireteams</c> is accepted as a no-op, and the M1 hold's A/D strafe runs in every ranged fight of a Classic PvP bot (<c>ClassicBotBrain.BotFightSwing</c>).
 /// </summary>
 public class BotRollbackTests(ITestOutputHelper output)

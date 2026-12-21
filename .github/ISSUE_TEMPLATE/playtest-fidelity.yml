@@ -5,6 +5,9 @@ labels: ["playtest", "fidelity"]
 body:
   - type: markdown
     attributes:
+      value: "**Before posting** — Reports are public. Share only a short, redacted excerpt. Remove names, account IDs, email and IP addresses, folder paths, invite links and tokens. Crop unrelated windows from screenshots."
+  - type: markdown
+    attributes:
       value: |
         Use this form when the build works but differs from the original Space Marine (2011) multiplayer.
         The best evidence is a video of SM1 with a timestamp. Memory is welcome too: say "from memory" if that is what it is.

@@ -15,7 +15,7 @@ WHAT YOU NEED
   - The Master Crafted Edition (2025) and Space Marine 2 are different games and are not supported.
 
 INSTALL AND START
-  1. Before extracting: right-click the zip > Properties > tick "Unblock" > OK.
+  1. If installed already, start the launcher for updates. For a fresh ZIP: right-click the zip > Properties > tick "Unblock" > OK.
      (The programs are not code-signed. Unblocking stops Windows from blocking every file inside.)
   2. Right-click the zip > "Extract All..." to a folder of your choice. Keep the folders as they are.
   3. Run "@LAUNCHER@". The launcher keeps you up to date: it installs this build into its own
@@ -117,7 +117,7 @@ CONTROLS (F1 in a match shows them too). Every binding can be changed: CONTROLS 
   If nothing fires, click in the window once: the mouse must be captured.
 
 GOOD TO KNOW
-  - Modes: Annihilation (team deathmatch) and Seize Ground, on Manufactorum. Space Marines against Chaos,
+  - Modes: Annihilation (team deathmatch) and Seize Ground on maps including Manufactorum and Prison Yard. Space Marines against Chaos,
     up to 8 against 8.
   - Everything is unlocked: every weapon, perk and piece of armour from the start. No levels yet.
   - CUSTOMIZE on the Join screen: 10 class slots, armour and paint. In a match: Esc. Changes apply at your
@@ -127,7 +127,7 @@ GOOD TO KNOW
   - The first join is slow: the map, sounds and textures are read from your install once and cached.
 
 KNOWN ISSUES
-  - One map (Manufactorum) and two modes. Exterminatus (co-op) is not playable yet.
+  - Classic PvP maps vary by server. Exterminatus (co-op) is not playable yet.
   - No matchmaking, server list, lobby, voice or text chat: you type an address.
   - HUD art and fonts are placeholders; lighting and some effects are approximations.
   - Some perks do nothing yet, and many values are estimates (notes\refine-register.md lists them;
@@ -145,8 +145,9 @@ WHERE IT KEEPS ITS FILES
   The game talks only to the server you join. The launcher talks only to GitHub (the releases page), over HTTPS.
 
 REPORTING PROBLEMS
+  Reports are public. Share only a short, redacted excerpt. Remove names, account IDs, email and IP addresses, folder paths, invite links and tokens. Crop unrelated windows from screenshots.
   Open an issue on https://github.com/Yeezima/sm-reimpl-releases/issues (the Issues tab).
-  Say the version (@VERSION@), what you did and what happened, and attach a screenshot or
+  Say the version (@VERSION@), what you did and what happened, and share a cropped screenshot or a redacted excerpt from
   %APPDATA%\sm-reimpl\logs\godot.log if you can. If the game closes right after it starts, a window
   says so and where that log is. Differences from the original game are very welcome.
   Problems with the launcher (updating, installing): its log is logs\launcher.log in its install folder
@@ -157,4 +158,4 @@ SOURCE CODE AND LICENCES
   GPL-3.0. The complete source of this build is in source\@SOURCEZIP@.
   Licences: notes\LICENSE.txt (GPL-3.0), notes\THIRD_PARTY_NOTICES.md (Godot Engine, .NET and others).
 
-Version @VERSION@, protocol @PROTOCOL@, built @DATE@. The SHA-256 of the zip is shown on the release page.
+Version @VERSION@, protocol @PROTOCOL@, built @DATE@. See the release notes for download checks.

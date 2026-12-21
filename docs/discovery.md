@@ -2712,7 +2712,7 @@ Dependency note (singleplayer content, accepted by the owner, "Yes, use 05 for b
 
 ## Campaign armour as customizer pieces (armour-pieces-1125 Series A, 2026-11-25; singleplayer-content dependency)
 
-The owner's pick of 2026-11-25 (agent-coordination decisions/2026-11-25-dlc-armour-pieces.md, group 3) offers the campaign armour in the customizer. **Dependency:** these are
+The owner's pick of 2026-11-25 (internal project review, group 3) offers the campaign armour in the customizer. **Dependency:** these are
 singleplayer packages (`data/packages/sm_armour_<name>_<part>.oppc`, `csm_armour_<set>_<part>.oppc`); multiplayer now reads them for the customizer. Read-only, at run time,
 nothing extracted. Verified-local (`wargear.oppc` read through `PerkCatalog.ReadWargear`'s reader; packages through `StaticModel`):
 
@@ -2741,7 +2741,7 @@ nothing extracted. Verified-local (`wargear.oppc` read through `PerkCatalog.Read
 
 ## Bare campaign heads and hidden shoulder badges (armour Series B, 2026-11-27; singleplayer-content dependency)
 
-The owner's picks of 2026-11-27 (agent-coordination decisions/2026-11-27-series-38-hold-armour-decap.md: "Hidden shoulder badges", "Bare campaign heads").
+The owner's picks of 2026-11-27 (internal project review: "Hidden shoulder badges", "Bare campaign heads").
 
 **Bare campaign heads. Dependency:** singleplayer packages `data/packages/ingame_titus.oppc`, `ingame_leandros.oppc`, `ingame_sidonus.oppc` (the campaign heroes' in-game
 heads; the `cinematic_*` twins are higher-detail and warn about missing face bones) are read at run time, read-only, nothing extracted, as helmetless head picks for the

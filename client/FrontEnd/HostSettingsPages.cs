@@ -9,7 +9,7 @@ using SmSim;
 namespace SmClient.FrontEnd;
 
 /// <summary>
-/// classic-ui-1210 M1: one row of the approved host screens (GAME SETTINGS and MATCH RULES boards, agent-coordination specifications/2026-12-08-classic-online/host-review): the painted steel plate the width of the
+/// classic-ui-1210 M1: one row of the approved host screens (GAME SETTINGS and MATCH RULES boards, internal project review): the painted steel plate the width of the
 /// row, the label at the left, the value centred between its two arrows at the right, and on MATCH RULES a gold bar and a Reset plate when the rule is not the original's. Even padding (owner, 2026-12-10): the
 /// label starts as far inside the plate as the last arrow (or the Reset plate) ends from its right edge, and the text is ink-centred on the plate's height. Left / right (keys, pad) and the arrows step the value;
 /// Enter steps on. The plate is gold under the focus or the pointer, with dark ink. Ours.

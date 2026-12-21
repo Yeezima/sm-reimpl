@@ -8,7 +8,7 @@ using static SmNet.Tests.Extras.FirstShot.MoveFireKit;
 namespace SmNet.Tests;
 
 /// <summary>
-/// Bot rollback R2 (owner 2026-12-06, agent-coordination decisions/2026-12-06-bot-rollback.md "Profiles: Approved" and "Seize sync"; owner cards 2026-12-06): the approved behaviour
+/// Bot rollback R2 (owner 2026-12-06, internal project review "Profiles: Approved" and "Seize sync"; owner cards 2026-12-06): the approved behaviour
 /// profile items re-homed into the normal brain (<c>ClassicBotBrain.BotProfile.cs</c>, <see cref="BotProfileRules"/>), target choice not re-homed, and the Seize sync
 /// (<see cref="BotSeizeSync"/>, <c>ClassicBotBrain.SeizeSync.cs</c>).
 /// </summary>

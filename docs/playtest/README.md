@@ -16,15 +16,13 @@ SM-Reimpl is an unofficial multiplayer mod for **Warhammer 40,000: Space Marine 
 - It is **not** affiliated with, endorsed by or connected to Relic Entertainment, SEGA or Games Workshop.
 - It is **not** Space Marine 2 (2024) and not the 2025 Master Crafted Edition. It targets the 2011 game, Steam app **55150**.
 - You need your **own legal copy** of Space Marine (2011) on Steam. The project ships no game files, no textures, no sounds, no models.
-- It reads your install **read-only**. It never writes to, renames or patches anything in the game folder, and it does not touch Steam, your saves or any online service.
+- It reads your install **read-only**. It never writes to, renames or patches anything in the game folder. It leaves your Steam saves unchanged. The launcher contacts GitHub for updates and the client connects to multiplayer servers.
 - The code is open source under the GPL-3.0 licence. The game's content stays with its owners.
 
-The goal is to recreate the original multiplayer as faithfully as the evidence allows. The one deliberate change is the networking:
-matches run on **dedicated servers** that decide everything (the original was peer-hosted).
+The goal is to recreate the original multiplayer as faithfully as the evidence allows. One deliberate change is the networking. Matches run on **dedicated servers** that decide everything (the original was peer-hosted).
 Your job as a tester is to tell us where this build does not feel or look like Space Marine 1.
 
-What you can play right now: **Annihilation** and **Seize Ground**, Space Marines against Chaos, up to 8 against 8, on one map
-(Manufactorum). See [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
+What you can play right now: **Annihilation** and **Seize Ground**, Space Marines against Chaos, up to 8 against 8, on maps including Manufactorum and Prison Yard. See [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 
 ## What you need
 
@@ -39,16 +37,10 @@ We have not tested low-end machines. Report your hardware with every bug, good o
 
 ## Install
 
-1. Download the latest playtest zip (`SM-Reimpl-Playtest-...-Windows.zip`, the only download) from the Releases page: https://github.com/Yeezima/sm-reimpl-releases/releases .
-2. Right-click the zip > Properties > tick **Unblock** > OK, then unzip it (Extract All) to a normal folder that you can write to, for example `Documents\sm-reimpl`.
-   Do not unzip it into the game's folder.
-3. The version is in the zip's name and in `notes\VERSION.txt`. Write it down: you will need it for every report.
-4. Double-click **`2 - Play.cmd`** (the files at the top of the folder are numbered in the order you use them; `1 - READ ME FIRST.txt` explains them).
-5. On the first run it looks for your Space Marine install through Steam. If it cannot find it, it asks you for the game folder
-   (the folder that contains `SpaceMarine.exe`). Pick it once; it remembers.
-6. The first run may also download a few helper files (the game engine runtime and an audio codebook file). They are checked against known hashes
-   and stored in `%LOCALAPPDATA%\sm-reimpl`. If a firewall or antivirus asks about them, allow it.
-7. When the Join screen opens you are ready.
+1. Open the [Releases page](https://github.com/Yeezima/sm-reimpl-releases/releases). Choose the newest dated playtest and follow **Install and start**.
+2. Extract the launcher ZIP outside the original game folder and run **0 - SM Reimpl Launcher.exe**. The launcher reads the parts manifest and checks the downloaded files.
+3. Run the launcher again for updates. Look in the installed build for the numbered play scripts, notes/VERSION.txt and the source archive.
+4. If prompted, choose the Steam folder containing SpaceMarine.exe.
 
 If Windows SmartScreen warns about an unknown publisher, that is expected for a small free project. Only run packages from the link the project gave you.
 
@@ -93,11 +85,11 @@ If a profile file is damaged, the client renames it to `customization.json.bad-<
 
 Logs: the game writes its log to `%APPDATA%\sm-reimpl\logs\godot.log` (older runs next to it, with their time in the name; the 10 newest are kept). Bots you host write their own logs in `logs\bots\`, so they never push
 yours out. If the game closes within about 10 seconds of starting, a window says so and where the log is. A server started by
-the Host scripts writes to its window; copy the text from it before closing it. Attach the log to your report.
+the Host scripts writes to its window; copy the text from it before closing it. Reports are public. Share only a short, redacted excerpt. Remove names, account IDs, email and IP addresses, folder paths, invite links and tokens. Crop unrelated windows from screenshots.
 
 ## Uninstall
 
-1. Delete the folder you unzipped.
+1. Remove the extracted launcher and its installed build. Keep your original Steam installation.
 2. Delete `%LOCALAPPDATA%\sm-reimpl` (cache, runtime, screenshots, demos).
 3. Optional: delete `%APPDATA%\sm-reimpl` (it holds `customization.json` and the logs) to remove your saved classes and looks.
 4. Your Space Marine install and your Steam account are untouched, because the project never wrote to them. There is nothing to repair.
@@ -110,7 +102,7 @@ Use the issue forms at https://github.com/Yeezima/sm-reimpl-releases/issues (New
 - **Fidelity report**: "this is not how Space Marine 1 did it". Name the checklist ID (for example `R-9F8281FF`) if there is one, say how SM1 did it, and give evidence.
   A video of SM1 with a timestamp is the best evidence. A link is welcome.
 
-Always include the build version (the zip's name or `notes\VERSION.txt`), your Windows version and your GPU.
+Always include the build version (`notes\VERSION.txt`), your Windows version and your GPU.
 
 Some things are deliberate changes or known gaps, not bugs. Check [WHAT-TO-TEST.md](WHAT-TO-TEST.md) (the "Deliberate changes" section) and
 [KNOWN-ISSUES.md](KNOWN-ISSUES.md) first.

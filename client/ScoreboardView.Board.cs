@@ -7,7 +7,7 @@ using SmClient.Customizer;
 namespace SmClient;
 
 /// <summary>
-/// classic-ui-1210 M3: the Tab scoreboard as the owner-approved board 07 ("Held Tab scoreboard", agent-coordination specifications/2026-12-08-classic-online, geometry/07-scoreboard.json), in the
+/// classic-ui-1210 M3: the Tab scoreboard as the owner-approved board 07 ("Held Tab scoreboard", internal project review, geometry/07-scoreboard.json), in the
 /// menus' one text ramp. One centred painted window (<see cref="BoardFrame"/>), 1200 board pixels wide on the 1600 x 900 design canvas (scaled uniformly to the window), its height 252 + 32 per row of
 /// the fuller side (at least the window's fixed bands, about 4 rows), the scene visible round all four edges. In it: the mode on the title plate (Oswald title level); a plate per side (the menus'
 /// painted plate) with the side's emblem (the install's aquila or Chaos star, fitted in 71 x 44 without stretching, in the viewer's ally or enemy colour), its name (Oswald capitals, bone) and its

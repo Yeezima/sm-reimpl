@@ -621,7 +621,7 @@ public static partial class Protocol
     //     DevState gains the queued starts per side (u8, u8) and the match's bot list (u8 count, then per bot player id u16, side u8, flags u8: bit 0 started by the tools). RejectReason.Kicked (7):
     //     sent to a kicked bot client while it is connected; the client takes a Reject with that reason when connected too, and a bot quits (exit code 6) instead of reconnecting.
     //     A map, mode or custom-map pick carries the bot counts to the next match (the pick file's bots= line; the child's --dev-restore-bots). No sim change; the config hash is unchanged.
-    // 98 (SEC-1 crash-proofing, claude/sec1-crashproof-1208; agent-coordination specifications/2026-12-07-player-security-plan.md SEC-1): a BlobChunk carries the session (u32 right after the kind,
+    // 98 (SEC-1 crash-proofing, claude/sec1-crashproof-1208; internal project review SEC-1): a BlobChunk carries the session (u32 right after the kind,
     //     as a BlobRequest does): the server takes an upload chunk only with the uploading player's session (the server's own chunks send 0); 1049 bytes at most, was 1045. The server's lag compensation
     //     bounds a shot's rewind by the measured round trip too (GameServer.BoundedViewTick; --old-rewind-bound restores the acknowledgement-only bound). No other layout change; no sim change; the config hash is unchanged.
     //   Also in 98 (W4b fidelity close-out, claude/w4b-protocol-1208; the owner's picks of 2026-12-08, items 9 to 11; same unshipped bump): RewardEvents (27, server to client: the recipient's server

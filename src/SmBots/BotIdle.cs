@@ -8,7 +8,7 @@ using V3 = System.Numerics.Vector3;
 namespace SmBots;
 
 /// <summary>
-/// Bot rollback R3, idle behaviour (owner 2026-12-06, agent-coordination <c>decisions/2026-12-06-owner-cards-lead48.md</c> "Batch 5 approval and bot idle behaviour"; test script,
+/// Bot rollback R3, idle behaviour (owner 2026-12-06, internal project review "Batch 5 approval and bot idle behaviour"; test script,
 /// **ours**, not the original AI): "they need to take cover behind boxes and peek out occasionally to check for enemies, around the center of the map, but never just standing out in
 /// the open still. they need to always move around and patrol/hunt/assist their teammates." Card "Mostly moving": with no enemy in sight about 3/4 of the time hunting, patrolling or
 /// helping teammates; cover pauses of 3-6 s behind real cover near the centre with 1-2 peeks; never more than ~1 s still in the open. The engine-free rules (every value ours, an

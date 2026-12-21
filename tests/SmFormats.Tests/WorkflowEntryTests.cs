@@ -11,7 +11,7 @@ namespace SmFormats.Tests;
 /// </summary>
 public sealed class WorkflowEntryTests
 {
-    /// <summary>The stage skills and the SOP file each one must name (agent-coordination operations/routing.md).</summary>
+    /// <summary>The stage skills and the SOP file each one must name (internal project review).</summary>
     static readonly Dictionary<string, string> ExpectedSop = new(StringComparer.Ordinal)
     {
         ["sm-dispatch"] = "operations/sop/intake-dispatch.md",

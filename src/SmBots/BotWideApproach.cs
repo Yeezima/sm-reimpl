@@ -5,7 +5,7 @@ using V3 = System.Numerics.Vector3;
 namespace SmBots;
 
 /// <summary>
-/// The wide approach (sg-bot-flank-1212, owner 2026-12-12, agent-coordination <c>decisions/2026-12-12-approve-batches-ui-flank-flaky.md</c>: "for flanking i want the bots to generally approach
+/// The wide approach (sg-bot-flank-1212, owner 2026-12-12, internal project review: "for flanking i want the bots to generally approach
 /// enemies at a wide angle - they should move out sideways to try and get shots in not approach an enemy running forwards, when they know the enemy is around a corner as a prime example";
 /// cards: both Classic modes, a Seize capper keeps heading for its point, round a corner "wide arc, then strafe out"). Test bots, **ours** (the original had no bots); every value an estimate.
 /// The engine-free rules; the brain's glue is ClassicBotBrain.WideApproach.cs. Restore switch <c>--bot-old-approach</c>.

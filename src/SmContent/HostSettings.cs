@@ -4,7 +4,7 @@ using SmSim;
 namespace SmContent;
 
 /// <summary>
-/// classic-ui-1210 M1 (owner-approved host screens, 2026-12-10, agent-coordination specifications/2026-12-08-classic-online/host-review): the words the GAME SETTINGS and MATCH RULES rows show for a rule
+/// classic-ui-1210 M1 (owner-approved host screens, 2026-12-10, internal project review): the words the GAME SETTINGS and MATCH RULES rows show for a rule
 /// value, in the ramp's case (values as written, lower-case units, grouped digits): "1,000 pts", "10 minutes", "No limit", "5 seconds", "Normal" for the class's own armour, "125%", "On", "Off". One formatter
 /// for both screens, so the same rule reads the same everywhere. Engine-free (the tests pin it). Ours.
 /// </summary>

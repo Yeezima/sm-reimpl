@@ -8,7 +8,7 @@ using V3 = System.Numerics.Vector3;
 namespace SmBots;
 
 /// <summary>
-/// Bot rollback milestone R2 (owner 2026-12-06, agent-coordination <c>decisions/2026-12-06-bot-rollback.md</c> "Profiles: Approved"; test script, **ours**, not the original AI): the
+/// Bot rollback milestone R2 (owner 2026-12-06, internal project review "Profiles: Approved"; test script, **ours**, not the original AI): the
 /// approved items of the Classic PvP behaviour profiles (<see cref="BotProfiles"/>, by the bot's preset) read by the normal brain, without the removed fireteam layer:
 /// <list type="bullet">
 /// <item>range band: advance on an enemy beyond <see cref="BotProfile.BandMax"/>, a heavy or Tactical backs off from one nearer than <see cref="BotProfile.BandMin"/> (ClassicBotBrain.cs);</item>

@@ -4,7 +4,7 @@ using SmSim;
 namespace SmNet.Tests;
 
 /// <summary>
-/// SEC-1 (protocol 98; agent-coordination specifications/2026-12-07-player-security-plan.md): packet fuzz for every message reader. A valid sample of every message kind
+/// SEC-1 (protocol 98; internal project review): packet fuzz for every message reader. A valid sample of every message kind
 /// is truncated, extended, corrupted byte by byte and in bursts, given a random body under its kind byte and blown up past a datagram; <see cref="Protocol.Read"/>
 /// (and the peeks the server and client use before it) must never throw, only answer null or a message. Synthetic data only; seeded, so a failure reproduces.
 /// </summary>

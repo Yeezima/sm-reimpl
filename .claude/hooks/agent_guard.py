@@ -10,7 +10,7 @@ Modes (first argument):
   base      every agent: no tool call may name config/local.json (it holds live secrets; CLAUDE.md hard rules). For tools
             it does not know (MCP tools such as a terminal), the command- and path-like inputs are checked too.
   tester    base, and Write/Edit never land in an sm-reimpl checkout or worktree (testers report defects; product and
-            test code go back to the developer, lead protocol section 9.1). Notes, evidence and agent-coordination
+            test code go back to the developer, lead protocol section 9.1). Notes, evidence and coordination
             status files stay writable.
   readonly  base, and Bash runs only one read-only command at a time (no unquoted shell operators or globs): read-only
             git (listing forms of branch and tag, with an allow-list of their options; no --no-index, no grep

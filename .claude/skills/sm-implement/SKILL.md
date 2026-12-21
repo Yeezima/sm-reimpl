@@ -10,8 +10,7 @@ metadata:
 ## Find your packet (every dispatched stage)
 1. The launch prompt names: attempt id, packet path, coordination revision, and sometimes a ledger root (fixtures). Nothing else from
    earlier chats is part of your assignment, and auto memory is not an authority.
-2. Coordination checkout: the one the launch prompt names, else the sibling folder `agent-coordination` of the game's main
-   checkout (first `worktree` line of `git worktree list --porcelain`). Read the packet and every coordination file it cites at the pinned revision:
+2. Coordination checkout: the one specified in the launch prompt. If missing, ask the lead for the checkout location. Read the packet and every coordination file it cites at the pinned revision:
    `git -C <coord> show <revision>:<path>`. Run the dispatcher from the coordination working tree:
    copy the dispatcher commands exactly as your prompt prints them (they carry the full path and any `--ledger`/`--coord`).
 3. Check it with the packet-check command your prompt prints (it carries `--game-repo` and `--skills-rev`). A failure, or a packet whose scope disagrees with its brief, stops you:

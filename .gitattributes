@@ -6,3 +6,5 @@
 Dockerfile text eol=lf
 tools/release/package/smbots text eol=lf
 *.ogv binary
+
+.githooks/* text eol=lf

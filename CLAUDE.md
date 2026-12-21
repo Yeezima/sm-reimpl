@@ -53,7 +53,7 @@ Keep optional feature code in `Extras/<Feature>/` behind `Extras*` hooks as desc
 - Godot cap (owner, 2026-11-25: "Limit godot agents to not max out memory. Nothing else should be limited in terms of parallel actions."):
   at most 10 Godot instances on the PC and at most 1 windowed client. `godot.cmd`, `bots.cmd` and the release scripts enforce both and
   refuse a start past either limit: wait and retry, never start Godot another way. Only an owner-approved ship may go up to 18 instances
-  (owner, 2026-12-11). Agents, builds, servers and tests are not capped. Heavy runs go through the PC line (agent-coordination
+  (owner, 2026-12-11). Agents, builds, servers and tests are not capped. Heavy runs go through the PC line (coordination
   `operations/pc-line/`).
 - The game install is **read-only**. Open with `FileAccess.Read`. Never write, rename, or patch inside it,
   including saves, config, Steam files, and online services.
@@ -93,16 +93,16 @@ ship.cmd -Approval <decision file> [-DryRun] [-Playtest]   :: owner's one-comman
 ```
 The full reference of every command, flag and test aid is in `docs/commands.md`.
 
-For lookups, use source search. For shared simulation or network impact, consult the [coordination tool-choice rule](https://github.com/Yeezima/agent-coordination/blob/main/operations/lead-protocol.md#11-source-search-and-graphify). `Extras*` partial-method hooks are a known graph blind spot. Commands, stale-index handling and the lead's post-fast-forward index maintenance are in [the command guide](docs/commands.md#graphify-code-graph).
+For lookups, use source search. For shared simulation or network impact, consult the coordination tool-choice rule. `Extras*` partial-method hooks are a known graph blind spot. Commands, stale-index handling and the lead's post-fast-forward index maintenance are in [the command guide](docs/commands.md#graphify-code-graph).
 
 ## Workflow entry (fresh sessions)
 While the coordination `state/status/dispatch/mode.json` says `fresh-session` (until then, and after a rollback, the lead protocol
 applies as before), a session started with a context packet loads one project skill and only the references the routing index names: see `operations/routing.md` in the
-coordination repository (the sibling `agent-coordination` checkout of the game's main checkout), read at the revision the launch prompt pins. The packet is
+coordination repository (the checkout identified in the assignment), read at the revision the launch prompt pins. The packet is
 the whole assignment; earlier chats and auto memory are never an authority. Roles, gates and approvals: the
-[coordination lead protocol](https://github.com/Yeezima/agent-coordination/blob/main/operations/lead-protocol.md); each rule's single home:
-`operations/policy-register.md` there. The lease holder and live state: [state/lead.md](https://github.com/Yeezima/agent-coordination/blob/main/state/lead.md)
-and [state/active-batches.md](https://github.com/Yeezima/agent-coordination/blob/main/state/active-batches.md), read at the coordination commit named in the
+coordination lead protocol; each rule's single home:
+`operations/policy-register.md` there. The lease holder and live state: state/lead.md
+and state/active-batches.md, read at the coordination commit named in the
 assignment; the owner-approved brief defines current scope. A brief, a green suite, a review or a merge is never ship approval.
 This repository was published fresh on 2026-10-29 (one root commit); never merge a branch from the older private history.
 

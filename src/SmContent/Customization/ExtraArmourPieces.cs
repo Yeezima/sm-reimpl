@@ -16,7 +16,7 @@ public sealed record ExtraPieceSpec(string Group, string Race, string Slot, stri
 /// <summary>
 /// The pieces armour-pieces-1125 Series A adds to the per-slot libraries, in the order they are appended (after the customizable sets' pieces and the
 /// predefined sets' pieces; a slot's list keeps the table's order, so a later addition can only be appended and existing appearance-code indices keep their
-/// meaning). Owner's pick (agent-coordination decisions/2026-11-25-dlc-armour-pieces.md): (1) the Blood Ravens DLC arms, the Chosen raptor head and legs for
+/// meaning). Owner's pick (internal project review): (1) the Blood Ravens DLC arms, the Chosen raptor head and legs for
 /// every Chaos class, the co-op elite Khorne Berserker helmet and backpack; (2) the Librarian's torso and belt, right pad and backpack in every mode
 /// (cosmetic; Musou's Librarian is unchanged); (3) the campaign Space Marine and Chaos armour (singleplayer-content dependency, docs/discovery.md
 /// "Campaign armour as customizer pieces").

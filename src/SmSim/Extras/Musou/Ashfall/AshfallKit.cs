@@ -39,7 +39,7 @@ public enum AshfallKitImportFix : byte
 }
 
 /// <summary>
-/// One model of the Ashfall kit (the owner's generated asset library, 2026-11-05; decision agent-coordination decisions/2026-11-05-ashfall-kit-dressing.md).
+/// One model of the Ashfall kit (the owner's generated asset library, 2026-11-05; decision internal project review).
 /// The models are NOT in the repository: the client reads them from the owner's private folder (<c>%LOCALAPPDATA%\sm-reimpl\ashfall-kit\source\</c> + <see cref="File"/>).
 /// <see cref="RawMin"/>/<see cref="RawMax"/> are the measured POSITION bounds in the file's own glTF frame (Y up; the Meshy models are normalised to about 2 m and centred,
 /// the ground prototypes are in metres with the paved surface at Y = 0). <see cref="ProposedFootprint"/> and <see cref="ProposedHeight"/> are the manifest's provisional

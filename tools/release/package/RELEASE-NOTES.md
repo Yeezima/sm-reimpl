@@ -76,7 +76,7 @@ Every key and controller binding can be changed in CONTROLS (the Join screen, or
 
 ## Good to know
 
-- **Modes:** Annihilation (team deathmatch) and Seize Ground, on Manufactorum. Space Marines against Chaos, up to 8 against 8.
+- **Modes:** Annihilation (team deathmatch) and Seize Ground on maps including Manufactorum and Prison Yard. Space Marines against Chaos, up to 8 against 8.
 - **Everything is unlocked:** every weapon, perk and piece of armour from the start. No levels yet.
 - **Customize** with CUSTOMIZE on the Join screen (10 class slots, armour and paint), or with Esc in a match. Changes apply at your next respawn.
 - **Content profile:** CONTENT on the Join screen picks **Extended** (the default: SM1 plus the added content, the Ork test class and the FOR THE EMPEROR key) or **Faithful** (SM1 alone). Everyone in a match must use the same one.
@@ -85,7 +85,7 @@ Every key and controller binding can be changed in CONTROLS (the Join screen, or
 
 ## Known issues
 
-- One map (Manufactorum) and two modes. Exterminatus (co-op) is not playable yet.
+- Classic PvP maps vary by server. Exterminatus (co-op) is not playable yet.
 - No matchmaking, server list, lobby, voice or text chat: you type an address.
 - HUD art and fonts are placeholders; lighting and some effects are approximations.
 - Some perks do nothing yet, and many values are estimates to check against the original. The build's `notes` folder lists them (`refine-register.md`) and the deliberate differences (`changes-from-original.md`).
@@ -94,7 +94,9 @@ Every key and controller binding can be changed in CONTROLS (the Join screen, or
 
 ## Reporting problems
 
-Open an issue in the [**Issues** tab](https://github.com/Yeezima/sm-reimpl-releases/issues). Say the version (`@VERSION@`), what you did and what happened, and attach a screenshot or the log `%APPDATA%\sm-reimpl\logs\godot.log` if you can. Differences from the original game are very welcome. For a launcher problem, its log is `logs\launcher.log` in the launcher's install folder: look it over before you attach it, since it holds folder paths of your PC (with your Windows user name).
+Reports are public. Share only a short, redacted excerpt. Remove names, account IDs, email and IP addresses, folder paths, invite links and tokens. Crop unrelated windows from screenshots.
+
+Open an issue in the [**Issues** tab](https://github.com/Yeezima/sm-reimpl-releases/issues). Say the version (`@VERSION@`), what you did and what happened, and include a cropped screenshot or a redacted excerpt from `%APPDATA%\sm-reimpl\logs\godot.log` if you can. Differences from the original game are very welcome. For a launcher problem, its log is `logs\launcher.log` in the launcher's install folder: look it over before you attach it, since it holds folder paths of your PC (with your Windows user name).
 
 ## Source code
 

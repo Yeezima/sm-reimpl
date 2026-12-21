@@ -10,7 +10,7 @@ namespace SmFormats.Tests;
 /// </summary>
 public sealed class ProjectSkillsTests
 {
-    /// <summary>The stage skills the dispatch routing index names (agent-coordination operations/routing.md).</summary>
+    /// <summary>The stage skills the dispatch routing index names (internal project review).</summary>
     static readonly string[] Expected = ["sm-dispatch", "sm-implement", "sm-integrate", "sm-mcl-qa", "sm-release-evidence", "sm-review"];
 
     static string Root()

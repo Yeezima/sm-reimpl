@@ -91,7 +91,7 @@
                          passed on exactly this commit within the last 24 hours, as recorded by test-and-mark.cmd (or an earlier ship) in
                          %LOCALAPPDATA%\sm-reimpl\tmp-build\tested\<commit sha>; otherwise they run, and a green run writes that marker. A test run takes
                          full-test.lock and waits at most 60 minutes for the PC line (tools/release/tested-marker.ps1); a wait that runs out refuses the ship.
-.PARAMETER Approval      with -Ship (required; audit-scripts-1211): the owner's ship approval, a decision file of agent-coordination (decisions/<file>.md,
+.PARAMETER Approval      with -Ship (required; audit-scripts-1211): the owner's ship approval, a decision file of coordination (decisions/<file>.md,
                          or its name). The ship refuses unless verify_approval.py passes it, it names the shipped commit (8+ hex characters of it, or of a
                          commit with exactly its tree), and every branch branch_sweep.py lists is named in it (tools/release/ship-gates.ps1).
                          -DryRun reports these checks instead of refusing. With -Publish -NoDraft: the same gates (see -NoDraft).
@@ -1105,7 +1105,7 @@ if ($Ship) {
         Time-Step 'tests'
         Step 'Ship preflight: dotnet test (the main run, then the Timing tests alone)'
         $r = Invoke-ReleaseTests $RepoRoot
-        Ship-Check (-not $r.Wait) 'the PC had room for the tests' "$($r.Wait); nothing ran. Ship again when the PC line is free (python -I <agent-coordination>\operations\pc-line\pc_line.py status)"
+        Ship-Check (-not $r.Wait) 'the PC had room for the tests' "$($r.Wait); nothing ran. Ship again when the PC line is free (python -I <coordination>\operations\pc-line\pc_line.py status)"
         # Ship-Check stops the ship at the first failure, so a step that did not run (exit $null) is never judged.
         Ship-Check ($r.Test -eq 0) 'dotnet test (Category!=Timing)' "failed (exit $($r.Test))"
         Ship-Check ($r.Timing -eq 0) 'dotnet test (Category=Timing, alone)' "failed (exit $($r.Timing)): the wall-clock speed tests; check nothing else loaded the PC"
@@ -1878,6 +1878,11 @@ if ($Smoke) {
 # ---- publish (owner only) --------------------------------------------------------------------------------------------
 if ($Publish) {
     if ($NoDraft -and -not $DryRun -and -not ($script:PublishGates -and $script:PublishGates.Ok)) { Fail "Publish -NoDraft refused: the owner gates did not pass$(if ($script:PublishGates) { ": $($script:PublishGates.Why)" })" }
+    Push-Location -LiteralPath $RepoRoot
+    try {
+        & python -I tools/privacy.py release $CommitSha
+        if ($LASTEXITCODE -ne 0) { Fail 'Commit privacy check failed. Nothing was uploaded.' }
+    } finally { Pop-Location }
     Time-Step 'publish'
     Step "Publish to $Repo"
     if ($Version -match 'dirty') { Fail 'Refusing to publish a -dirty version.' }
@@ -1912,6 +1917,11 @@ if ($Publish) {
 # ---- ship: publish, supersede, archive (the build, the guard and the smoke test above have passed) -------------------------------
 if ($Ship) {
     $ErrorActionPreference = 'Continue'      # gh and git report progress on stderr; every step checks its exit code and Fail still throws
+    Push-Location -LiteralPath $RepoRoot
+    try {
+        & python -I tools/privacy.py release $CommitSha
+        if ($LASTEXITCODE -ne 0) { Fail 'Commit privacy check failed. Nothing was uploaded.' }
+    } finally { Pop-Location }
     Time-Step 'publish'
     Step "Ship: publishing $Tag to $Repo"
     if ((Quiet-Exit { gh release view $Tag --repo $Repo }) -eq 0) { Fail "$Tag appeared in $Repo while building; nothing was uploaded." }

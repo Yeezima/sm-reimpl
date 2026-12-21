@@ -14,17 +14,17 @@ Bug reports go to the Issues tab of [Yeezima/sm-reimpl-releases](https://github.
 
 ## Status
 
-A playable **pre-alpha**. Testers play it from a release zip with a launcher that keeps it up to date.
+A playable **pre-alpha**. Testers play it through a launcher that keeps it up to date.
 
 | Area | State |
 |---|---|
 | Content reading | Every `.oppc` archive of the Steam build (app 55150) parses; meshes, materials, textures, Havok rigs, animations and behaviour graphs, gameplay data (BAF), effects and Wwise audio are read from your install at runtime |
 | Client and server | Godot 4 client (`client.cmd`) with a front end; headless dedicated UDP server (`server.cmd`, Windows and Linux) with client prediction, reconciliation and lag compensation |
-| Modes and maps | Annihilation and Seize Ground, Space Marines against Chaos, up to 8 against 8, on Manufactorum (`mp_tdm_09`) |
+| Modes and maps | Annihilation and Seize Ground, Space Marines against Chaos, up to 8 against 8, on maps including Manufactorum and Prison Yard |
 | Classes and combat | All six multiplayer classes with their weapons, grenades, melee, jump packs, evades, hit reactions and the charge; the original effects and sounds |
 | Customizer and perks | Custom-class creator (10 slots) and armour customizer; perks act from the data (36 of 48 so far, 2 of them partly); everything unlocked, no progression yet |
-| Playtester builds | One zip with the SM Reimpl Launcher (installs and updates the build), the client, a bundled server and the GPL source |
-| Not yet | Other maps and modes, Exterminatus and its AI, levels and unlocks. How close each feature is to the original: [docs/changes-from-original.md](docs/changes-from-original.md) and [docs/refine-register.md](docs/refine-register.md) |
+| Playtester builds | SM Reimpl Launcher (installs and updates the build), the client, a bundled server and the GPL source |
+| Not yet | Exterminatus and its AI, levels and unlocks. How close each feature is to the original: [docs/changes-from-original.md](docs/changes-from-original.md) and [docs/refine-register.md](docs/refine-register.md) |
 
 ## Prerequisites
 
@@ -142,8 +142,8 @@ release.cmd -Commit <rev>    :: the programs of an older commit in this tooling'
 release.cmd -PrepareOnly     :: only fetch Godot and its export templates
 ```
 
-Output: `%LOCALAPPDATA%\sm-reimpl\release\<version>\` (never inside the repository or the game install). Testers get **one zip**,
-`SM-Reimpl-Playtest-<date>-<ver>-Windows.zip`, whose top level holds only the numbered entry points
+Output: `%LOCALAPPDATA%\sm-reimpl\release\<version>\` (never inside the repository or the game install). Testers normally use the launcher and its verified parts. The optional full ZIP is
+`SM-Reimpl-Playtest-<date>-<ver>-Windows.zip`, and its top level holds only the numbered entry points
 (`0 - SM Reimpl Launcher.exe`, the launcher and updater that keeps testers up to date (`src/SmLauncher`; not code-signed, so Windows SmartScreen warns
 once; [docs/releasing.md](docs/releasing.md), "The launcher"), `1 - READ ME FIRST.txt`, `2 - Play.cmd` (the front end), `3 - Host a match on this PC.cmd`, `4 - Join a server by address.cmd`,
 `5 - Host a match for friends (LAN).cmd`, `6 - Host Warfront on this PC.cmd`, `7 - Host Warfront for friends (LAN).cmd`) and four folders: `game\` (the Godot Windows export, self-contained .NET, and `Launcher.ps1`),
@@ -210,3 +210,7 @@ This license grants nothing for the game's content, which stays with its owners.
 
 No original assets, extracted data, executable code, or proprietary source belong in this repository or in any build.
 Users supply their own copy of the game.
+
+## Contributor privacy
+
+Use the noreply address shown in your GitHub email settings. With Python 3 installed, enable checks in a fresh clone with `git config --local core.hooksPath .githooks`. If you already use Git hooks, chain these checks into your existing hooks. Check screenshots, logs and release notes for identifying details before sharing.

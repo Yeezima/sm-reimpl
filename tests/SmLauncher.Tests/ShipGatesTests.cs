@@ -271,7 +271,7 @@ public sealed class ShipGatesTests : IDisposable
         var o = Gates(coord, py, "decisions/ship.md", false, Sha, clone);
         Assert.Contains(o, l => l.StartsWith("W=False fetching every branch of origin failed"));
 
-        // The sweep on agent-coordination main before Part C: no --json (argparse exit 2).
+        // The sweep on coordination main before Part C: no --json (argparse exit 2).
         (coord, py) = Fixture($"Candidate: main @ {Sha[..8]}\n> Ship it now please\n", "", 0, sweepExit: 2, sweepStdout: "",
             sweepStderr: "branch_sweep.py: error: unrecognized arguments: --json");
         o = Gates(coord, py, "decisions/ship.md", false, Sha);

@@ -5,7 +5,7 @@ using Xunit.Abstractions;
 namespace SmNet.Tests;
 
 /// <summary>
-/// classic-ui-1210 M1: the approved host screens' model (agent-coordination specifications/2026-12-08-classic-online/host-review): GAME SETTINGS and MATCH RULES edit one draft of the host's mode, map and
+/// classic-ui-1210 M1: the approved host screens' model (internal project review): GAME SETTINGS and MATCH RULES edit one draft of the host's mode, map and
 /// rules; Accept commits it once, Cancel discards it, MATCH RULES' Back keeps it; the score limit row follows the mode and each mode keeps its own value; the rows show the ramp's words. Synthetic data only.
 /// </summary>
 public sealed class HostSettingsTests(ITestOutputHelper output)

@@ -4,7 +4,7 @@ namespace SmFormats.Tests;
 
 /// <summary>
 /// The project's agent definitions (.claude/agents, audit item 9, 2026-12-11): developer, tester and reviewer keep the model and effort of lead protocol sections 8 and 9
-/// (agent-coordination operations/lead-protocol.md: Opus Medium implements, a Sonnet Medium tester verifies and writes no test code, Fable High reviews); the architect
+/// (internal project review: Opus Medium implements, a Sonnet Medium tester verifies and writes no test code, Fable High reviews); the architect
 /// (Opus High) and designer (Opus Medium) levels are our choice, not named by the protocol. Each runs the PreToolUse guard (.claude/hooks/agent_guard.py) in its mode,
 /// and the hook allows the call when the script is missing (review 2026-12-11). No agent can start other agents. Text only: nothing is started; the guard's behaviour
 /// is checked by its own self-test (python -I .claude/hooks/agent_guard.py --self-test, run by the CI job).

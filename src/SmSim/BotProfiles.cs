@@ -5,7 +5,7 @@ public enum BotIdleLine { Centre, Forward }
 
 /// <summary>
 /// One Classic PvP bot loadout's behaviour profile (owner's profile round of 2026-12-01, parts 1-3; re-homed into the normal brain by the bot rollback, milestone R2, with only the
-/// items the owner approved on 2026-12-06, agent-coordination <c>decisions/2026-12-06-bot-rollback.md</c> "Profiles: Approved"; test script, **ours**, not the original AI). Target
+/// items the owner approved on 2026-12-06, internal project review "Profiles: Approved"; test script, **ours**, not the original AI). Target
 /// choice is not approved: every bot keeps shooting the nearest enemy. The pair-only fields of the removed fireteam layer (job, patience, peek windows) are gone; the heavy bolters'
 /// peek window lives on as their burst (<see cref="BurstFire"/>, <see cref="BurstRest"/>) under the brace item. Every number is kind "ours", confidence "estimate".
 /// </summary>

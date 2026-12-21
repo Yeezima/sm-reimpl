@@ -1,11 +1,11 @@
 # Ashfall Citadel graybox (Musou Mode's battlefield, G1)
 
-Status: done on the branch (generator, server, content, client view, tool, tests; see Results), awaiting the owner's playtest. On branch `musou/ashfall-graybox`. Owner's start: 2026-11-04 (agent-coordination `decisions/2026-11-04-ashfall-graybox-start.md`).
+Status: done on the branch (generator, server, content, client view, tool, tests; see Results), awaiting the owner's playtest. On branch `musou/ashfall-graybox`. Owner's start: 2026-11-04 (internal project review).
 Merge gate: the owner playtests a branch build. Everything here is **ours** (placeholder demonstration) unless it says otherwise; every number is an estimate
 for the owner's playtest and goes to the refine register.
 
 Design sources: the owner's overhead reference image of 2026-11-04 (a 3 x 3 block city, not to scale), the living spec
-(agent-coordination `specifications/musou-mode/ashfall-citadel.md`, change register MUS-001..014) and the kit standard
+(internal project review, change register MUS-001..014) and the kit standard
 (https://claude.ai/artifact/7kAJ5yEvwQwVK6kt6LumbS: 4 m module, 6 m storey, measured movement values).
 
 ## What changes
@@ -216,7 +216,7 @@ Deviations and uncertain: the keep tower stands against the keep (item 3). The e
 
 ## Kit dressing (draft 1)
 **Status: the skin description below (and the first "Draft 2" fixes after it) is superseded by "Draft 2 (freestanding kit)" at the end of this file: there are no Skin items any more.** Surfaces, the export formats and the placement rules still apply.
-The owner's decision of 2026-11-05 (agent-coordination `decisions/2026-11-05-ashfall-kit-dressing.md`): dress the map with his generated library (32 Meshy models AC-001..032, 8 ground tiles AC-033..040), keep the 6 m storeys and the layout, v5's graybox stays the collision skeleton, models that add solid mass get their own simple collision proxy.
+The owner's decision of 2026-11-05 (internal project review): dress the map with his generated library (32 Meshy models AC-001..032, 8 ground tiles AC-033..040), keep the 6 m storeys and the layout, v5's graybox stays the collision skeleton, models that add solid mass get their own simple collision proxy.
 `AshfallMap.Version` is now **6** (level hash `0x6E3C634B27D892B7`, pinned; version 5 was `0xAE096E323BB5A4D3`), `AshfallMap.DressVersion` **2**. Everything here is ours (placeholder demonstration) and goes to the owner's playtest; the models are not in the repository (the contract is `AshfallKit.cs`).
 Code: `AshfallDress.cs` (entry `AshfallMap.BuildWithDressing()`, the box reader `AshfallBox`), `AshfallDress.Skins.cs`, `AshfallDress.Surfaces.cs` (surfaces and decoration), `AshfallDress.Props.cs`, `AshfallExport.cs` (JSON and GLB). `Build()` and `BuildWithFeatures()` return the dressed level's collision (v5 parts + the props' proxies, appended at the end, so every version 5 part keeps its index); `BuildWithDressing()` returns the same level and the items.
 Deterministic: integer hashes (`AshfallBuilder.Mix`), 15 degree yaw steps from the table (the yaw is `step x pi/12`), total-order sorts, no random numbers.
@@ -349,7 +349,7 @@ Hash and versions pinned, determinism, catalogue ids and no flagged model, every
 The graybox's walkable decks and tops are flat collision under models whose own tops are uneven (caps are flat paving; wall tops that are not 3 m thick are not capped); facade windows do not line up with the collision's openings, so a doorway may show a model's wall behind it where the graybox is open (the tiles stop at the boxes, so no model blocks an opening, but its relief edge may); the AC-007 stair's tread edges do not match the 0.25 m collision risers; the gun barrel's ramp is stepped plinths; roughly 4,600 models is heavy (about 113 M catalogue triangles before LODs).
 
 ## Draft 5 (one asset per structure, collision from the assets) — design
-Owner's rules of 2026-11-06 (agent-coordination `decisions/2026-11-06-ashfall-kit-draft5-rules.md`) and his answers (`decisions/2026-11-06-ashfall-draft5-stronghold-walkable.md`):
+Owner's rules of 2026-11-06 (internal project review) and his answers (`decisions/2026-11-06-ashfall-draft5-stronghold-walkable.md`):
 one standalone asset per graybox structure, scaled and placed to keep position, size, purpose and visual mass; no stacking or connecting; collision = simple boxes fitted to each asset,
 transformed with it; repeated surfaces (floor, boundary, road tiles) varied by a fixed configurable seed; the stronghold becomes **wall ruins in the shape of an enclosed compound
 with big gaps** (no longer sealed); **the assets decide** which places are walkable (lost v5 places are listed). Everything here is ours (placeholder demonstration). Supersedes draft 3's

@@ -8,7 +8,7 @@ using SmClient.Customizer.Model;
 namespace SmClient;
 
 /// <summary>
-/// The NEW point icons' art (seize-point-hud-1208): the reviewed banner standard's 19 transparent layers (agent-coordination <c>specifications/2026-12-08-ui-art/point-markers/layers</c>, embedded from
+/// The NEW point icons' art (seize-point-hud-1208): the reviewed banner standard's 19 transparent layers (internal project review, embedded from
 /// <c>client/assets/point-markers</c>; the letters derive from Oswald, SIL OFL 1.1), rasterised once at <see cref="Raster"/> px per 96-unit box, with the approved v3 wear baked in (owner 2026-12-08, lead 51
 /// item 4: "some roughness ... too sharp and clean"): rough, chipped edges, grime, fine light specks and a muted tint, the same generated noise over every layer so the layers stay in register.
 /// The mockup's SVG filter (std.js "grunge") is the model; the numbers are ours (spec "Seize point HUD: wear"). One texture set per wear step, the last <see cref="KeepSets"/> kept.

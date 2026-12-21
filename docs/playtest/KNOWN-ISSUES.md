@@ -4,12 +4,11 @@ Read this before you report something. If it is listed here, we already know. If
 (for example "I noticed this in the first minute"), say so in a fidelity report: that is useful.
 
 Sources: the "Not yet reproduced" list of changes from the original and the refine register (the full list of estimates and guesses). Both are in
-the playtest zip's `notes` folder (`changes-from-original.md`, `refine-register.md`).
+the installed build's `notes` folder (`changes-from-original.md`, `refine-register.md`).
 
 ## Scope of this build
 
-- **One map:** Manufactorum (`mp_tdm_09`). The other multiplayer maps are not developed or checked.
-- **Two modes:** Annihilation (team deathmatch) and Seize Ground (three points). No other PvP modes.
+- **Classic PvP** includes Annihilation and Seize Ground on multiple maps, including Manufactorum and Prison Yard. Map and mode availability depends on the server.
 - **Exterminatus (co-op waves) is not playable.** It needs Ork and Chaos AI that does not exist yet.
 - **Space Marines against Chaos, up to 8 against 8.**
 - **Content profile:** the Join screen's CONTENT row picks **Extended** (the default: SM1 plus the added content, the Ork Boy test class and the
