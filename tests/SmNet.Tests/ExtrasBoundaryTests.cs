@@ -88,7 +88,7 @@ public class ExtrasBoundaryTests
         ("src/SmSim/Simulation.cs", "ExtrasExecutionPin"),         // World.ExtrasExecutionPin(int, PlayerState before, ref PlayerState next), before the stepped state is stored: the alignment pin
         ("src/SmSim/Simulation.cs", "ExtrasExecutionStep"),        // World.ExtrasExecutionStep(), after ResolveDeaths and the pickups, before StepMatch: the state machine and the Classic offers
         ("src/SmSim/DamageScale.cs", "ExtrasExecutionDamage"),     // World.ExtrasExecutionDamage(int target, ref float scale), in DamageTakenScale after ExtrasDamageTaken (Warfront: the executor takes nothing during the move)
-        // Melee overhaul M1 (2026-12-21; docs/added-content.md section 22): each implemented once in Extras/MeleeOverhaul/ (SimConfig.MeleeOverhaul.cs, World.MeleeOverhaul.cs), gated on ContentExtras.MeleeOverhaul.
+        // Melee overhaul M1 (2026-12-21; docs/added-content.md section 26): each implemented once in Extras/MeleeOverhaul/ (SimConfig.MeleeOverhaul.cs, World.MeleeOverhaul.cs), gated on ContentExtras.MeleeOverhaul.
         ("src/SmSim/MeleeOverhaul.cs", "ExtrasMeleeClockScale"),   // SimConfig.ExtrasMeleeClockScale(ref float), read by SimConfig.MeleeClockScale (Combat.StepPlayer's melee clock: x1.5)
         ("src/SmSim/MeleeOverhaul.cs", "ExtrasMeleePush"),         // World.ExtrasMeleePush(MeleeHitClass, float, ref ReactionEntry), in World.MeleePush: every melee hit's push
         ("src/SmSim/ReactionWorld.cs", "ExtrasReactionBlocked"),   // World.ExtrasReactionBlocked(int target, ref bool), in TryReact: a locked executor does not react
@@ -554,5 +554,24 @@ public class ExtrasBoundaryTests
             .Where(x => !SymbolFiles.Contains(x.Path))
             .Select(x => $"{x.Path}({x.Line}): {x.Text.Trim()}").ToList();
         Assert.True(offenders.Count == 0, "SM_EXTRAS tested outside ContentExtras.cs and the composition roots (use ContentExtras.Compiled):\n" + string.Join("\n", offenders));
+    }
+
+    [Fact]
+    public void The_melee_overhauls_contract_section_names_its_hooks_core_changes_and_switches()
+    {
+        // melee-1221 repair g2 (review-1 R5): docs/added-content.md section 26 records M1, M2 and M3, so the added content can be split off from its contract alone.
+        string doc = File.ReadAllText(Path.Combine(RepoRoot(), "docs", "added-content.md"));
+        int start = doc.IndexOf("\n## 26. ", StringComparison.Ordinal);
+        Assert.True(start >= 0, "no section 26");
+        int end = doc.IndexOf("\n## ", start + 5, StringComparison.Ordinal);
+        string section = end < 0 ? doc[start..] : doc[start..end];
+        string[] melee = ["ExtrasMeleeClockScale", "ExtrasMeleePush", "ExtrasDeathCause", "ExtrasDeathFling", "ExtrasPieceInstance", "ExtrasPieceRead", "ExtrasPieceSurface", "ExtrasPieceBuilt"];
+        foreach (string hook in melee)
+        {
+            Assert.Contains(Hooks, h => h.Hook == hook);   // pinned
+            Assert.True(section.Contains(hook, StringComparison.Ordinal), $"section 26 does not name {hook}");
+        }
+        foreach (string piece in new[] { "--old-melee", "--no-death-fling", "--no-cloth-whip", "Ragdoll.Start", "PieceCache", "DcmCloth", "cloth-dump", "LightPush", "Warfront" })
+            Assert.True(section.Contains(piece, StringComparison.Ordinal), $"section 26 does not name {piece}");
     }
 }

@@ -139,7 +139,7 @@ public partial class NetworkView
         var (kind, key, target, length) = ClipTargetOf(me);
         if (kind == ClipKind.None) { _ownClip.Stop(); NoteShownAttack(me.PlayerId, kind, 0f); return null; }
         if (NoOwnClipSmoothing) { if (kind == ClipKind.Attack) _ownClipShown = target; _ownClip.Stop(); NoteShownAttack(me.PlayerId, ClipKind.None, 0f); return null; }
-        float shown = _ownClip.Step(key, target, _client.ClipFraction, _config.TickSeconds, length, _client.ClipLead);   // net/responsive: a tick ahead with the drawn position
+        float shown = _ownClip.Step(key, target, _client.ClipFraction, _config.TickSeconds, length, _client.ClipLead, ClipRate(kind));   // net/responsive: a tick ahead with the drawn position; repair g2: a strike at the melee clock's rate
         NoteShownAttack(me.PlayerId, kind, shown);
         if (kind == ClipKind.Attack) _ownClipShown = shown;   // --latency-probe: the drawn attack time
         return new SmoothClip(kind, shown);

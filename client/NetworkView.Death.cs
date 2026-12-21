@@ -365,6 +365,7 @@ public partial class NetworkView
         if (Lean) { _ragdollTried = true; GD.Print("ragdoll: not loaded (lean bot): dead players disappear"); return null; }   // perf/lean-bots (NetworkView.Lean.cs)
         if (RagdollRest is { } rest) Ragdoll.RestSeconds = rest;
         Ragdoll.DebugLog = RagdollDebug;
+        Ragdoll.FlightLog = RagdollDebug || FrameProfileOn;   // melee repair g2 (review-1 R10): the death fling's flight line only with --ragdoll-debug or --frame-profile
         _ragdollTried = true;
         if (_assets is null) return null;
         var notes = new List<string>();

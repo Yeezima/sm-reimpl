@@ -60,7 +60,7 @@ public class TuningM3InterfaceTests
         Assert.Equal(new SimConfig().Hash(), c.Hash());
         Assert.Equal(0x08270266E990517BUL, c.Hash());   // the synthetic pin TuningEmptyTests and MusouIsolationTests hold
         var e = new SimConfig() with { Extras = ContentExtras.All };
-        Assert.Equal(0x7F662F7254C77AA1UL, (e with { Tunables = new TuneConstants() }).Hash());   // melee-1221 M1: the MeleeOverhaul flag (was 0x9162B9EEB4423AA4)
+        Assert.Equal(0x3223121D2CF06FAEUL, (e with { Tunables = new TuneConstants() }).Hash());   // melee-1221 M1: the MeleeOverhaul flag (was 0x9162B9EEB4423AA4)
     }
 
     [Fact]

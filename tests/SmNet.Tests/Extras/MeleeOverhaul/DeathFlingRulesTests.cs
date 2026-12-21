@@ -57,8 +57,10 @@ public class DeathFlingRulesTests
         => Assert.Equal(expected, DeathFlingRules.Classify(Extended, off: false, cause, blastWeapon, new KillerStrike(heavy, stomp, charge)));
 
     [Fact]
-    public void Warfront_flings_melee_and_pound_but_not_blasts()
+    public void Warfront_classes_a_players_melee_and_pound_kills_but_not_blasts()
     {
+        // Review-1 R3 (the owner's card 2026-12-21, "ship as is, follow-up later"): the rule classes a player's melee or pound kill of a player in Warfront, but no such kill happens there in
+        // practice (no PvP; the horde's kills on a Marine arrive as KillCause.World, and the horde's own bodies are not player ragdolls), so Warfront gets the 1.5x clock and the cloth only.
         Assert.Equal(FlingKind.Melee, DeathFlingRules.Classify(Warfront, off: false, KillCause.Melee, blastWeapon: false, Light));
         Assert.Equal(FlingKind.Pound, DeathFlingRules.Classify(Warfront, off: false, KillCause.JumpPack, blastWeapon: false, Light));
         Assert.Equal(FlingKind.None, DeathFlingRules.Classify(Warfront, off: false, KillCause.Thrown, blastWeapon: false, Light));   // the owner's blast rule is Classic PvP's

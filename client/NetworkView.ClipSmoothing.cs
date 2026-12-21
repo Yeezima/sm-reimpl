@@ -44,11 +44,17 @@ public partial class NetworkView
         if (!_clipClocks.TryGetValue(s.PlayerId, out var clock)) _clipClocks[s.PlayerId] = clock = new ClipClock();
         var (kind, key, target, length) = ClipTargetOf(s);
         if (kind == ClipKind.None) { clock.Stop(); NoteShownAttack(s.PlayerId, kind, 0f); NoteClipStats(s.PlayerId, -1, 0f, 0f, 0f, 0f); return null; }
-        float shown = clock.Step(key, target, delta, length);
+        float shown = clock.Step(key, target, delta, length, ClipRate(kind));
         NoteShownAttack(s.PlayerId, kind, shown);
         NoteClipStats(s.PlayerId, key, target, shown, delta, length);
         return new SmoothClip(kind, shown);
     }
+
+    /// <summary>
+    /// Seconds of clip one second of match time plays for a clip of <paramref name="kind"/> (melee repair g2, review-1 R2): a strike runs on the melee clock (<see cref="SimConfig.MeleeClockScale"/>:
+    /// 1.5 under the melee overhaul, 1 in the faithful game, Musou Mode alone and with <c>--old-melee</c>); every other clip at 1, as before. Musou's stims are not read here (as before the overhaul).
+    /// </summary>
+    float ClipRate(ClipKind kind) => kind == ClipKind.Attack && _config is { } c ? c.MeleeClockScale : 1f;
 
     /// <summary>
     /// The clip <see cref="Place"/> will pose for a player (reaction, else charge, else attack: the same order) as the state carries it: its

@@ -400,6 +400,9 @@ public static class Combat
         float attackSpeed = Stims.AttackSpeed(c, s);   // Musou Mode's combat stims (owner 2026-11-09): 1.2 while they work, 1 everywhere else
         float meleeScale = c.MeleeClockScale;   // melee overhaul M1 (Extended + Warfront): the whole strike 1.5x; 1 exactly in the faithful game, Musou Mode alone and with --old-melee
         float meleeSpeed = attackSpeed * meleeScale;   // the melee clock's rate (the stims' and the overhaul's)
+        // Melee repair g2 (review-1 R1): one tick of the strike's clock as its root motion, its move gate and the slam's steering read it: the clock's whole step under the overhaul, so the
+        // steering window and the lunge's clip are covered without a gap; dt exactly without it (the faithful game and Musou Mode keep their reading, the stims' clock included).
+        float meleeDt = meleeScale == 1f ? dt : dt * meleeSpeed;
         bool noHeat = Stims.NoHeat(c, s);               // the Dreadnought's Overcharge: the gun builds no heat while the power-up runs (heat built before cools as usual)
         bool freeAmmo = Stims.FreeAmmo(c, s);          // … and no round leaves the magazine
         // Added content's fire boost (Musou Mode's Rapid Fire powerup, owner 2026-11-10; PlayerState.FireBoostLeft): the guns fire SimConfig.FireBoost times as fast and spend nothing. 1 and never set in Classic PvP.
@@ -830,7 +833,7 @@ public static class Combat
         // the body's root motion runs one tick ahead of the attack's clock (the tick covering (t, t + dt] moves the body by the clip's (t + dt, t + 2dt]), so the press
         // tick itself already steps (0, dt]; before, the lunge began 1/30 s after the press. The attack's own clock, hit time and windows are unchanged.
         if (step > 0 && steps[step - 1].InPlace) motionStep = null;   // sim/stomp-in-place: the tick a chain starts the stomp carries no motion of the strike before it
-        if (startedNow && steps[step - 1].Reach is not null) (motionStep, motionFrom, motionTo) = (steps[step - 1], 0f, MathF.Min(dt, steps[step - 1].Duration));
+        if (startedNow && steps[step - 1].Reach is not null) (motionStep, motionFrom, motionTo) = (steps[step - 1], 0f, MathF.Min(meleeDt, steps[step - 1].Duration));   // repair g2 R1: the next tick starts at meleeDt
         if (step > 0 && !s.Throwing && !steps[step - 1].InPlace   // sim/stomp-uninterruptible: no shot ends the stomp
             && (shotWanted || (chargePress && switchLeft <= 0f)) && (time >= steps[step - 1].RangedAt || (s.Slot == WeaponSlot.Pistol && basicPress && !startedNow && s.Clip > 0 && !s.Overheated && s.ReloadLeft <= 1e-6f && MathF.Max(0f, s.Cooldown - dt) <= TimeEpsilon)))   // review: only a shot that really leaves cancels
         {
@@ -1197,7 +1200,7 @@ public static class Combat
         // sim/slam-steer (the owner, 2026-11-07): a steered strike (the hammer's and the maul's Y,Y slam) begins along its strike facing, holds it until its steering window, turns
         // toward the view there at its rate (MeleeSteer; at most 185 degrees in all) and keeps the facing it reached; no locked target's alignment acts on it.
         float SteeredHeading(MeleeStep m, float previous) =>
-            startedNow ? sanitized.Yaw + meleeTurn : MeleeSteer.Heading(m, previous, sanitized.Yaw + meleeTurn, MathF.Max(0f, time - dt), time);
+            startedNow ? sanitized.Yaw + meleeTurn : MeleeSteer.Heading(m, previous, sanitized.Yaw + meleeTurn, MathF.Max(0f, time - meleeDt), time);   // repair g2 R1: the clock's whole step
         if (step > 0 && time < MoveAtOf(steps[step - 1], c)) moveInput = moveInput with { Yaw = sanitized.Yaw + meleeTurn };   // while the stick is held off (a stick that moves the body keeps the view's frame)
         if (s.MeleeStep == 0 && step > 0 && sanitized.MeleeTarget > 0
             && MeleeLock.Target(s, sanitized, sanitized.MeleeTarget, others, c, world, MeleeLock.Phase.MeleeStart) is not null)
@@ -1221,7 +1224,7 @@ public static class Combat
         // target in the attack's alignment window (MeleeLock). On the ground outside the jump pack's phases, until MoveAt, after it while the stick is idle.
         (float Yaw, Vector2 Velocity)? meleeGlide = null;
         if (motionStep is { } attack && motionTo > motionFrom && !reacting && !rushing && !evading && s.Grounded && jump.Phase == JumpPhase.None && !jump.Started
-            && (motionFrom - (startedNow ? 0f : dt) + TimeEpsilon < MoveAtOf(attack, c) || (sanitized.MoveX == 0f && sanitized.MoveY == 0f)))
+            && (motionFrom - (startedNow ? 0f : meleeDt) + TimeEpsilon < MoveAtOf(attack, c) || (sanitized.MoveX == 0f && sanitized.MoveY == 0f)))
         {
             Vector2? toTarget = MeleeLock.Target(s, sanitized, sanitized.MeleeTarget, others, c, world, s.MeleeStep == 0 ? MeleeLock.Phase.MeleeStart : MeleeLock.Phase.Melee) is { } target ? MeleeLock.Offset(s, target) : null;
             // The press tick starts from the strike's facing (the view turned by the stick's way; before, the next tick started from it), later ticks from the heading they hold.
@@ -1243,7 +1246,7 @@ public static class Combat
             float heading = steps[step - 1].Steers ? SteeredHeading(steps[step - 1], s.Yaw) : startedNow ? sanitized.Yaw + meleeTurn : s.Yaw;
             var lungeVelocity = Vector2.Zero;
             if (motionStep is { } airAttack && motionTo > motionFrom
-                && (motionFrom - (startedNow ? 0f : dt) + TimeEpsilon < MoveAtOf(airAttack, c) || (sanitized.MoveX == 0f && sanitized.MoveY == 0f)))
+                && (motionFrom - (startedNow ? 0f : meleeDt) + TimeEpsilon < MoveAtOf(airAttack, c) || (sanitized.MoveX == 0f && sanitized.MoveY == 0f)))
             {
                 Vector2? toTarget = MeleeLock.Target(s, sanitized, sanitized.MeleeTarget, others, c, world, s.MeleeStep == 0 ? MeleeLock.Phase.MeleeStart : MeleeLock.Phase.Melee) is { } target ? MeleeLock.Offset(s, target) : null;
                 if (!airAttack.Steers) heading = MeleeLock.Align(heading, sanitized.Yaw + meleeTurn, airAttack, motionFrom, motionTo, toTarget, c);

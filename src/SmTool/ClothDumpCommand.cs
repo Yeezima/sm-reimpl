@@ -14,7 +14,7 @@ namespace SmTool;
 /// Havok Cloth (<see cref="DcmCloth"/>): which armour set of each race and which heavy weapon carries simulated cloth, and per cloth its particles, hang
 /// bones, damping, link and bend stiffness, collidables and chains (root particle, its bone, the free particles in order with their reach). Writes the table
 /// to the console or <c>--out</c>; <c>--still-dir</c> renders one offline still per race (front and side, bind pose) with the chains drawn on the model.
-/// Read-only on the install; the outputs hold decoded original data, so give a private folder (never the repository).
+/// Read-only on the install; the outputs hold decoded original data, so give a private folder: a path inside the install or a git checkout is refused (<see cref="DumpOutputGuard"/>).
 /// </summary>
 static class ClothDumpCommand
 {
@@ -24,6 +24,9 @@ static class ClothDumpCommand
     {
         if (gameDir == "auto") gameDir = GameInstall.Locate();
         string? outPath = Opt(rest, "--out"), stillDir = Opt(rest, "--still-dir");
+        // Repair g2 (review-1 R4): both outputs hold decoded original data: never inside the install or a git checkout (checked before anything is read).
+        if (outPath is not null && DumpOutputGuard.Refuses(outPath, gameDir, file: true) is { } outWhy) { Console.Error.WriteLine("cloth-dump --out: " + outWhy); return 2; }
+        if (stillDir is not null && DumpOutputGuard.Refuses(stillDir, gameDir, file: false) is { } stillWhy) { Console.Error.WriteLine("cloth-dump --still-dir: " + stillWhy); return 2; }
         var rig = CharacterModel.LoadMarineRig(gameDir).Skeleton;
         string Bone(int t) => t >= 0 && t < rig.BoneNames.Count ? rig.BoneNames[t] : $"transform {t}";
 

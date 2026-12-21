@@ -36,7 +36,7 @@ public class TuningScoringTests
         var c = new SimConfig();
         Assert.True(SpawnTimes.Active(c));   // the spawn-times block is written
         Assert.Equal(0x08270266E990517BUL, c.Hash());   // the synthetic pin TuningEmptyTests and MusouIsolationTests hold
-        Assert.Equal(0x7F662F7254C77AA1UL, (c with { Extras = ContentExtras.All }).Hash());   // melee-1221 M1: the MeleeOverhaul flag (was 0x9162B9EEB4423AA4)
+        Assert.Equal(0x3223121D2CF06FAEUL, (c with { Extras = ContentExtras.All }).Hash());   // melee-1221 M1: the MeleeOverhaul flag (was 0x9162B9EEB4423AA4)
         var t = TuneConstants.Default;
         ulong[] edited =
         [

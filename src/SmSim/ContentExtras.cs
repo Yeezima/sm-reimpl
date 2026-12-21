@@ -58,7 +58,7 @@ public enum ContentExtras : uint
     /// </summary>
     FirstShot = 256,
     /// <summary>
-    /// Melee overhaul (owner-approved brief melee-1221 v1, M1; docs/added-content.md section 22): the whole melee action runs 1.5x as fast (the melee clock: wind-up, contact, recovery, combo windows)
+    /// Melee overhaul (owner-approved brief melee-1221 v1, M1; docs/added-content.md section 26): the whole melee action runs 1.5x as fast (the melee clock: wind-up, contact, recovery, combo windows)
     /// and every melee hit pushes its target through the reaction push (light, heavy, finisher, charge and the pound/stomp blasts at their own distances; <c>Extras/MeleeOverhaul</c>). In
     /// <see cref="ContentExtrasInfo.All"/> (Classic PvP Extended) and <see cref="ContentProfiles.WarfrontProfile"/>; never in Musou Mode's profile or the faithful game. Its version and tunables are hashed
     /// only when this flag is set; the extended and Warfront hashes moved with it (2026-12-21). Restore switch <c>--old-melee</c>. No <c>--content</c> list name (a new one would push the server's refusal of <c>extended</c> past its 200 characters, the laser sight's precedent): it runs only in the two profiles.

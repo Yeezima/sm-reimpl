@@ -59,7 +59,7 @@ public class TuningEmptyTests(ITestOutputHelper output)
     {
         // the same pins MusouIsolationTests and OrkSimTests hold (synthetic, no install)
         Assert.Equal(0x08270266E990517BUL, new SimConfig().Hash());
-        Assert.Equal(0x7F662F7254C77AA1UL, (new SimConfig() with { Extras = ContentExtras.All }).Hash());   // melee-1221 M1: the MeleeOverhaul flag (was 0x9162B9EEB4423AA4)
+        Assert.Equal(0x3223121D2CF06FAEUL, (new SimConfig() with { Extras = ContentExtras.All }).Hash());   // melee-1221 M1: the MeleeOverhaul flag (was 0x9162B9EEB4423AA4)
         Assert.True(new SimConfig().TuningDefault.IsEmpty);
         Assert.Equal(TuneConstants.Default, new SimConfig().Tunables);
         // an explicitly empty default and fresh constants are the same config

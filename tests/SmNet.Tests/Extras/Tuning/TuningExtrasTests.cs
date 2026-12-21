@@ -45,6 +45,7 @@ public class TuningExtrasTests
     static readonly string[] MeleeOverhaulKeys =
     [
         "melee_overhaul/speed", "melee_overhaul/light_push", "melee_overhaul/light_push_time", "melee_overhaul/heavy_push", "melee_overhaul/heavy_push_time", "melee_overhaul/finisher_push", "melee_overhaul/finisher_push_time", "melee_overhaul/charge_push", "melee_overhaul/charge_push_time", "melee_overhaul/blast_push", "melee_overhaul/blast_push_time",
+        "melee_overhaul/light_finisher_push", "melee_overhaul/light_finisher_push_time",   // repair g2: the light string's last (the owner's card 2026-12-21)
     ];
 
     static readonly string[] OrkBodyKeys =

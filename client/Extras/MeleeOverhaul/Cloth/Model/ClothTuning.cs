@@ -58,8 +58,14 @@ public static class ClothTuning
     /// </summary>
     public static bool On(ContentExtras extras, bool rollback) => !rollback && (extras & ContentExtras.MeleeOverhaul) != 0;
 
-    /// <summary>Whether a character <paramref name="distance"/> metres from the camera is simulated this frame.</summary>
-    public static bool Simulates(float distance) => distance <= SimulateDistance;
+    /// <summary>The band past <see cref="SimulateDistance"/> a simulated character stays simulated in (metres; **ours**, melee repair g2, review-1 R11: no skin swap and restart on every crossing).</summary>
+    public const float Hysteresis = 4f;
+
+    /// <summary>
+    /// Whether a character <paramref name="distance"/> metres from the camera is simulated this frame: within <see cref="SimulateDistance"/>, or within it plus <see cref="Hysteresis"/> while it was
+    /// simulated the frame before (<paramref name="wasNear"/>).
+    /// </summary>
+    public static bool Simulates(float distance, bool wasNear = false) => distance <= SimulateDistance + (wasNear ? Hysteresis : 0f);
 
     /// <summary>The steps a frame of <paramref name="delta"/> seconds is cut into (0 for none) and each step's length.</summary>
     public static (int Steps, float Step) Steps(double delta)

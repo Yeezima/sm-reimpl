@@ -122,24 +122,28 @@ public sealed class OwnClipClock
 
     /// <summary>
     /// The drawn time for a clip whose predicted time is <paramref name="predicted"/> (a tick back plus the fraction). net/responsive: <paramref name="lead"/> ticks
-    /// later (<see cref="GameClient.ClipLead"/>: 1 while the own marine is drawn a tick ahead), never past the predicted time plus the lead.
+    /// later (<see cref="GameClient.ClipLead"/>: 1 while the own marine is drawn a tick ahead), never past the predicted time plus the lead. <paramref name="rate"/>: seconds of clip one second of match
+    /// time plays (melee repair g2, review-1 R2: the melee overhaul's 1.5 for a strike, <see cref="SmSim.SimConfig.MeleeClockScale"/>; 1 everywhere else, as before).
     /// </summary>
-    public static float Time(float predicted, float fraction, float tickSeconds, float lead = 0f)
+    public static float Time(float predicted, float fraction, float tickSeconds, float lead = 0f, float rate = 1f)
     {
         if (!float.IsFinite(predicted)) return 0f;
         float f = float.IsFinite(fraction) ? Math.Clamp(fraction, 0f, 1f) : 1f;
-        float l = Lead(lead), tick = MathF.Max(tickSeconds, 0f);
+        float l = Lead(lead), tick = MathF.Max(tickSeconds, 0f) * Rate(rate);
         return Math.Clamp(predicted - (1f - f - l) * tick, 0f, MathF.Max(predicted + l * tick, 0f));
     }
 
     static float Lead(float lead) => float.IsFinite(lead) ? Math.Clamp(lead, 0f, 1f) : 0f;
 
-    /// <summary>The drawn time this frame; <paramref name="key"/> names the clip (a change, or the predicted time going back, restarts it).</summary>
-    public float Step(long key, float predicted, float fraction, float tickSeconds, float length = float.MaxValue, float lead = 0f)
+    /// <summary>A clip rate as used (finite and positive; else 1).</summary>
+    internal static float Rate(float rate) => float.IsFinite(rate) && rate > 0f ? rate : 1f;
+
+    /// <summary>The drawn time this frame; <paramref name="key"/> names the clip (a change, or the predicted time going back, restarts it). <paramref name="rate"/>: as <see cref="Time"/>.</summary>
+    public float Step(long key, float predicted, float fraction, float tickSeconds, float length = float.MaxValue, float lead = 0f, float rate = 1f)
     {
-        float shown = Time(predicted, fraction, tickSeconds, lead);
+        float shown = Time(predicted, fraction, tickSeconds, lead, rate);
         bool restart = !Active || key != _key || predicted < _lastPredicted - 1e-4f;
-        if (!restart) shown = MathF.Max(shown, MathF.Min(_lastShown, MathF.Max(predicted + Lead(lead) * MathF.Max(tickSeconds, 0f), 0f)));
+        if (!restart) shown = MathF.Max(shown, MathF.Min(_lastShown, MathF.Max(predicted + Lead(lead) * MathF.Max(tickSeconds, 0f) * Rate(rate), 0f)));
         shown = Math.Clamp(shown, 0f, MathF.Max(length, 0f));
         Active = true; _key = key; _lastShown = shown; _lastPredicted = predicted;
         return shown;

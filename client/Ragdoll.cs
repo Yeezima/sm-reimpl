@@ -211,6 +211,8 @@ public sealed partial class Ragdoll : Node3D
     public const uint WorldLayer = 1;              // physics layer of the map's static body
     public const int MaxSlots = 16;
     public static bool DebugLog;
+    /// <summary>melee-1221 repair g2 (review-1 R10): print each flung corpse's flight (<see cref="NoteFlight"/>); set with <c>--ragdoll-debug</c> or <c>--frame-profile</c> (measurement runs).</summary>
+    public static bool FlightLog;
     /// <summary>The time of each step of the last <see cref="Start"/> (M40-T9 diagnostics, logged by the view when a death is slow).</summary>
     public static string LastSplits = "";
     /// <summary>Godot-space height below which a body counts as fallen out of the world (set from the map's lowest collision; 50 m below it).</summary>
@@ -388,7 +390,7 @@ public sealed partial class Ragdoll : Node3D
         var at = _flightAt;   // the chest as last seen in the tree (a node leaving the tree has no valid global transform)
         var flight = (Distance: new Vector2(at.X - _deathFocus.X, at.Z - _deathFocus.Z).Length(), Peak: _flightPeak - _deathFocus.Y);
         Flight = flight;
-        GD.Print($"death fling: P{PlayerId}'s corpse {how} {flight.Distance:F1} m from where it died, {flight.Peak:F1} m at its highest, after {Age:F1} s");
+        if (FlightLog) GD.Print($"death fling: P{PlayerId}'s corpse {how} {flight.Distance:F1} m from where it died, {flight.Peak:F1} m at its highest, after {Age:F1} s");
     }
 
     public override void _ExitTree() => NoteFlight("was removed before it settled,");

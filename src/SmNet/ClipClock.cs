@@ -31,8 +31,11 @@ public sealed class ClipClock
     /// <param name="target">The clip time the interpolated snapshot record carries (a step function of the snapshot rate).</param>
     /// <param name="delta">Real seconds since the last frame.</param>
     /// <param name="length">The clip's length; the time never passes it.</param>
-    public float Step(long key, float target, float delta, float length)
+    /// <param name="rate">Seconds of clip one real second plays (melee repair g2, review-1 R2: the melee overhaul's 1.5 for a strike; 1 everywhere else, as before): the clock runs at it between
+    /// snapshots and may run <see cref="Ahead"/> x it ahead of the snapshot's value.</param>
+    public float Step(long key, float target, float delta, float length, float rate = 1f)
     {
+        rate = OwnClipClock.Rate(rate);
         length = MathF.Max(length, 0f);
         // A restart: nothing followed, another clip, or the same clip's time went back (it began again).
         if (!Active || key != _key || target < _target - 1e-4f)
@@ -41,13 +44,13 @@ public sealed class ClipClock
         }
         else
         {
-            Time += MathF.Max(delta, 0f);
+            Time += MathF.Max(delta, 0f) * rate;
             if (target != _target)
             {
                 float error = target - Time;
                 Time = MathF.Abs(error) > Snap ? target : Time + error * Ease;
             }
-            Time = MathF.Min(Time, target + Ahead);
+            Time = MathF.Min(Time, target + Ahead * rate);
         }
         Time = Math.Clamp(Time, 0f, length);
         Active = true; _key = key; _target = target;

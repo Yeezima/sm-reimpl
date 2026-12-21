@@ -90,7 +90,7 @@ public sealed partial class ClothWhip : Skeleton3D
         long start = Stopwatch.GetTimestamp();
         var world = _body.GlobalTransform;
         var camera = GetViewport()?.GetCamera3D();
-        bool near = camera is null || ClothTuning.Simulates(camera.GlobalPosition.DistanceTo(world.Origin));
+        bool near = camera is null || ClothTuning.Simulates(camera.GlobalPosition.DistanceTo(world.Origin), _near);   // repair g2 (R11): hysteresis on the cut-off
         if (near != _near)
         {
             // Far: the piece draws its own rigid cloth and nothing is stepped; near again, the cloth restarts at rest.

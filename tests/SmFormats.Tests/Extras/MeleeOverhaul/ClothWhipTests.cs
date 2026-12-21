@@ -209,6 +209,27 @@ public class ClothWhipTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void The_forty_metre_cut_off_has_hysteresis()
+    {
+        // melee-1221 repair g2 (review-1 R11): a character hovering at 40 m does not swap its skin and restart its cloth on every crossing.
+        Assert.True(ClothTuning.Simulates(40f, wasNear: false));
+        Assert.False(ClothTuning.Simulates(41f, wasNear: false));   // far: comes near only within 40 m
+        Assert.True(ClothTuning.Simulates(41f, wasNear: true));     // near: stays near up to 40 m + the band
+        Assert.True(ClothTuning.Simulates(ClothTuning.SimulateDistance + ClothTuning.Hysteresis, wasNear: true));
+        Assert.False(ClothTuning.Simulates(ClothTuning.SimulateDistance + ClothTuning.Hysteresis + 0.1f, wasNear: true));
+        Assert.InRange(ClothTuning.Hysteresis, 2f, 8f);
+        // Hovering across 40 m (39.5 to 42.5 m and back, 100 frames): one switch at most.
+        bool near = true; int switches = 0;
+        for (int f = 0; f < 100; f++)
+        {
+            bool next = ClothTuning.Simulates(41f + 1.5f * MathF.Sin(f * 0.7f), near);
+            if (next != near) switches++;
+            near = next;
+        }
+        Assert.True(switches <= 1, $"{switches} switches");
+    }
+
+    [Fact]
     public void Sixteen_large_cloths_step_and_report_their_cost()
     {
         // The largest player cloth is 81 particles (Black Templars, back); sixteen of them, one 60 Hz step each, 600 frames.

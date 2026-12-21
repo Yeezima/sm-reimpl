@@ -1495,11 +1495,11 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             }
             if (!_players[target].Alive) continue;
             // Melee overhaul M1 (Extended + Warfront; MeleePush): every hit pushes, a light one too (its flinch only, no reaction); without the overhaul MeleePush returns the entry as given.
-            var hitClass = step.StringEnd ? MeleeHitClass.Finisher : light ? MeleeHitClass.Light : MeleeHitClass.Heavy;
+            var hitClass = light ? (step.StringEnd ? MeleeHitClass.LightFinisher : MeleeHitClass.Light) : step.StringEnd ? MeleeHitClass.Finisher : MeleeHitClass.Heavy;   // repair g2: the light string's last 2 m
             if (light)
             {
                 Flinch(attacker, target);   // sim/light-melee-flinch: the aim thrown off, nothing else (faithful and Musou)
-                // Lead 65, 2026-12-21: the push rides the flinch without a reaction (LightPush): the victim's action runs on.
+                // Lead 65, 2026-12-21: the push rides the flinch without a reaction (LightPush): the victim's action runs on. Repair g2: brace, the in-place stomp, hyper armour and flight refuse it (LightPush.Protected).
                 if (MeleePush(hitClass, 1f, default) is { Backward: > 0f } lightPush && _players[target].Alive && !LightPushBlocked(target))
                     _players[target] = LightPush.Start(_players[target], Config, lightPush, new Vector2(pushDirection.X, pushDirection.Y));
             }

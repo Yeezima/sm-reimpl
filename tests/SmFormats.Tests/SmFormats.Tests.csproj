@@ -24,6 +24,8 @@
     <Compile Include="..\..\src\SmTool\Dump\*.cs" Link="SmToolDump\%(Filename)%(Extension)" />
     <!-- The refine-register generator (markdown tables of the spec to the human-playtest checklist). -->
     <Compile Include="..\..\src\SmTool\RefineRegister.cs" Link="SmToolRefine\RefineRegister.cs" />
+    <!-- melee-1221 repair g2 (review-1 R4): the dump commands' private-output guard. -->
+    <Compile Include="..\..\src\SmTool\DumpOutputGuard.cs" Link="SmToolDump\DumpOutputGuard.cs" />
     <Compile Include="..\..\src\SmTool\PlaytestResults.cs" Link="SmToolRefine\PlaytestResults.cs" />
     <!-- The release content guard (smtool scan-package; engine-free, tools/release/release.ps1). -->
     <Compile Include="..\..\src\SmTool\PackageScanner.cs" Link="SmToolRelease\PackageScanner.cs" />

@@ -3,21 +3,26 @@ using System.Numerics;
 namespace SmSim;
 
 /// <summary>
-/// Melee overhaul M1's core seams (owner-approved brief melee-1221 v1; <see cref="ContentExtras.MeleeOverhaul"/>, docs/added-content.md section 22). The rules live in
+/// Melee overhaul M1's core seams (owner-approved brief melee-1221 v1; <see cref="ContentExtras.MeleeOverhaul"/>, docs/added-content.md section 26). The rules live in
 /// <c>Extras/MeleeOverhaul/</c> behind the hooks declared here; a build without added content compiles these seams and gets the faithful values (a clock scale of 1, no push).
 /// </summary>
 public enum MeleeHitClass : byte
 {
-    /// <summary>A light strike (every strike of the light combo but its last, the jump-pack sword slash).</summary>
+    /// <summary>
+    /// A light strike (every strike of the light combo but its last). The jump-pack sword slash is not classed: it pushes nothing (review-1 R13, documented as is: its cone never calls
+    /// <see cref="World.MeleePush"/>; ours).
+    /// </summary>
     Light = 0,
     /// <summary>A heavy strike (the heavy combo, the heavy classes' kick) that does not end its string.</summary>
     Heavy = 1,
-    /// <summary>A string's last strike (<see cref="MeleeStep.StringEnd"/>), light or heavy.</summary>
+    /// <summary>A heavy string's last strike (<see cref="MeleeStep.StringEnd"/>).</summary>
     Finisher = 2,
     /// <summary>The charge's hit (the bull rush and the dash attack).</summary>
     Charge = 3,
     /// <summary>A melee blast: the heavy classes' stomp and the jump pack's ground pound.</summary>
     Blast = 4,
+    /// <summary>The light string's last strike (repair g2; the owner's card 2026-12-21: it pushes 2 m, without a reaction like every light strike).</summary>
+    LightFinisher = 5,
 }
 
 public sealed partial record SimConfig
@@ -85,13 +90,25 @@ public static class LightPush
     public static bool Active(PlayerState s) => s.Alive && s.Reaction == ReactionKind.None && s.PushTicks > 0 && s.PushDistance > 0;
 
     /// <summary>
+    /// Whether <paramref name="s"/> is in a state a light push never moves (repair g2; the owner's card 2026-12-21, "No push on them"): bracing (<see cref="Brace.ReactionImmune"/>, every brace
+    /// phase), the heavy classes' in-place stomp (<see cref="MeleeStep.InPlace"/>, the owner's 2026-10-31 rule that it keeps the body where it stands), the evade's or the charge's hyper armour
+    /// (<see cref="Evade.HyperArmour"/>, <see cref="Rush.HyperArmour"/>) and jump-pack flight (ascent, hang, fall, dive: the phases <see cref="Reaction.CanReact"/> refuses). A push is not started
+    /// there, and one under way is dropped on the tick the player enters such a state.
+    /// </summary>
+    public static bool Protected(PlayerState s, SimConfig c) =>
+        Brace.ReactionImmune(s)
+        || (s.MeleeStep > 0 && Combat.MeleeStepOf(c, s) is { InPlace: true })
+        || Evade.HyperArmour(s, c) || Rush.HyperArmour(s, c)
+        || s.Jump is JumpPhase.Ascent or JumpPhase.Hang or JumpPhase.Fall or JumpPhase.Dive;
+
+    /// <summary>
     /// <paramref name="s"/> with a push of <paramref name="entry"/>'s Backward metres (1/16 m steps, at most <see cref="Reaction.MaxPushDistance"/>) along <paramref name="push"/> (its horizontal
     /// part; no direction, no push) over its Duration rounded up to whole ticks (at least one), replacing any push without a reaction under way. Nothing else of the state changes; a state in a
-    /// reaction keeps that reaction's push (unchanged).
+    /// reaction keeps that reaction's push (unchanged), and a <see cref="Protected"/> state takes none.
     /// </summary>
     public static PlayerState Start(PlayerState s, SimConfig c, ReactionEntry entry, Vector2 push)
     {
-        if (!s.Alive || s.Reaction != ReactionKind.None) return s;
+        if (!s.Alive || s.Reaction != ReactionKind.None || Protected(s, c)) return s;
         int distance = float.IsFinite(entry.Backward) && entry.Backward > 0f ? (int)MathF.Round(MathF.Min(entry.Backward, Reaction.MaxPushDistance) * 16f) : 0;
         if (distance <= 0 || push.LengthSquared() < 1e-12f || !float.IsFinite(push.X) || !float.IsFinite(push.Y)) return s;
         float duration = float.IsFinite(entry.Duration) && entry.Duration > 0f ? entry.Duration : 0f;
@@ -102,11 +119,13 @@ public static class LightPush
     /// <summary>
     /// One tick of the push on <paramref name="moved"/> (the state after the tick's own movement): the distance left / the ticks left (whole 1/16 m, the last tick takes the rest) along the
     /// push's yaw, as a horizontal sweep through the capsule controller (on the ground the walk's step-up and walk-off; in the air no gravity of its own). The tick's velocity, facing and
-    /// action are kept; the body only leaves the ground where the sweep walked off a ledge. The push counts down and clears with its last tick.
+    /// action are kept; the body only leaves the ground where the sweep walked off a ledge. The push counts down and clears with its last tick; a player that has become <see cref="Protected"/>
+    /// is not moved and the push is dropped.
     /// </summary>
     internal static PlayerState Move(PlayerState moved, SimConfig c, CollisionWorld? world)
     {
         if (!Active(moved)) return moved;
+        if (Protected(moved, c)) return moved with { PushYaw = 0, PushDistance = 0, PushTicks = 0 };   // repair g2: brace, stomp, hyper armour or flight refuse the light push
         int units = moved.PushTicks <= 1 ? moved.PushDistance : moved.PushDistance / moved.PushTicks;
         float yaw = moved.PushYaw * (2f * MathF.PI / 256f);
         var velocity = new Vector2(-MathF.Sin(yaw), MathF.Cos(yaw)) * (units / 16f / c.TickSeconds);

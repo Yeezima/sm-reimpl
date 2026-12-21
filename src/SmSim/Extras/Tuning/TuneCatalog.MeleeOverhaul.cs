@@ -34,9 +34,12 @@ public sealed partial class TuneCatalog
                  {
                      ("light", "light strike", t => t.LightPush, (t, v) => t with { LightPush = v }, t => t.LightPushTime, (t, v) => t with { LightPushTime = v }),
                      ("heavy", "heavy strike and kick", t => t.HeavyPush, (t, v) => t with { HeavyPush = v }, t => t.HeavyPushTime, (t, v) => t with { HeavyPushTime = v }),
-                     ("finisher", "a string's last strike", t => t.FinisherPush, (t, v) => t with { FinisherPush = v }, t => t.FinisherPushTime, (t, v) => t with { FinisherPushTime = v }),
+                     ("finisher", "a heavy string's last strike", t => t.FinisherPush, (t, v) => t with { FinisherPush = v }, t => t.FinisherPushTime, (t, v) => t with { FinisherPushTime = v }),
                      ("charge", "charge", t => t.ChargePush, (t, v) => t with { ChargePush = v }, t => t.ChargePushTime, (t, v) => t with { ChargePushTime = v }),
                      ("blast", "stomp and ground pound (full intensity)", t => t.BlastPush, (t, v) => t with { BlastPush = v }, t => t.BlastPushTime, (t, v) => t with { BlastPushTime = v }),
+                     // repair g2 (the owner's card 2026-12-21): appended, so the earlier rows keep their ids
+                     ("light_finisher", "the light string's last strike (no reaction)", t => t.LightFinisherPush, (t, v) => t with { LightFinisherPush = v }, t => t.LightFinisherPushTime,
+                         (t, v) => t with { LightFinisherPushTime = v }),
                  })
         {
             yield return Overhaul(id++, field + "_push", $"Melee overhaul: push, {label}", "m", 0f, Reaction.MaxPushDistance, get, set,

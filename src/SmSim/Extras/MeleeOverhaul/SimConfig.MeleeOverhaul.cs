@@ -20,9 +20,12 @@ namespace SmSim.Extras.MeleeOverhaul
         /// <summary>A heavy strike's or kick's push (m) and its time (s).</summary>
         public float HeavyPush { get; init; } = MeleeOverhaulRules.DefaultHeavyPush;
         public float HeavyPushTime { get; init; } = MeleeOverhaulRules.DefaultHeavyPushTime;
-        /// <summary>A string's last strike's push (m) and its time (s).</summary>
+        /// <summary>A heavy string's last strike's push (m) and its time (s).</summary>
         public float FinisherPush { get; init; } = MeleeOverhaulRules.DefaultFinisherPush;
         public float FinisherPushTime { get; init; } = MeleeOverhaulRules.DefaultFinisherPushTime;
+        /// <summary>The light string's last strike's push (m; the owner's card 2026-12-21: 2 m) and its time (s); no reaction, as every light strike.</summary>
+        public float LightFinisherPush { get; init; } = MeleeOverhaulRules.DefaultLightFinisherPush;
+        public float LightFinisherPushTime { get; init; } = MeleeOverhaulRules.DefaultLightFinisherPushTime;
         /// <summary>The charge's push (m) and its time (s).</summary>
         public float ChargePush { get; init; } = MeleeOverhaulRules.DefaultChargePush;
         public float ChargePushTime { get; init; } = MeleeOverhaulRules.DefaultChargePushTime;
@@ -32,7 +35,7 @@ namespace SmSim.Extras.MeleeOverhaul
 
         internal void Write(BinaryWriter w)
         {
-            foreach (float f in new[] { Speed, LightPush, LightPushTime, HeavyPush, HeavyPushTime, FinisherPush, FinisherPushTime, ChargePush, ChargePushTime, BlastPush, BlastPushTime }) w.Write(f);
+            foreach (float f in new[] { Speed, LightPush, LightPushTime, HeavyPush, HeavyPushTime, FinisherPush, FinisherPushTime, ChargePush, ChargePushTime, BlastPush, BlastPushTime, LightFinisherPush, LightFinisherPushTime }) w.Write(f);
         }
     }
 }

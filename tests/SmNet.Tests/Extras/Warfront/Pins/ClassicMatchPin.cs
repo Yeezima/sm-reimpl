@@ -47,7 +47,7 @@ public class ClassicMatchPin(ITestOutputHelper output)
     // None and All hash identically: the fixture has no weapon, class or rule that an extended flag changes (the Classic extras only add content that this fixture lacks).
     // sprint-ramp-1213 (protocol 100): moved by the own record's ramp byte only (with it left out of the writer the old 8ECCE16D... still held, checked 2026-12-13).
     // melee-1221 M1 g2: light hits push during the flinch without a reaction (the victim's action runs on): All moved (90554232... before, the M1 g1 value).
-    const string NoneReplay = "E214779316233A8A66805AB98F5E099B4501ED8D0DF0E963E21200D11945B8A7", AllReplay = "260B36EA08F1DFA4CA768502152CA3C2BA87519C0D9B7A159C9216F66A6C49B2";
+    const string NoneReplay = "E214779316233A8A66805AB98F5E099B4501ED8D0DF0E963E21200D11945B8A7", AllReplay = "3F89677F93A9C6A725D1798272B3BB0541254E64251D82E8392ACF832159FA71";
     // melee-1221 M1 (2026-12-21): None and All no longer hash identically: the melee overhaul (in All) speeds the fixture's strikes and pushes its targets; All was E2147793... (as None).
 
     [Fact]
