@@ -60,8 +60,10 @@ function Get-BundledMapProblems {
 # The pictures the bundled maps list (stormbreak-1221, review-1 S2): a map's "images" (format 4; the sky picture of format 6 is one of them) travel beside it as
 # images\<id>.<png|jpg> (MapImages.BesideDir), and a client draws a material or the sky only from a picture whose SHA-256 is its id. release.ps1 bundles them into
 # game\maps\images\ and server\maps\images\. Returns one object per distinct picture: FileName (<id>.<format>), Path (the source beside the map), Maps (the map files
-# that list it) and Problem ($null when it may ship; else one line: an entry that is not an image id or format, a picture missing from the images folder beside the map,
-# empty, over 32 MB (MapImage.MaxBytes), not a PNG or JPEG, or whose SHA-256 is not its id). A map that cannot be read as JSON gives one object with only a Problem.
+# that list it), Problem ($null when it may ship; else one line: an entry that is not an image id or format, a SKY picture missing from the images folder beside the map,
+# empty, over 32 MB (MapImage.MaxBytes), not a PNG or JPEG, or whose SHA-256 is not its id) and Warning ($null, or one line when a MATERIAL picture the map lists is missing:
+# the owner's ruling for the stormbreak-1221 ship, review-2 F1: the surface keeps the default look in game, the ship goes on; such an entry is not bundled).
+# A picture missing beside the map is a Problem when any map uses it as its sky (sky.image). A map that cannot be read as JSON gives one object with only a Problem.
 $BundledMapImageMaxBytes = 32000000
 
 function Get-BundledMapImages {
@@ -72,20 +74,31 @@ function Get-BundledMapImages {
         $path = if ($f -is [System.IO.FileInfo]) { $f.FullName } else { [string]$f }
         $name = Split-Path -Leaf $path
         try { $doc = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF) | ConvertFrom-Json }
-        catch { $out.Add([pscustomobject]@{ FileName = $null; Path = $null; Maps = @($name); Problem = "The map $name cannot be read as JSON to find its pictures: $($_.Exception.Message)" }); continue }
+        catch { $out.Add([pscustomobject]@{ FileName = $null; Path = $null; Maps = @($name); Problem = "The map $name cannot be read as JSON to find its pictures: $($_.Exception.Message)"; Warning = $null }); continue }
         if ($null -eq $doc.images) { continue }
+        $skyId = if ($null -ne $doc.sky) { [string]$doc.sky.image } else { '' }
         $imagesDir = Join-Path (Split-Path -Parent $path) 'images'
         foreach ($img in @($doc.images)) {
             $id = [string]$img.id; $format = [string]$img.format
-            if ($id -cnotmatch '^[0-9a-f]{64}$' -or $format -cnotmatch '^(png|jpg)$') {
-                $out.Add([pscustomobject]@{ FileName = $null; Path = $null; Maps = @($name); Problem = "The map $name lists a picture '$id' of format '$format', which is not an image id (64 lowercase hex) with png or jpg." })
+            if ($id -cnotmatch '^[0-9a-f]{64}\z' -or $format -cnotmatch '^(png|jpg)\z') {   # \z: '$' would also match before a final line feed (review-2 N1)
+                $out.Add([pscustomobject]@{ FileName = $null; Path = $null; Maps = @($name); Problem = "The map $name lists a picture '$id' of format '$format', which is not an image id (64 lowercase hex) with png or jpg."; Warning = $null })
                 continue
             }
             $file = "$id.$format"
-            if ($byFile.Contains($file)) { if ($byFile[$file].Maps -notcontains $name) { $byFile[$file].Maps += $name }; continue }
+            $isSky = $id -ceq $skyId
+            if ($byFile.Contains($file)) {
+                $seen = $byFile[$file]
+                if ($seen.Maps -notcontains $name) { $seen.Maps += $name }
+                # absent as another map's material (a warning) but this map's sky: a refusal
+                if ($isSky -and $seen.Warning) { $seen.Problem = "The map $name uses the picture images\$file as its sky, which is not in the images folder beside it."; $seen.Warning = $null }
+                continue
+            }
             $src = Join-Path $imagesDir $file
-            $problem = $null
-            if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { $problem = "The map $name lists the picture images\$file, which is not in the images folder beside it." }
+            $problem = $null; $warning = $null
+            if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+                if ($isSky) { $problem = "The map $name uses the picture images\$file as its sky, which is not in the images folder beside it." }
+                else { $warning = "The map $name lists the material picture $id ($file), which is not in the images folder beside it: not bundled; that surface uses the default look in game." }
+            }
             else {
                 $len = (Get-Item -LiteralPath $src).Length
                 if ($len -eq 0) { $problem = "The picture images\$file of $name is empty." }
@@ -100,7 +113,7 @@ function Get-BundledMapImages {
                     elseif ((Get-FileHash -Algorithm SHA256 -LiteralPath $src).Hash.ToLowerInvariant() -cne $id) { $problem = "The picture images\$file of $name does not have the SHA-256 its name says (changed or damaged)." }
                 }
             }
-            $entry = [pscustomobject]@{ FileName = $file; Path = $src; Maps = @($name); Problem = $problem }
+            $entry = [pscustomobject]@{ FileName = $file; Path = $src; Maps = @($name); Problem = $problem; Warning = $warning }
             $byFile[$file] = $entry
             $out.Add($entry)
         }
