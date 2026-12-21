@@ -385,7 +385,11 @@ public partial class MapmakerPlugin : EditorPlugin
     /// <summary>Saving the scene also saves its map. Only the edited scene's map is written: Godot does not say which scenes a save covers, so changed maps of other open tabs stay in memory until their scene is saved.</summary>
     public override void _SaveExternalData()
     {
-        if (Session is not null && MapHost.Root is { } r && SaveSceneMap(r, Session, Dirty)) { Dirty = false; RaiseDocChanged(); }
+        if (Session is null || MapHost.Root is not { } r) return;
+        // the scene's WorldEnvironment and lights become the map's (docs/mapmaker.md "Map lighting"; review: Ctrl+S, the usual save, comes here, not through SaveMap); a change makes the map dirty, so it is written
+        string lightingNote = TakeSceneLighting();
+        if (SaveSceneMap(r, Session, Dirty)) { Dirty = false; RaiseDocChanged(); }
+        if (lightingNote.Length > 0) SetStatus(lightingNote.Trim());
     }
 
     /// <summary>Nodes of deleted objects are kept detached so undo can reattach them; free them when the map they belong to goes away.</summary>
@@ -443,7 +447,8 @@ public partial class MapmakerPlugin : EditorPlugin
     public bool SaveMap(string? path = null)
     {
         if (Session is null) return false;
-        try { Session.Save(path); Dirty = false; SyncRootMeta(); SetStatus($"Saved {Session.Path}"); RaiseDocChanged(); return true; }
+        string lightingNote = TakeSceneLighting();   // the scene's WorldEnvironment and lights become the map's (docs/mapmaker.md "Map lighting"); nothing when the scene has none
+        try { Session.Save(path); Dirty = false; SyncRootMeta(); SetStatus($"Saved {Session.Path}{lightingNote}"); RaiseDocChanged(); return true; }
         catch (Exception e) when (e is MapException or System.IO.IOException or UnauthorizedAccessException) { SetStatus("Save failed: " + e.Message); return false; }
     }
 

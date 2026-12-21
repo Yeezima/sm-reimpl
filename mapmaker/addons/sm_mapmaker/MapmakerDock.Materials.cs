@@ -248,9 +248,9 @@ public partial class MapmakerDock
     {
         var doc = _plugin.Session?.Document;
         if (doc is null) return;
-        var used = doc.Materials.SelectMany(m => m.ImageIds()).ToHashSet();
+        var used = doc.UsedImageIds();   // the materials' pictures and the sky picture (review-1 S3: removing the sky's picture is refused, and the whole press with it)
         var ops = doc.Images.Where(i => !used.Contains(i.Id)).Select(i => MapmakerPlugin.Op("image-remove", ("id", i.Id))).ToArray();
-        if (ops.Length == 0) { _status.Text = "Every picture is used by a material."; return; }
+        if (ops.Length == 0) { _status.Text = "Every picture is used by a material or the sky."; return; }
         _plugin.Do("Remove unused images", ops);
         RefreshMaterials();
     }

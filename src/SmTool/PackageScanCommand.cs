@@ -32,6 +32,10 @@ public static class PackageScanCommand
     /// bundles the owner's maps (lead 52, 2026-12-09: Prison Yard); every content rule (user paths, secrets, game-data magic, install identity) still scans them.</summary>
     public static readonly string[] MapFolderPrefixes = ["game/maps/", "server/maps/"];
     public static readonly string[] MapFileExtensions = [".smmap"];
+    /// <summary>The pictures those maps list (materials, the sky picture; stormbreak-1221, review-1 S2): only in <c>maps/images/</c> beside the game and the server, named by their
+    /// SHA-256 (<c>release.ps1 -MapsDir</c> checks the names and hashes before the build); every content rule still scans them.</summary>
+    public static readonly string[] MapImageFolderPrefixes = ["game/maps/images/", "server/maps/images/"];
+    public static readonly string[] MapImageExtensions = [".png", ".jpg"];
 
     /// <summary>The binary profile: the type allowlist plus its folder-scoped extras (the Mapmaker project, the bundled maps).</summary>
     public static void ApplyBinaryProfile(PackageScanner scanner)
@@ -39,6 +43,7 @@ public static class PackageScanCommand
         scanner.AllowedExtensions = new HashSet<string>(BinaryProfileExtensions, StringComparer.OrdinalIgnoreCase);
         scanner.ScopedExtensions[MapmakerPrefix] = new HashSet<string>(MapmakerProjectExtensions, StringComparer.OrdinalIgnoreCase);
         foreach (var prefix in MapFolderPrefixes) scanner.ScopedExtensions[prefix] = new HashSet<string>(MapFileExtensions, StringComparer.OrdinalIgnoreCase);
+        foreach (var prefix in MapImageFolderPrefixes) scanner.ScopedExtensions[prefix] = new HashSet<string>(MapImageExtensions, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Test hook: called with each package path right before it is scanned (a test makes it throw to prove an unexpected crash exits 2).</summary>
