@@ -672,10 +672,11 @@ public static class PaintMaskBuilder
     /// </summary>
     public static bool OldDarkPlates
     {
-        get => _oldDarkPlates ?? (Environment.GetEnvironmentVariable("SM_OLD_DARK_PLATES") == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), OldDarkPlatesSwitch) >= 0);
+        get => _oldDarkPlates ?? OldDarkPlatesInProcess;
         set => _oldDarkPlates = value;
     }
     static bool? _oldDarkPlates;
+    static readonly bool OldDarkPlatesInProcess = ProcessSwitch("SM_OLD_DARK_PLATES", OldDarkPlatesSwitch);
 
     /// <summary>The client's command-line form of <see cref="OldDarkPlates"/> (or SM_OLD_DARK_PLATES=1); a look only, so the server needs nothing.</summary>
     public const string OldDarkPlatesSwitch = "--old-dark-plates";
@@ -882,10 +883,19 @@ public static class PaintMaskBuilder
     /// </summary>
     public static bool OldMaskRules
     {
-        get => _oldMaskRules ?? (Environment.GetEnvironmentVariable("SM_OLD_MASK_RULES") == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), "--old-mask-rules") >= 0);
+        get => _oldMaskRules ?? OldMaskRulesInProcess;
         set => _oldMaskRules = value;
     }
     static bool? _oldMaskRules;
+    static readonly bool OldMaskRulesInProcess = ProcessSwitch("SM_OLD_MASK_RULES", "--old-mask-rules");
+
+    /// <summary>
+    /// Whether this process was started with a restore switch: its environment variable set to 1 or its flag on the command line. Read once per switch (perf-1221 P7):
+    /// the switches are read inside the per-texel loops, and asking the process every time (a new command-line array, and new strings in the Godot-hosted
+    /// client) made two workers allocate hundreds of MB of strings a second while masks were built after a join. Neither can change while the process runs.
+    /// </summary>
+    internal static bool ProcessSwitch(string variable, string flag) =>
+        Environment.GetEnvironmentVariable(variable) == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), flag) >= 0;
 
     /// <summary>The angle between two colours' hues in the (a*, b*) plane, 0..pi.</summary>
     static float HueGap(Centre x, Centre y) => HueGap(MathF.Atan2(x.B, x.A), MathF.Atan2(y.B, y.A));

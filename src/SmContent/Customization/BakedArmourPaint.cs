@@ -211,10 +211,11 @@ public static class BakedArmourPaint
     /// </summary>
     public static bool OldRound4Look
     {
-        get => _oldRound4Look ?? (Environment.GetEnvironmentVariable("SM_OLD_ROUND4_LOOK") == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), "--old-round4-look") >= 0);
+        get => _oldRound4Look ?? OldRound4LookInProcess;
         set => _oldRound4Look = value;
     }
     static bool? _oldRound4Look;
+    static readonly bool OldRound4LookInProcess = PaintMaskBuilder.ProcessSwitch("SM_OLD_ROUND4_LOOK", "--old-round4-look");   // read once (perf-1221 P7: see ProcessSwitch)
 
     /// <summary>
     /// The texels the surfaces' UV triangles cover (UVs wrapped into 0..1, V down as the textures are stored), grown by two texels so filtering at seams reads
@@ -346,10 +347,11 @@ public static class BakedArmourPaint
     /// </summary>
     public static bool OldRegionStats
     {
-        get => _oldRegionStats ?? (Environment.GetEnvironmentVariable("SM_OLD_REGION_STATS") == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), "--old-region-stats") >= 0);
+        get => _oldRegionStats ?? OldRegionStatsInProcess;
         set => _oldRegionStats = value;
     }
     static bool? _oldRegionStats;
+    static readonly bool OldRegionStatsInProcess = PaintMaskBuilder.ProcessSwitch("SM_OLD_REGION_STATS", "--old-region-stats");   // read once (perf-1221 P7: see ProcessSwitch)
 
     /// <summary>
     /// Restore switch: true shades every built piece to the single first-build brightness (plates 83, ornaments 62) instead of <see cref="LuminanceTargets"/>.
@@ -357,10 +359,11 @@ public static class BakedArmourPaint
     /// </summary>
     public static bool OldBrightness
     {
-        get => _oldBrightness ?? (Environment.GetEnvironmentVariable("SM_OLD_BUILT_BRIGHTNESS") == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), "--old-built-brightness") >= 0);
+        get => _oldBrightness ?? OldBrightnessInProcess;
         set => _oldBrightness = value;
     }
     static bool? _oldBrightness;
+    static readonly bool OldBrightnessInProcess = PaintMaskBuilder.ProcessSwitch("SM_OLD_BUILT_BRIGHTNESS", "--old-built-brightness");   // read once (perf-1221 P7: see ProcessSwitch)
 
     static (string Mask, string Grey)? Build(BmatMaterial m, Sources src, string stem, IReadOnlyDictionary<string, byte[]> textures, Dictionary<string, byte[]> added,
         List<string>? notes, Func<int, int, bool[]?> coverage, int[]? channels = null, string? package = null)
