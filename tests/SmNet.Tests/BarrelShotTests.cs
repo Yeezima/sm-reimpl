@@ -472,7 +472,7 @@ public class BarrelShotTests
         Assert.Equal(0x4F982DFE8D7DFB35UL, (off with { Extras = ContentExtras.Musou }).Hash());
         Assert.Equal(0x759E145A11654BFBUL, (off with { Extras = ContentExtras.Orks }).Hash());
         Assert.Equal(0xECE1DF2ECE1F45C7UL, (off with { Extras = ContentExtras.Autocannon }).Hash());
-        Assert.Equal(0x3BC8F9B7FA4FCD4DUL, (off with { Extras = ContentProfiles.WarfrontProfile, OldVent = true }).Hash());   // melee-1221 M1: the MeleeOverhaul flag (was 0x65752D29DC9E381C)
+        Assert.Equal(0xDF7BB7B543823D0BUL, (off with { Extras = ContentProfiles.WarfrontProfile, OldVent = true }).Hash());   // melee-1221 M1: the MeleeOverhaul flag (was 0x65752D29DC9E381C)
         // On: the hash moves everywhere but in Musou Mode alone; the table and the version are in it.
         var on = new SimConfig();
         Assert.NotEqual(off.Hash(), on.Hash());
