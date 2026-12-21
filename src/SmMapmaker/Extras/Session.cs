@@ -352,6 +352,8 @@ public sealed class MapSession
         Document.Groups.AddRange(from.Groups);
         Document.Grid = from.Grid;
         Document.Look = from.Look;
+        Document.Sky = from.Sky;
+        Document.Lighting = from.Lighting;
         Document.RemovedSrc = [.. from.RemovedSrc];
         Document.Materials = [.. from.Materials];
         Document.Images = [.. from.Images];

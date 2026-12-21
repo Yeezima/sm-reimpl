@@ -131,6 +131,7 @@ internal sealed partial class Batch
         var id = ReqId(op);
         if (Doc.Images.All(i => i.Id != id)) throw new MapException("unknown-image", $"The map has no image '{id}'.", id);
         if (Doc.Materials.FirstOrDefault(m => m.ImageIds().Contains(id)) is { } user) throw new MapException("image-in-use", $"Material '{user.Name}' uses this image; take it out of the material first.", id);
+        if (Doc.Sky?.Image == id) throw new MapException("image-in-use", "The map's sky uses this image; clear the sky first (set-sky {image: null}).", id);
         Doc.Images.RemoveAll(i => i.Id == id);
         StagedImages.Remove(id);
     }
