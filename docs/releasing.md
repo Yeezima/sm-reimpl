@@ -222,6 +222,9 @@ secrets, read-only permissions, and `release.ps1` refuses to publish a `-CloudBu
 | Smoke: the launcher installs the build from its parts, checks it, draws its window; the Mapmaker project imports and loads | yes | yes |
 | Smoke: server start, bot join, HOST A MATCH, Warfront, the Mapmaker play test | yes | **no** (the server loads its maps from the install) |
 
+The test suite has its own workflow, `.github/workflows/full-tests.yml`: every test project on a Windows runner, without the tests that need the install (they skip themselves)
+and the wall-clock speed tests. It writes no test marker, so a ship still runs its own tests.
+
 `notes\VERSION.txt` of such a build says `checks: cloud build, not a release`. Its first real match is the person who plays it.
 
 ## Step timings
