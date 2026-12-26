@@ -1,6 +1,7 @@
 name: Full tests (no game install)
 
-# The whole test suite on a Windows runner, one job per test project. Until now it ran only on a PC (test-and-mark.cmd); the "Guards" workflow runs a
+# The whole test suite on a Windows runner, one job per test project; SmNet.Tests, by far the longest, is cut into four parts by namespace that
+# together hold every one of its tests once. Until now it ran only on a PC (test-and-mark.cmd); the "Guards" workflow runs a
 # small part of it. Tests that read the game install skip themselves here, and the wall-clock speed tests (Category=Timing) are left out because a
 # shared runner's speed says nothing. A green run is therefore not the ship's test run: tools/release/tested-marker.ps1 records nothing from it.
 
@@ -31,8 +32,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [SmFormats.Tests, SmLauncher.Tests, SmLauncher.UiTests, SmMapmaker.Tests, SmNet.Tests]
-    name: ${{ matrix.project }}
+        project: [SmFormats.Tests, SmLauncher.Tests, SmLauncher.UiTests, SmMapmaker.Tests]
+        part: ['']
+        filter: ['']
+        include:
+          - { project: SmNet.Tests, part: core, filter: '&FullyQualifiedName!~.Extras.' }
+          - { project: SmNet.Tests, part: musou, filter: '&FullyQualifiedName~.Extras.Musou' }
+          - { project: SmNet.Tests, part: warfront, filter: '&FullyQualifiedName~.Extras.Warfront' }
+          - { project: SmNet.Tests, part: other extras, filter: '&FullyQualifiedName~.Extras.&FullyQualifiedName!~.Extras.Musou&FullyQualifiedName!~.Extras.Warfront' }
+    name: ${{ matrix.project }} ${{ matrix.part }}
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -46,5 +54,15 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      # The launcher window tests draw windows up to 1100 pixels wide; the runner's screen starts at 1024x768 and Windows cuts a window to the screen.
+      - name: A normal screen size for the window tests
+        if: ${{ matrix.project == 'SmLauncher.UiTests' }}
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      # cmd, not the default PowerShell 7: its module path would leak into the Windows PowerShell 5.1 that some tests start (Get-FileHash not found).
       - name: dotnet test (Category!=Timing)
-        run: dotnet test tests/${{ matrix.project }}/${{ matrix.project }}.csproj --filter "Category!=Timing" --logger "console;verbosity=minimal"
+        shell: cmd
+        run: dotnet test tests/${{ matrix.project }}/${{ matrix.project }}.csproj --filter "Category!=Timing${{ matrix.filter }}" --logger "console;verbosity=minimal" --blame-hang-timeout 15m --blame-hang-dump-type none
