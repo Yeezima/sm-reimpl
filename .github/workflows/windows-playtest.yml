@@ -1,0 +1,103 @@
+name: Windows playtest build (private check, publishes nothing)
+
+# Builds the Windows playtest on a GitHub-hosted runner, for when no PC with the game install is available. It runs the same release.cmd a PC runs,
+# with -CloudBuild: the game install and config/local.json can never be here, so the content guard's comparison with the install and every smoke
+# step that starts a server or a match are left out (docs/releasing.md, "Building in the cloud"). The result is a workflow artifact, kept for
+# three days. On a public repository anyone signed in to GitHub can download an artifact, so it holds only what a release would hold.
+#
+# NOTHING IS PUBLISHED: no secrets, read-only permissions, and release.ps1 refuses -Publish and -Ship together with -CloudBuild.
+
+on:
+  workflow_dispatch:       # Actions > this workflow > Run workflow, on any branch (GitHub shows the button once this file is on main)
+  pull_request:            # only when the build itself changes, so an ordinary pull request costs no Windows run
+    paths:
+      - .github/workflows/windows-playtest.yml
+      - tools/release/**
+      - release.cmd
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-playtest-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  build:
+    # Not for forks: a build of someone else's code must not sit here under the project's name.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}     # the branch's own commit, not GitHub's temporary merge commit
+          fetch-depth: 0                                                    # the launcher's version comes from the history
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Get the Ashfall kit and the bundled maps from the last published build
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: .\tools\release\fetch-shipped-extras.ps1 -MapsDir "$env:RUNNER_TEMP\shipped-maps"
+      - name: Build, scan and check the playtest (release.cmd -CloudBuild -Smoke)
+        shell: cmd
+        run: release.cmd -CloudBuild -Smoke -SkipServer -MapsDir "%RUNNER_TEMP%\shipped-maps"
+      - name: Collect the playtest zip
+        id: collect
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha = (git rev-parse HEAD).Trim()
+          $zip = @(Get-ChildItem "$env:LOCALAPPDATA\sm-reimpl\release\*\SM-Reimpl-Playtest-*-Windows.zip")
+          if ($zip.Count -ne 1) { throw "Expected one playtest zip, found $($zip.Count)." }
+          $out = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\playtest-artifact"
+          Copy-Item $zip[0].FullName $out
+          $hash = (Get-FileHash -Algorithm SHA256 $zip[0].FullName).Hash.ToLowerInvariant()
+          "short=$($sha.Substring(0, 7))" >> $env:GITHUB_OUTPUT
+          @(
+            "## Windows playtest build of $($sha.Substring(0, 7))"
+            ''
+            "- File: ``$($zip[0].Name)`` ($('{0:N0}' -f ($zip[0].Length / 1MB)) MB)"
+            "- SHA-256: ``$hash``"
+            '- Not a release: nothing was published.'
+            '- Not checked here: the comparison with a game install, and everything that starts a server or a match.'
+          ) >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: playtest-${{ steps.collect.outputs.short }}-not-a-release
+          path: ${{ runner.temp }}/playtest-artifact
+          if-no-files-found: error
+          compression-level: 0        # the zip inside is already compressed
+          retention-days: 3
+      - name: Keep the smoke logs of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: smoke-logs
+          path: |
+            ~/AppData/Local/sm-reimpl/release/*/_smoke/*.txt
+            ~/AppData/Local/sm-reimpl/release/*/_smoke/*.log
+            ~/AppData/Local/sm-reimpl/release/*/_smoke/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # TODO (owner): publishing from the cloud. Disabled on purpose; `if: false` never runs. It needs, first:
+  #   1. a fine-grained token with "Contents: write" on Yeezima/sm-reimpl-releases only, as the secret SM_RELEASES_TOKEN in an environment
+  #      ("tester-release") that asks the owner before each run;
+  #   2. the owner's decision to accept a release without the install comparison and the match smoke test, or a PC that runs both;
+  #   3. a cloud answer to the ship's owner gates (tools/release/ship-gates.ps1: the signed approval), which today only work on his PC.
+  # release.ps1 refuses -Publish with -CloudBuild until that is decided, so enabling this job alone publishes nothing.
+  publish:
+    if: false
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - run: echo "Publishing from the cloud is not set up (see the TODO above)." && exit 1

@@ -1,0 +1,71 @@
+name: Full tests (no game install)
+
+# The whole test suite on a Windows runner, one job per test project; SmNet.Tests, by far the longest, is cut into six parts by namespace that
+# together hold every one of its tests once. Until now it ran only on a PC (test-and-mark.cmd); the "Guards" workflow runs a
+# small part of it. Tests that read the game install skip themselves here, and the wall-clock speed tests (Category=Timing) are left out because a
+# shared runner's speed says nothing. A green run is therefore not the ship's test run: tools/release/tested-marker.ps1 records nothing from it.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/**
+      - tests/**
+      - client/**
+      - mapmaker/**
+      - spec/**
+      - tools/**
+      - '*.props'
+      - '*.targets'
+      - global.json
+      - .github/workflows/full-tests.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [SmFormats.Tests, SmLauncher.Tests, SmLauncher.UiTests, SmMapmaker.Tests]
+        part: ['']
+        filter: ['']
+        include:
+          - { project: SmNet.Tests, part: core, filter: '&FullyQualifiedName!~.Extras.' }
+          - { project: SmNet.Tests, part: musou, filter: '&FullyQualifiedName~.Extras.Musou&FullyQualifiedName!~.Extras.Musou.Campaign.' }
+          - { project: SmNet.Tests, part: musou campaign, filter: '&FullyQualifiedName~.Extras.Musou.Campaign.' }
+          - { project: SmNet.Tests, part: warfront, filter: '&FullyQualifiedName~.Extras.Warfront&FullyQualifiedName!~.Extras.Warfront.Chaos.' }
+          - { project: SmNet.Tests, part: warfront chaos, filter: '&FullyQualifiedName~.Extras.Warfront.Chaos.' }
+          - { project: SmNet.Tests, part: other extras, filter: '&FullyQualifiedName~.Extras.&FullyQualifiedName!~.Extras.Musou&FullyQualifiedName!~.Extras.Warfront' }
+    name: ${{ matrix.project }} ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The launcher window tests draw windows up to 1100 pixels wide; the runner's screen starts at 1024x768 and Windows cuts a window to the screen.
+      - name: A normal screen size for the window tests
+        if: ${{ matrix.project == 'SmLauncher.UiTests' }}
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      # cmd, not the default PowerShell 7: its module path would leak into the Windows PowerShell 5.1 that some tests start (Get-FileHash not found).
+      # Release, as the shipped programs are built: the simulated campaign battles take several times as long in a Debug build.
+      - name: dotnet test (Category!=Timing)
+        shell: cmd
+        run: dotnet test -c Release tests/${{ matrix.project }}/${{ matrix.project }}.csproj --filter "Category!=Timing${{ matrix.filter }}" --logger "console;verbosity=normal" --blame-hang-timeout 15m --blame-hang-dump-type none

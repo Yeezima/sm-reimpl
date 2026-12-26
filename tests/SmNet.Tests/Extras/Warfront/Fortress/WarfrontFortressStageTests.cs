@@ -28,6 +28,7 @@ public class WarfrontFortressStageTests : IDisposable
     static MatchRules Rules => new() { CountdownTime = 1f, TimeLimit = 0f, ScoreLimit = int.MaxValue / 2 };
 
     readonly string _dir = Path.Combine(Path.GetTempPath(), "sm-wf-fortress-" + Guid.NewGuid().ToString("N"));
+    int _servers;
     readonly ITestOutputHelper output;
 
     public WarfrontFortressStageTests(ITestOutputHelper output)
@@ -63,8 +64,13 @@ public class WarfrontFortressStageTests : IDisposable
             ["JoinGrantApplied"] = true, ["JoinedAtDeployment"] = 0, ["ClassConfirmed"] = true, ["PendingPicks"] = 0,
         }).ToArray());
         node["CurrentTarget"] = new System.Text.Json.Nodes.JsonObject { ["Kind"] = "Fortress", ["Lane"] = lane };
-        File.WriteAllText(Path.Combine(_dir, "run.json"), node.ToJsonString());
-        File.WriteAllText(Path.Combine(_dir, "stage.json"), System.Text.Json.JsonSerializer.Serialize(new { Map = "wf_fortress", Expected = keys, Ship = "wf_" + (char)('a' + lane) + "3" }));
+        // A folder per server: a test that starts several (the tick cost case) leaves the earlier one's 30 s autosave on its writer thread, and a late write would replace the next one's run.json
+        // (a run saved in Battle loads on the ship, so nobody lands). In play there is one server per folder.
+        string dir = Path.Combine(_dir, $"server-{++_servers}");
+        Directory.CreateDirectory(dir);
+        WarfrontRunFiles.DirOverride = dir;
+        File.WriteAllText(Path.Combine(dir, "run.json"), node.ToJsonString());
+        File.WriteAllText(Path.Combine(dir, "stage.json"), System.Text.Json.JsonSerializer.Serialize(new { Map = "wf_fortress", Expected = keys, Ship = "wf_" + (char)('a' + lane) + "3" }));
         var loaded = WarfrontMaps.Load(WarfrontMaps.FortressName, out var problem)!;
         Assert.Null(problem);
         var map = GameServer.TfwGameMap(loaded.Tfw!, "wf_fortress");

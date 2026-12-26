@@ -55,6 +55,12 @@
                          and its window must start (--offline --screenshot, drawn off-screen into the smoke folder),
                          "3 - Host a match on this PC.cmd" starts server\SmServer.exe, game\sm-reimpl.console.exe joins it as a bot, and
                          "2 - Play.cmd" starts game\sm-reimpl.exe, whose HOST A MATCH (auto) must find server\ and join it
+.PARAMETER CloudBuild    a build on a machine without the game install and without config/local.json (a GitHub-hosted runner,
+                         .github/workflows/windows-playtest.yml): the content guard still applies every content rule (game-file types and signatures,
+                         user paths, tokens, e-mail addresses, the file-type allowlist, the Godot pack check) but cannot compare the packages with the
+                         install's files or with the local secrets; -Smoke runs the launcher and Mapmaker checks and leaves out every step that starts
+                         a server or a match. Such a build is marked in notes\VERSION.txt and can never be published by this run: it refuses -Publish,
+                         -Ship, -ServerAssets, -Playtest and -GameDir. Without this switch nothing changes: the guard fails closed as before.
 .PARAMETER GameDir       the game install, for the guard (files identical to the install are refused) and the smoke test; default: found as client.cmd does
 .PARAMETER MapsDir       a folder of Mapmaker maps: every *.smmap in it (not its subfolders) is bundled into the playtest zip as game\maps\<file> and
                          server\maps\<file>, the "maps" folder beside each program (a client looks a custom map up by its name in game\maps,
@@ -124,7 +130,7 @@
 [CmdletBinding()]
 param(
     [string]$Commit,
-    [switch]$AllowDirty, [switch]$PrepareOnly, [switch]$SkipClient, [switch]$SkipServer, [switch]$SkipBuild, [switch]$Smoke, [switch]$NoAshfallKit,
+    [switch]$AllowDirty, [switch]$PrepareOnly, [switch]$SkipClient, [switch]$SkipServer, [switch]$SkipBuild, [switch]$Smoke, [switch]$NoAshfallKit, [switch]$CloudBuild,
     [string]$GameDir, [string]$MapsDir,
     [switch]$Publish, [switch]$ServerAssets, [switch]$NoDraft, [Alias('WhatIf')][switch]$DryRun,
     [switch]$Ship, [switch]$SkipTests, [string]$Approval, [switch]$Draft, [switch]$Supersede, [switch]$NotPrerelease, [switch]$NoPush, [switch]$AllowEmptyNotes, [switch]$Playtest, [switch]$ArchiveOnly, [switch]$KeepPrevious,
@@ -162,6 +168,8 @@ Time-Step 'preflight'
 if ($Repo -ne 'Yeezima/sm-reimpl-releases' -and -not $AllowOtherRepo) {
     throw "Publishing is pinned to Yeezima/sm-reimpl-releases; '$Repo' needs the explicit -AllowOtherRepo switch."
 }
+# A cloud build passed a weaker guard (no install, no local secrets), so nothing that puts a build in front of testers may be combined with it.
+if ($CloudBuild -and ($Ship -or $Publish -or $ServerAssets -or $Playtest -or $GameDir)) { throw '-CloudBuild never publishes and has no game install; do not combine it with -Ship, -Publish, -ServerAssets, -Playtest or -GameDir.' }
 if ($Ship) {
     if ($Commit -or $Publish -or $SkipBuild -or $SkipClient -or $SkipServer -or $AllowDirty) { throw '-Ship builds and publishes HEAD of a clean main by itself; do not combine it with -Commit, -Publish, -SkipBuild, -SkipClient, -SkipServer or -AllowDirty.' }
     $Smoke = $true             # a ship always runs the smoke test
@@ -472,8 +480,8 @@ if (-not ($Ship -and $DryRun)) {
     if (-not $script:RunLock) { Fail "Another release.cmd / ship.cmd run of $Version is running ($script:SmLockHolder in $(Join-Path $dataRoot "release\$Version.run.lock")); wait for it to end." }
 }
 
-# The game install: only for the guard and the smoke test. Read-only.
-if (-not $GameDir) {
+# The game install: only for the guard and the smoke test. Read-only. A cloud build has none and does not look for one.
+if (-not $GameDir -and -not $CloudBuild) {
     $found = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Template 'Launcher.ps1') -FindGame
     if ($found) { $GameDir = ($found | Select-Object -First 1).Trim() }
     if (-not $GameDir) {
@@ -494,7 +502,7 @@ $commonDir = [IO.Path]::GetFullPath([IO.Path]::Combine($RepoRoot, (git -C $RepoR
 foreach ($c in @((Join-Path $RepoRoot 'config\local.json'), (Join-Path (Split-Path -Parent $commonDir) 'config\local.json'), (Join-Path $dataRoot 'settings.json'))) {
     if ((Test-Path -LiteralPath $c) -and ($secretFiles -notcontains $c)) { $secretFiles += $c }
 }
-if (-not ($secretFiles | Where-Object { (Split-Path -Leaf $_) -eq 'local.json' })) {
+if (-not $CloudBuild -and -not ($secretFiles | Where-Object { (Split-Path -Leaf $_) -eq 'local.json' })) {
     Fail 'No config/local.json found (this checkout or the main checkout). The guard needs it to know the secrets it must keep out of the packages; create it (config/local.example.json) and run again.'
 }
 if ($dirty) { Write-Warning 'AllowDirty: EVERY package is built from HEAD (git archive), not from your uncommitted changes.' }
@@ -552,6 +560,7 @@ function Version-Text([string]$kind) {
     if ($kind -like 'playtest*') { $lines += "godot: $GodotVersion (.NET), Windows Desktop export, ExportRelease" }
     if ($kind -like 'bots*') { $lines += "godot: $GodotVersion (.NET), $BotsPreset export (headless bots), ExportRelease" }
     if ($kind -ne 'source') { $rid = if ($kind -like '*linux*') { 'linux-x64' } else { 'win-x64' }; $lines += "dotnet runtime: $($script:RuntimeVersions[$rid]) ($rid, self-contained)" }
+    if ($CloudBuild) { $lines += 'checks: cloud build, not a release (not compared with a game install; no server or match was started)' }
     return (($lines -join "`r`n") + "`r`n")
 }
 # LICENSE, THIRD_PARTY_NOTICES.md, README-FIRST.txt and VERSION.txt at the root of a server or source package.
@@ -609,7 +618,11 @@ function Sha256([string]$path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $p
 function Invoke-Scan([string[]]$paths, [switch]$Rehash) {
     Run-Native 'dotnet build smtool' { dotnet build (Join-Path $RepoRoot 'src\SmTool\SmTool.csproj') -c Release -nologo -v quiet | Out-Null }
     $cache = Join-Path $dataRoot 'cache'
-    $common = @('run', '--project', (Join-Path $RepoRoot 'src\SmTool\SmTool.csproj'), '-c', 'Release', '--no-build', '--', 'scan-package', '--require-install', '--require-secrets', '--secrets-env')
+    $common = @('run', '--project', (Join-Path $RepoRoot 'src\SmTool\SmTool.csproj'), '-c', 'Release', '--no-build', '--', 'scan-package')
+    # -CloudBuild: no install and no config/local.json on this machine, so the two "must have it" rules and the comparison with the install are left out;
+    # every other rule runs as always. Such a build cannot be published (the parameter check at the top), and a later publish scans again in full.
+    if (-not $CloudBuild) { $common += @('--require-install', '--require-secrets') }
+    $common += '--secrets-env'
     # The comparison trees' fingerprints (path, size, write time, SHA-256; the install's also by Steam build id) are kept between runs in cache\guard, so
     # unchanged files are not hashed again (a stored hash is used for at most 7 days); the guard's answer is the same with or without them (smtool
     # ignores an index folder inside the install or a comparison tree, other than the private cache's own guard folder). -Rehash (the last scan before an
@@ -617,7 +630,7 @@ function Invoke-Scan([string[]]$paths, [switch]$Rehash) {
     $common += @('--index-cache', (Join-Path $cache 'guard'))
     if ($Rehash) { $common += '--rehash' }
     if (Test-Path -LiteralPath $cache) { $common += @('--against', $cache) }
-    $common += @('--against-install', $(if ($GameDir) { $GameDir } else { 'auto' }))
+    if (-not $CloudBuild) { $common += @('--against-install', $(if ($GameDir) { $GameDir } else { 'auto' })) }
     foreach ($c in $secretFiles) { $common += @('--secrets', $c) }
     # Profiles by the file's leaf name (never the folder).
     $leaf = { param($p) Split-Path -Leaf $p }
@@ -1576,6 +1589,7 @@ $PartZips = @(if (Test-Path -LiteralPath $PartsDir) { Get-ChildItem -LiteralPath
 if ((Test-Path -LiteralPath $Zips.parts) -and $PartZips.Count -eq 0) { Fail "The manifest $(Split-Path -Leaf $Zips.parts) has no part zips beside it ($PartsDir)." }
 Time-Step 'content guard'
 Step 'Content guard (smtool scan-package)'
+if ($CloudBuild) { Write-Warning 'CloudBuild: the packages are NOT compared with a game install or with local secrets. This build is for a private check, not for release.' }
 $scanCode = Invoke-Scan (@($built) + @($PartZips))
 if ($scanCode -ne 0) {
     foreach ($z in $built) { Remove-Item -LiteralPath $z -Force }
@@ -1744,6 +1758,7 @@ if ($Smoke) {
             if (-not $rp.WaitForExit(60000)) { Stop-Process -Id $rp.Id -Force; $rcode = -1 } else { $rcode = $rp.ExitCode }     # only the process started above
             if ($rcode -ne 0 -or -not (Select-String -LiteralPath (Join-Path $smokeDir 'mapmaker-remove.out.txt') -Pattern '^mapmaker removed' -Quiet) -or -not (Test-Path -LiteralPath (Join-Path $pkg 'mapmaker\project.godot'))) { $fail = $true; Write-Host "  mapmaker remove: FAILED (exit $rcode)" -ForegroundColor Red }
             else { Write-Host '  mapmaker remove: --remove-mapmaker succeeded and left the build alone' -ForegroundColor Green }
+            if ($CloudBuild) { Write-Host '  mapmaker play test: skipped (cloud build: the server needs the game install)' -ForegroundColor Yellow } else {
             # PLAY TEST in the tester install (docs/releasing.md "The Mapmaker"): the shipped mapmaker\playtest.ps1 finds this build's server and game and plays a starter
             # map on 127.0.0.1 with one bot a side and a hidden headless client (the tester's own run opens the game window instead): the server must load the custom map and the client join.
             Step 'Smoke: mapmaker\playtest.ps1 (the Mapmaker PLAY TEST of the installed build)'
@@ -1761,7 +1776,12 @@ if ($Smoke) {
             if ($ptcode -ne 0 -or $pttext -notmatch 'PLAYTEST ok') { $fail = $true; Write-Host "  mapmaker play test: FAILED (exit $ptcode)" -ForegroundColor Red }
             elseif ($ptServer -notmatch 'cm_') { $fail = $true; Write-Host "  mapmaker play test: FAILED, the server log does not show the custom map (log: $ptLogs)" -ForegroundColor Red }
             else { Write-Host '  mapmaker play test: the installed server loaded the custom map and a client joined it' -ForegroundColor Green }
+            }
         }
+        if ($CloudBuild) {
+            # Steps 2 to 5 start the server, a match, the front end's HOST A MATCH and Warfront: all of them load the maps from the game install.
+            Write-Host '  host, join, front end and Warfront: skipped (cloud build: no game install)' -ForegroundColor Yellow
+        } else {
         $found = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkg 'game\Launcher.ps1') -FindGame
         Write-Host "  game\Launcher.ps1 -FindGame: $(if ($found) { 'found the install' } else { 'nothing (SM_GAME_DIR is used)' })"
 
@@ -1865,6 +1885,7 @@ if ($Smoke) {
         Remove-Item Env:\SM_WF_DIR -ErrorAction SilentlyContinue
         if (-not $wfOk) { $fail = $true; Write-Host "  warfront: FAILED (the shipped server did not start with --content warfront --bind 127.0.0.1 --warfront-max-humans 1 after --auto-warfront)" -ForegroundColor Red }
         else { Write-Host '  warfront: WARFRONT started server\SmServer.exe with --content warfront on 127.0.0.1 only, one human' -ForegroundColor Green }
+        }
     } finally {
         Remove-Item Env:\SM_ENGINE_ARGS -ErrorAction SilentlyContinue
         Remove-Item Env:\SM_WF_DIR -ErrorAction SilentlyContinue
